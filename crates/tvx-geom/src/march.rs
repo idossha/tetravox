@@ -365,7 +365,6 @@ fn marching_cubes_inner(
                 for n in 0..8 {
                     let (di, dj, dk) = (n & 1, (n >> 1) & 1, (n >> 2) & 1);
                     let (x, y, z) = (i + di, j + dj, k + dk);
-                    cv[n] = world(x, y, z);
                     let v = at(x, y, z);
                     cd[n] = v - iso;
                     cid[n] = ((z * ny + y) * nx + x) as u64;
@@ -375,6 +374,11 @@ fn marching_cubes_inner(
                 // Whole-cell reject before any per-tet work.
                 if !(lo <= iso && iso <= hi) || cd.iter().any(|x| !x.is_finite()) {
                     continue;
+                }
+                // Positions only for the few cells the surface crosses: the affine is most of the
+                // sweep's cost when it runs for every corner of every cell.
+                for (n, c) in cv.iter_mut().enumerate() {
+                    *c = world(i + (n & 1), j + ((n >> 1) & 1), k + ((n >> 2) & 1));
                 }
                 let cell = ((k * ny + j) * nx + i) as u32;
                 for t in CUBE_TETS {
