@@ -624,7 +624,8 @@ Layers are ordered bottom→top and appear in every view unless a view's `layerV
 `layers/iso3d.ts`'s `derivedIsoLayers(layer, ds)` is a pure function from the volume layer to the
 `IsosurfaceLayer`s it implies; the engine reconciles one runtime per returned layer, keyed by the owning
 layer's id, and hands them to §7.2 through `DrawInput.ownedRuntimes`. They are **not** rows in
-`Scene.layers`, carry no row in §8's layer panel, and `collectPickItems` never reaches them. Re-running the
+`Scene.layers`, carry no row in §8's layer panel, and a click on one reports the owning volume layer (§7.2.3,
+2026-12-11). Re-running the
 derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleLabels`, `selectedLabels` and
 `labelColors`, and drop with the layer. Only the `iso3d` block is persisted.
 
@@ -1016,6 +1017,7 @@ export interface PickResult {
   elementId: number;                            // Gmsh element number (§6.2), plane index for slice quads, or
                                                 //   a held streamline's index for tracts (§7.4.1)
   elementKind: 'tri' | 'tet' | 'slice' | 'streamline';   // 'slice'/'streamline' from the layer kind; else bit 24
+                                                //   — a volume layer's own iso3d surface is 'tri', elementId 0
   world: vec3; depth: number;
 }
 export interface ProbeRow {
@@ -2819,7 +2821,15 @@ Rules:
   geometry the user cannot see.
 * Pick only layers with `visible && pickable && opacity >= pickOpacityMin` (default 0.25), depth-tested,
   nearest wins. Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index) —
-  double-clicking a slice plane in the 3D view is the primary Freeview gesture.
+  clicking a slice plane in the 3D view is the primary Freeview gesture.
+* **Isosurfaces participate** (2026-12-11; until then they were kept out because they have no element to
+  name). A click on the surface a volume shows in 3D must move the cursor there, and "nothing to name" is
+  answered by naming nothing: `elementId` is 0 and `elementKind` is `'tri'`. A standalone `iso` layer picks
+  under its own index when `pickable`; a volume's `iso3d` surfaces pick under the **volume layer's** index,
+  with `kindBit` 1 so a hit tells the surface from that volume's slice quad (kindBit 0), and follow the volume
+  layer's `pickable`. The opacity test is on the surface's own opacity (layer × `iso3d.opacity` × region). The
+  draw reproduces the main pass's: world-space positions, no clip, culled only for `faceMode: 'cull'`
+  (`render/passes/pick.ts`'s `#drawIso`, `MESH_PICK_VS` with `TVX_NO_OWNER`).
 * **2D views use no GPU pick**: cursor = pointer ray ∩ that view's derived slice plane, on the CPU.
 * Cost: `gl.scissor` a 9×9 rect around the pointer with the *unmodified* projection, then a 9×9 `readPixels`;
   resolve by taking the nearest non-zero id within a 3–5 px radius. The sync stall is on demand and outside
@@ -3076,7 +3086,20 @@ Input (Freeview-like):
   surface the active layer (`contourAtScreen`, §7.4); wheel = slice ±1 (⌘/Ctrl+wheel = zoom); right-drag =
   window/level on the **active** layer, falling back to the topmost non-label volume layer; middle/space-drag
   = pan; arrows nudge the cursor; PgUp/PgDn slice.
-* **3D** — left orbit, right pan, wheel dolly, double-click = `setCursorFromPick`.
+* **3D** — left-drag orbit, right pan, wheel dolly, and a **left click** = `setCursorFromPick`
+  (2026-12-11; until then only a double-click did it). A click is a left press released within
+  `CLICK_SLOP_PX` = 4 device px of where it went down (`input/gestures.ts`'s `'click'` event); past that it
+  is an orbit and nothing is picked, so a small drag never jumps the slices. The cursor moves to the nearest
+  surface, slice plane or streamline under the pointer — the three slice panes re-cut through it and their
+  crosshairs follow — and a click on nothing moves nothing. `space`+click is not a click (R3's pan
+  modifier); `Shift` and `⌘/Ctrl` never start an orbit, so they are not either. Everything that takes a
+  click before the orbit still does, in the same order: the orientation cube, measure mode, the point tool
+  and the gizmo. Double-click still sets the cursor.
+* **The cursor is one point, drawn in every pane.** The 2D panes draw it as the crosshair rules; the 3D pane
+  draws it as a short cross at its projection (`overlay/crosshair.ts`'s `drawCrosshair3D`), in the overlay
+  pass, so it stays visible inside an opaque surface. Both follow `Annotations.crosshair` (key `c`), and
+  moving the cursor in any pane moves all of them. There is no separate 3D switch (2026-12-11, see
+  `docs/DECISIONS.md`).
 * **`Shift`+drag is the active layer's opacity in every pane** — it is a layer gesture, not a camera one.
 * **Left-drag never pans** (R3). Pan is middle-drag, `space`+left-drag, or a two-finger trackpad drag —
   which arrives as a `wheel` event with a non-zero `deltaX`, the one honest discriminator against a mouse

@@ -171,6 +171,19 @@ describe('IsoLayerRuntime — a drag', () => {
     expect(rt.loading).toBe(false);
   });
 
+  it('is in the pick target exactly when §7.2.3 says a layer is', async () => {
+    const h = harness();
+    const rt = new IsoLayerRuntime(layer(10), DS, h.ctx);
+    rt.drawItems(VIEW3D);
+    h.calls[0]!.resolve({});
+    await flush();
+    expect(rt.pickItems(VIEW3D).map((i) => i.kind)).toEqual(['iso']);
+    rt.applyPatch(layer(10, { pickable: false }));
+    expect(rt.pickItems(VIEW3D)).toEqual([]);
+    rt.applyPatch(layer(10, { opacity: 0.2 }));
+    expect(rt.pickItems(VIEW3D)).toEqual([]);
+  });
+
   it('keys every level under the layer’s own prefix, which is what the engine frees', () => {
     expect(isoKey(layer(10)).startsWith(`${isoKeyPrefix('ds1', 'l1#iso3d')}|`)).toBe(true);
     // A region of the same volume layer is a different runtime and a different prefix.

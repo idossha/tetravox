@@ -8,6 +8,15 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
+  plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
+  through it. Before, only a double-click did this, and clicking a volume's 3D surface did nothing at all. A drag
+  still orbits, a click on empty space changes nothing, and measure mode and extension tools take the click
+  first, as before. The crosshair shows in the 3D pane as a small cross that moves with the slice crosshairs; **c**
+  or the toolbar's crosshair button hides and shows them all.
+
 ### Fixed
 
 - **Dragging the 3D surface's Iso slider keeps the surface on screen.** The 3D view used to go empty for the whole

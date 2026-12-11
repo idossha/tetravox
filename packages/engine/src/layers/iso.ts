@@ -19,7 +19,7 @@
  * this runtime uses the layer's, because that is the handle the registry gave it.
  */
 
-import { visibleIn } from './runtime';
+import { pickableIn, visibleIn } from './runtime';
 import type { DrawItem, IsoDrawItem, LayerRuntime, LayerRuntimeContext, PickItem } from './runtime';
 import type { ProbeRow } from '../api';
 import type { ComponentSel, SurfacePayload } from '@tetravox/protocol';
@@ -116,11 +116,11 @@ export class IsoLayerRuntime implements LayerRuntime {
     return item === null ? [] : [item];
   }
 
-  pickItems(): PickItem[] {
-    // §7.2.3 wants the pick pass to reproduce every discard of the main pass; an isosurface has none
-    // of its own, but it also has no element identity to report, so it stays out of the pick target
-    // rather than returning a meaningless `elementId`.
-    return [];
+  pickItems(view: View): PickItem[] {
+    // §7.2.3 (amended 2026-12-11): a surface the user can see is a surface a click can land on.
+    if (!pickableIn(this.#layer)) return [];
+    const item = this.#item(view);
+    return item === null ? [] : [item];
   }
 
   dispose(): void {
