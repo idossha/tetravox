@@ -8,7 +8,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Dragging the 3D surface's Iso slider keeps the surface on screen.** The 3D view used to go empty for the whole
+  drag and only showed the surface about a second after you let go. It now shows the last finished surface while
+  the next one builds, and each surface builds about 20 % faster. Memory from the levels you dragged through is
+  released, where before it stayed until the file was closed. Colour and opacity changes still apply at once, and
+  saved scenes open as before.
 
 ## [0.8.2] - 2026-11-07
 

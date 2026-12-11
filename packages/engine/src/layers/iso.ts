@@ -22,7 +22,8 @@
 import { visibleIn } from './runtime';
 import type { DrawItem, IsoDrawItem, LayerRuntime, LayerRuntimeContext, PickItem } from './runtime';
 import type { ProbeRow } from '../api';
-import type { ComponentSel } from '@tetravox/protocol';
+import type { ComponentSel, SurfacePayload } from '@tetravox/protocol';
+import type { ComputeClient } from '@tetravox/wasm';
 import type {
   Dataset,
   DatasetId,
@@ -34,14 +35,25 @@ import type {
   VolumeDataset,
 } from '../scene/types';
 
-/** The `GpuStore` key of one isosurface: its inputs, so a changed isovalue is a different surface. */
+/**
+ * The `GpuStore` key of one isosurface: its owner and its inputs, so a changed isovalue is a
+ * different surface.
+ *
+ * The layer id is in it so each runtime owns its entries: a superseded level is freed when the next
+ * one lands, and the engine frees a removed layer's surfaces by prefix (`isoKeyPrefix`).
+ */
 export function isoKey(layer: IsosurfaceLayer): string {
   const f = layer.source.field;
   const field = f === undefined ? '' : `${f.source}:${f.name}:${String(f.component)}`;
   // `label` is part of the key, and `iso` is not read when it is present: two regions of one label
   // volume differ only by it, and sharing a cache entry would paint the second in the first's shape.
   const label = layer.source.label === undefined ? '' : `L${layer.source.label}`;
-  return `${layer.datasetId}|iso|${layer.source.volumeIndex ?? 0}|${field}|${label}|${layer.iso}|${layer.smooth ? 1 : 0}`;
+  return `${isoKeyPrefix(layer.datasetId, layer.id)}|${layer.source.volumeIndex ?? 0}|${field}|${label}|${layer.iso}|${layer.smooth ? 1 : 0}`;
+}
+
+/** Every key {@link isoKey} gives layer `id` starts with this; a volume's `iso3d` ids add `#…`. */
+export function isoKeyPrefix(datasetId: DatasetId, id: LayerId): string {
+  return `${datasetId}|iso|${id}`;
 }
 
 export class IsoLayerRuntime implements LayerRuntime {
@@ -52,8 +64,16 @@ export class IsoLayerRuntime implements LayerRuntime {
   #layer: IsosurfaceLayer;
   readonly #ds: Dataset;
   readonly #ctx: LayerRuntimeContext;
-  /** The key currently being computed, so a re-render does not re-issue the same op. */
+  /** The newest key requested and not yet landed, so a re-render does not re-issue the same op. */
   #inFlight: string | null = null;
+  /** That request's id, so a disposed runtime can drop it from the worker's queue. */
+  #pending: { client: ComputeClient; id: number } | null = null;
+  /**
+   * The key of the surface this runtime draws. It stays on screen until a newer one lands, so a
+   * slider drag shows the last finished level rather than an empty pane while marching cubes runs.
+   */
+  #shown: string | null = null;
+  #disposed = false;
 
   constructor(layer: IsosurfaceLayer, ds: Dataset, ctx: LayerRuntimeContext) {
     this.#layer = layer;
@@ -68,20 +88,20 @@ export class IsoLayerRuntime implements LayerRuntime {
   }
 
   /**
-   * True while this surface's `marchingCubes` / `marchingTets` is in flight.
+   * True while the surface on screen is not the one asked for and its op is in flight.
    *
    * §8 gives a mesh layer's async switches a progress state (`Engine.meshLayerLoading`); a volume's
    * **3D surface** (§4.4's `iso3d`) needs the same, because marching cubes over 256×256×208 is not
    * instant and a switch that does nothing visible for a second reads as broken.
    */
   get loading(): boolean {
-    return this.#inFlight !== null;
+    return this.#inFlight !== null && this.#shown !== isoKey(this.#layer);
   }
 
   applyPatch(next: IsosurfaceLayer): void {
     this.#layer = next;
     // A changed `iso` / `source` / `smooth` is a different `isoKey`, so the next frame asks for the
-    // new surface and the old one stays cached until the dataset goes.
+    // new surface and draws the current one until it lands.
   }
 
   probeRow(_world: vec3): ProbeRow {
@@ -92,15 +112,8 @@ export class IsoLayerRuntime implements LayerRuntime {
   ensurePickGeometry(): void {}
 
   drawItems(view: View): DrawItem[] {
-    if (!visibleIn(this.#layer, view)) return [];
-    const key = isoKey(this.#layer);
-    const geom = this.#ctx.gpu.surface(key);
-    if (geom === undefined) {
-      this.#request(key);
-      return [];
-    }
-    const item: IsoDrawItem = { kind: 'iso', layer: this.#layer, geom };
-    return [item];
+    const item = this.#item(view);
+    return item === null ? [] : [item];
   }
 
   pickItems(): PickItem[] {
@@ -111,7 +124,30 @@ export class IsoLayerRuntime implements LayerRuntime {
   }
 
   dispose(): void {
+    this.#disposed = true;
     this.#inFlight = null;
+    // Queued: dropped. In flight: runs to completion and is discarded (§6.5).
+    if (this.#pending !== null) this.#pending.client.cancel(this.#pending.id);
+    this.#pending = null;
+    // `#shown` stays in the `GpuStore`: a region hidden and shown again finds it by key. The engine
+    // frees it with the layer (`isoKeyPrefix`), or the store with the dataset.
+  }
+
+  #item(view: View): IsoDrawItem | null {
+    if (!visibleIn(this.#layer, view)) return null;
+    const key = isoKey(this.#layer);
+    if (this.#shown !== key) {
+      if (this.#ctx.gpu.surface(key) !== undefined) this.#show(key);
+      else this.#request(key);
+    }
+    const geom = this.#shown === null ? undefined : this.#ctx.gpu.surface(this.#shown);
+    return geom === undefined ? null : { kind: 'iso', layer: this.#layer, geom };
+  }
+
+  /** Draw `key` from now on, and free every other level this layer holds. */
+  #show(key: string): void {
+    this.#shown = key;
+    this.#ctx.gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(this.datasetId, this.id)}|`, key);
   }
 
   #request(key: string): void {
@@ -120,20 +156,19 @@ export class IsoLayerRuntime implements LayerRuntime {
     if (client === undefined) return;
     const layer = this.#layer;
     const field = layer.source.field;
-    this.#inFlight = key;
     const label = layer.source.label;
-    const promise =
+    const request =
       this.#ds.kind === 'volume'
         ? label !== undefined
           ? // One region of a label volume, isolated at the sample (§6.5.2's `marchingCubesLabel`).
             // `marchingCubes` at `label - 0.5` would return the union of every id at or above it.
-            client.call(`iso:${layer.id}`, 'marchingCubesLabel', {
+            client.start(`iso:${layer.id}`, 'marchingCubesLabel', {
               handle: (this.#ds as VolumeDataset).handle,
               volumeIndex: layer.source.volumeIndex ?? 0,
               label,
               smooth: layer.smooth,
             })
-          : client.call(`iso:${layer.id}`, 'marchingCubes', {
+          : client.start(`iso:${layer.id}`, 'marchingCubes', {
               handle: (this.#ds as VolumeDataset).handle,
               volumeIndex: layer.source.volumeIndex ?? 0,
               iso: layer.iso,
@@ -141,27 +176,32 @@ export class IsoLayerRuntime implements LayerRuntime {
             })
         : field === undefined
           ? null
-          : client.call(`iso:${layer.id}`, 'marchingTets', {
+          : client.start(`iso:${layer.id}`, 'marchingTets', {
               handle: (this.#ds as MeshDataset).handle,
               source: field.source,
               name: field.name,
               component: field.component as ComponentSel,
               iso: layer.iso,
             });
-    if (promise === null) {
-      this.#inFlight = null;
-      return;
-    }
+    if (request === null) return;
+    this.#inFlight = key;
+    this.#pending = { client, id: request.id };
     void this.#ctx
-      .track(promise)
+      .track(request.promise as Promise<SurfacePayload>)
       .then((payload) => {
-        this.#ctx.gpu.uploadSurface(key, payload);
         if (this.#inFlight === key) this.#inFlight = null;
+        // Latest-wins lets the level that was already running finish; it is shown as a step of the
+        // drag unless the wanted level is on screen already (the drag came back to it).
+        if (!this.#disposed && this.#shown !== isoKey(this.#layer)) {
+          this.#ctx.gpu.uploadSurface(key, payload);
+          this.#show(key);
+        }
         this.#ctx.requestRender();
       })
       .catch(() => {
         // A superseded or cancelled build is not an error under latest-wins.
         if (this.#inFlight === key) this.#inFlight = null;
+        this.#ctx.requestRender();
       });
   }
 }

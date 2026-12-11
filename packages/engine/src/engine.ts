@@ -73,6 +73,7 @@ import type { MeshEmphasis, MeshScaleInfo } from './layers/mesh';
 import { createLayerRuntime } from './layers/registry';
 import { TRACT_RELOADING, tractFieldOf, TractsLayerRuntime } from './layers/tracts';
 import { createIso3dRuntime, derivedIsoLayers } from './layers/iso3d';
+import { isoKeyPrefix } from './layers/iso';
 import type { Iso3dLayerRuntime } from './layers/iso3d';
 import { DerivedStore } from './derived/store';
 import { nextMeasurementName } from './derived/measure';
@@ -1274,7 +1275,10 @@ export class TetravoxEngine implements Engine, PointerHost {
 
   removeLayer(id: LayerId): void {
     this.#store.removeLayer(id);
-    this.#layers.get(id)?.dispose();
+    const rt = this.#layers.get(id);
+    rt?.dispose();
+    // A standalone isosurface keeps its last level in the `GpuStore` (`layers/iso.ts`).
+    if (rt?.kind === 'iso') this.#gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(rt.datasetId, id)}|`);
     this.#layers.delete(id);
     this.#dropIso3d(id);
     this.#derived.dropLayer(id);
@@ -1531,7 +1535,12 @@ export class TetravoxEngine implements Engine, PointerHost {
   #dropIso3d(layerId: LayerId): void {
     const owned = this.#iso3d.get(layerId);
     if (owned === undefined) return;
-    for (const rt of owned.values()) rt.dispose();
+    for (const rt of owned.values()) {
+      rt.dispose();
+      // Every level it kept, including a hidden region's (kept so showing it again is not a
+      // rebuild). Derived ids are `${layerId}#iso3d…` (`iso3dLayerId`), so this prefix is exact.
+      this.#gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(rt.datasetId, layerId)}#`);
+    }
     this.#iso3d.delete(layerId);
   }
 

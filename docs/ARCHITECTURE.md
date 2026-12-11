@@ -637,6 +637,15 @@ derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleL
 * The surfaces draw in **3D panes only**: a slice pane already draws the volume, and a second,
   differently-thresholded cross-section over it is what §7.4's `contoursIn2D` is for.
 * **Not yet**: an isosurface has no clip plane — §7.2's iso draw disables clip distances.
+* **A level change keeps the last finished surface on screen until the next one lands** (2026-12-11). Each
+  surface runtime (`layers/iso.ts`) owns its `GpuStore` entries — the key starts
+  `${datasetId}|iso|${layerId}|` — holds **one** of them, and frees the rest when a new level lands. A level
+  that was already running when the slider moved on is shown as a step of the drag, unless the level asked for
+  is already on screen; latest-wins (§5 rule 6) keeps at most one build queued behind the running one. A
+  hidden region keeps its last surface, so showing it again is not a rebuild; turning the 3D surface off,
+  removing the layer and closing the dataset free every one. `iso3dStatus().pending` counts surfaces whose
+  level on screen is not the one asked for. Pinned by `layers/iso.test.ts` and
+  `test/e2e/volume-iso3d-stress.spec.ts` (a 200-step drag through ±∞, NaN and both ends of the range).
 
 **R5's four per-region edits are layer state, and that is what makes them persist.** §4.6 does not serialise
 a `LabelTable` — it is re-derived from the dataset and its LUT on load — so an edited colour written into the
