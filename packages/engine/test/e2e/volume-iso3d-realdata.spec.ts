@@ -337,6 +337,8 @@ test('T1: an iso drag coalesces and the released level is the one on screen @ang
   expect(errors).toEqual([]);
   expect(info.errors).toEqual([]);
   expect(info.status).toEqual({ pending: 0, total: 1 });
+  // Every step of the drag shows a surface: the last finished level stays up while the next builds.
+  expect(info.blankSteps).toBe(0);
   expect(info.dragBuilds).toBeGreaterThan(0);
   expect(info.dragBuilds).toBeLessThan(info.steps);
 });
