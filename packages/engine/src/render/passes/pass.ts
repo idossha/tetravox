@@ -41,8 +41,7 @@ export interface DrawInput {
    * They are keyed by the **owning** layer's id and draw immediately above it, so §7.2's passes see
    * them in the same bottom→top order as everything else. They are deliberately *not* in
    * `scene.layers`: nothing but the volume layer that derived them may edit them, they carry no row
-   * in §8's layer panel, and `collectPickItems` never reaches them (§7.2.3 keeps isosurfaces out of
-   * the pick target anyway).
+   * in §8's layer panel, and `collectPickItems` reports a hit on one as the owning layer (§7.2.3).
    */
   ownedRuntimes?: ReadonlyMap<LayerId, readonly LayerRuntime[]>;
   /** Device pixels of the whole canvas. */
@@ -200,8 +199,12 @@ export function collectPickItems(
     // §7.2.3: "Pick only layers with `visible && pickable && opacity >= pickOpacityMin`."
     if (!pickableIn(layer)) return;
     const runtime = input.runtimes.get(layer.id);
-    if (runtime === undefined) return;
-    for (const item of runtime.pickItems(view)) out.push({ item, layerIndex });
+    if (runtime !== undefined)
+      for (const item of runtime.pickItems(view)) out.push({ item, layerIndex });
+    // A volume's own 3D surfaces answer as that volume (§7.2.3, 2026-12-11).
+    const owned = input.ownedRuntimes?.get(layer.id);
+    if (owned !== undefined)
+      for (const rt of owned) for (const item of rt.pickItems(view)) out.push({ item, layerIndex });
   });
   return out;
 }

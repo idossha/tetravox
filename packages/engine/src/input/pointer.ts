@@ -363,6 +363,11 @@ export class PointerLayer {
     // and the host cannot see the machine.
     for (const g of this.#machine.up(e.pointerId)) {
       if (g.type === 'end' && g.kind === 'point') this.#host.endPointDrag();
+      // §7.5 (2026-12-11): a 3D click that did not orbit moves the cursor to what is under it, so
+      // all three slices re-cut there. `space` is the pan modifier, never a click.
+      if (g.type === 'click' && g.kind === 'orbit' && !this.#mods.space) {
+        this.#host.pickToCursor(g.viewId, g.x, g.y);
+      }
     }
     try {
       if (this.#canvas.hasPointerCapture(e.pointerId)) {
@@ -391,8 +396,9 @@ export class PointerLayer {
   };
 
   /**
-   * §7.5: double-click in the 3D pane is `setCursorFromPick`. In a 2D pane R2 offers it as the
-   * modifier-held "reset to fit", the pointer twin of `r`.
+   * §7.5: double-click in the 3D pane is `setCursorFromPick` — since 2026-12-11 each of its two
+   * clicks already is, and this keeps a double-click whose first click wobbled. In a 2D pane R2
+   * offers it as the modifier-held "reset to fit", the pointer twin of `r`.
    */
   readonly #onDoubleClick = (e: MouseEvent): void => {
     if (this.#destroyed) return;

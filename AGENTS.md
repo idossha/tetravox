@@ -58,6 +58,10 @@ The files that matter and why:
 | `m2m_ernie/eeg_positions/GSN-HydroCel-185.geo` | a Gmsh parsed view: 187 `SP` points + 187 `T3` labels |
 | `~/datasets/000/derivatives/qsiprep/sub-CHN/anat/sub-CHN_space-ACPC_desc-aseg_dseg.nii.gz`, `…_dseg.nii.gz` | a real aseg (32 ids, no lookup file) and a 3-tissue dseg: §7.6's FreeSurfer safety test has to name the first and refuse the second. `scripts/refvalues/label_ids_refvalues.py` regenerates their ids |
 
+`TETRAVOX_CT_TESTDATA` names one CT NIfTI for the triangle-cap tests (`tvx-geom`'s `real_data.rs`,
+`volume-iso3d-ct.spec.ts`). The maintainer's is patient-derived: never copy it into the repository or pin
+anything about it beyond dims and dtype.
+
 Also on this machine: `~/Applications/SimNIBS-4.6/bin/gmsh` (the only local way to make Gmsh 4.1 fixtures),
 and `simnibs/mesh_tools/mesh_io.py` as a **read-only** cross-check — note its element-block skip arithmetic
 is wrong (it hard-codes 2 tags into a 3); §6.2 has the correct layout.

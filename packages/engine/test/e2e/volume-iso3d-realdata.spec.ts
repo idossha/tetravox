@@ -230,3 +230,115 @@ test('golden: iso3d-t1-realdata', async ({ page }) => {
   expect(errors).toEqual([]);
   await expectGolden(page, 'iso3d-t1-realdata');
 });
+
+/**
+ * How a drag on the **Iso** slider feels on ernie's T1 (2026-12-11): the latency of one level change
+ * and what a two-second drag costs. Numbers are printed, not pinned — they are a property of the
+ * machine — and the assertions are the ones that hold on any machine: every change settles, the
+ * last one wins, and a drag never queues one build per input event.
+ */
+test('T1: an iso drag coalesces and the released level is the one on screen @angle', async ({
+  page,
+}) => {
+  // Worker-side duration of each `marchingCubes`: request posted → its response received.
+  await page.addInitScript(() => {
+    const sent = new Map<number, number>();
+    const took: number[] = [];
+    (window as unknown as { __mcMs: number[] }).__mcMs = took;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, ...rest: never[]) {
+      const r = m as { op?: string; id?: number };
+      if (r?.op === 'marchingCubes' && typeof r.id === 'number') sent.set(r.id, performance.now());
+      return (post as (this: Worker, m: unknown, ...r: never[]) => void).call(this, m, ...rest);
+    };
+    const desc = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')!;
+    Object.defineProperty(Worker.prototype, 'onmessage', {
+      ...desc,
+      set(this: Worker, fn: ((e: MessageEvent) => void) | null) {
+        desc.set!.call(this, (e: MessageEvent) => {
+          const id = (e.data as { id?: number; phase?: string })?.id;
+          const t =
+            id === undefined || (e.data as { kind?: string }).kind === 'progress'
+              ? undefined
+              : sent.get(id);
+          if (t !== undefined) {
+            took.push(performance.now() - t);
+            sent.delete(id!);
+          }
+          fn?.(e);
+        });
+      },
+    });
+  });
+  const errors = await openScene(page);
+  const info = await page.evaluate(async (url) => {
+    const engine = window.__tvxEngine!;
+    const ds = await engine.addDataset({ kind: 'path', path: url });
+    if (ds.kind !== 'volume') throw new Error('not a volume');
+    const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+    const { defaultIso3d } = window.__tvxEngineModule!;
+    const base = defaultIso3d(ds);
+    engine.updateLayer(layer.id, { showIn3D: false, iso3d: base });
+    engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
+    engine.resetView('view3d');
+    engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+    await engine.whenSettled();
+    engine.renderNow();
+    const builds = (): number =>
+      (window.__tvxOps ?? []).filter((o) => o === 'marchingCubes').length;
+    const settle = async (): Promise<void> => {
+      await engine.whenSettled();
+      engine.renderNow();
+      await engine.whenSettled();
+      engine.renderNow();
+    };
+
+    // One change at a time: from the call to the surface being drawn.
+    const single: number[] = [];
+    for (const f of [1.1, 0.9, 1.2]) {
+      const t0 = performance.now();
+      engine.updateLayer(layer.id, { iso3d: { ...base, iso: base.iso * f } });
+      await settle();
+      single.push(performance.now() - t0);
+    }
+
+    // A two-second drag at one input event per 33 ms, the rate a slider fires at.
+    const before = builds();
+    const steps = 60;
+    const t0 = performance.now();
+    // At each step, is anything drawn at the pane centre (the middle of the head)?
+    const gl = (document.querySelector('#gl') as HTMLCanvasElement).getContext('webgl2')!;
+    const px = new Uint8Array(4);
+    let blank = 0;
+    for (let i = 0; i < steps; i += 1) {
+      const iso = base.iso * (0.6 + (0.8 * i) / (steps - 1));
+      engine.updateLayer(layer.id, { iso3d: { ...base, iso } });
+      engine.renderNow();
+      gl.readPixels(384, 384, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (Math.max(px[0] ?? 0, px[1] ?? 0, px[2] ?? 0) <= 40) blank += 1;
+      await new Promise((res) => setTimeout(res, 33));
+    }
+    const release = performance.now();
+    await settle();
+    const done = performance.now();
+    return {
+      single,
+      steps,
+      blankSteps: blank,
+      dragBuilds: builds() - before,
+      dragMs: release - t0,
+      releaseToSettledMs: done - release,
+      status: engine.iso3dStatus(layer.id),
+      workerMs: (window as unknown as { __mcMs: number[] }).__mcMs.map(Math.round),
+      errors: window.__tvxErrors ?? [],
+    };
+  }, fsUrl(T1));
+  console.log('T1 iso timing', JSON.stringify(info));
+  expect(errors).toEqual([]);
+  expect(info.errors).toEqual([]);
+  expect(info.status).toEqual({ pending: 0, total: 1 });
+  // Every step of the drag shows a surface: the last finished level stays up while the next builds.
+  expect(info.blankSteps).toBe(0);
+  expect(info.dragBuilds).toBeGreaterThan(0);
+  expect(info.dragBuilds).toBeLessThan(info.steps);
+});

@@ -21,9 +21,12 @@ const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const realData = process.env.TETRAVOX_TESTDATA;
 /** `surface-contours-scalar-real.spec.ts`'s sample may live outside `TETRAVOX_TESTDATA`. */
 const roiOverlay = process.env.TETRAVOX_ROI_OVERLAY;
+/** `volume-iso3d-ct.spec.ts`'s CT: one file, anywhere. */
+const ct = process.env.TETRAVOX_CT_TESTDATA;
 const allow = [repoRoot];
 if (realData) allow.push(realData);
 if (roiOverlay) allow.push(dirname(roiOverlay));
+if (ct) allow.push(dirname(ct));
 
 export default {
   root: fileURLToPath(new URL('..', import.meta.url)),

@@ -798,8 +798,16 @@ export class GpuStore {
   }
 
   dropSurfaces(datasetId: DatasetId): void {
+    this.dropSurfacesWithPrefix(`${datasetId}|`);
+  }
+
+  /**
+   * Drop every surface whose key starts with `prefix` but `keep` — one layer's isosurfaces
+   * (`isoKeyPrefix`).
+   */
+  dropSurfacesWithPrefix(prefix: string, keep?: string): void {
     for (const [k, g] of [...this.#surfaces]) {
-      if (k.startsWith(`${datasetId}|`)) {
+      if (k.startsWith(prefix) && k !== keep) {
         g.vao.dispose();
         for (const b of g.buffers) b.dispose();
         if (g.ownerTexture !== null) this.#gl.deleteTexture(g.ownerTexture);

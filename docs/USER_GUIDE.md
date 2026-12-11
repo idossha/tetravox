@@ -57,9 +57,14 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 | **Right-drag** | window / level on the active layer |
 | **Shift + drag** | the active layer's opacity |
 | **Arrows** | nudge the crosshair in the plane · **PgUp / PgDn** step slices |
-| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, **double-click** puts the crosshair on what you clicked | |
+| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, a **click** puts the crosshair on what you clicked — a surface, a slice plane or a streamline — and every slice pane re-cuts through it | |
 
 `x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
+
+The 3D pane shows the crosshair as a small amber cross at the same point, drawn on top so you can find it
+inside a surface. It moves with the slice crosshairs in both directions, and `c` (or the toolbar's crosshair
+button) hides and shows it together with them. A click only counts if the pointer barely moves; drag and you
+orbit instead, and a click on empty space leaves the crosshair where it was.
 Zoom is per pane: `+` / `-` zoom about the pane centre. Zoom is real resampling of the volume, not a scaled
 bitmap — the detail view below is the same slice at 0.12 mm per pixel.
 
@@ -111,7 +116,14 @@ A 4D volume gets a frame index you step with `,` / `.`.
 
 **3D surface** turns a volume into isosurfaces in the 3D pane directly from its layer editor — one per
 visible region for a label volume, in each region's own colour. For deriving an isosurface from a scalar
-field on a mesh instead, see [Isosurfaces]({{ site.baseurl }}/guide/isosurfaces.html).
+field on a mesh instead, see [Isosurfaces]({{ site.baseurl }}/guide/isosurfaces.html). While you drag
+**Iso**, the last finished surface stays on screen and the progress row says when the new one is building;
+colour and opacity apply at once. Click the surface in the 3D pane to bring the slices to that point.
+
+A surface is limited to about 16.7 million triangles. A level inside an image's noise — on a CT, levels near
+air (−1000 HU) or water (0 HU) — would make many times that, so Tetravox says so in a message instead of
+building it, and keeps the last surface on screen. Move the level out of the noise: skin is around −400 HU,
+bone from about 300 HU.
 
 ### Diffusion tensors
 
@@ -255,7 +267,7 @@ has no value: it draws neutral grey, is left out of every statistic, and the pan
 were. Fields are named `source:field:op`, and a saved scene records the recipe, not the values, so it samples
 again when reopened.
 
-Double-click a streamline in the 3D pane, or put the cursor on one in any pane, to read the streamline's
+Click a streamline in the 3D pane, or put the cursor on one in any pane, to read the streamline's
 index in the file, the nearest vertex, every per-vertex and per-streamline value, and its groups.
 
 ## Surfaces & annotations
@@ -768,7 +780,7 @@ the app, grouped in tabs by what each binding acts on.
 | Right-drag | Window / level the active layer |
 | `Shift`+drag | The active layer's opacity |
 | 3D: left-drag / right-drag / wheel | Orbit / pan / dolly |
-| 3D: double-click | Put the crosshair on what you clicked |
+| 3D: click | Put the crosshair on what you clicked |
 
 **Oblique planes**
 
