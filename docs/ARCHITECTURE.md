@@ -2016,6 +2016,18 @@ Rules:
   while the angular term at the ~0.003 chord separating true neighbours is ~9e-4 — three orders of magnitude
   of noise over the signal. Raw and normalised disagree on **every** sampled ernie vertex. The real-data test
   asserts both, so a regression that drops the normalisation lands on the values it names as wrong.
+* **`marching_cubes` / `marching_cubes_label` / `marching_tets` stop at 2²⁴ triangles** (2026-12-11) and
+  return `Error::Unsupported`, never a partial surface and never a trap. A CT marched near air or water is
+  scanner noise in every cell — 91 M triangles at −1000 HU on the reference CT `[MEAS]` — and growing a soup
+  that size overflowed wasm32's 2 GiB per-allocation limit (`capacity_overflow`), trapping the worker and
+  failing its dataset. 2²⁴ keeps one surface near 0.5 GB and still builds the same CT's skin (12.6 M at
+  −400 HU).
+* **`marching_cubes` welds through the edge, not a key sort** (2026-12-11). The vertex on a cut edge is
+  remembered by the edge's lower voxel and one of seven directions (each Freudenthal tet is a corner chain
+  `0 ⊂ a ⊂ b ⊂ 7`) for the two z-planes a row of cells touches, so a weld is one array read and output is
+  written straight into the payload's arrays — no triangle soup, no key array, no sort. Triangles, their
+  order, every position and normal are bit-identical to the soup-and-sort weld; welded vertices are numbered
+  in first-use order instead of key order. The unsmoothed surface is byte-identical.
 * **Determinism.** Geometry outputs are byte-identical across native and wasm builds; they use only
   `+ − × ÷ sqrt` and integer ops. Any function using a transcendental is marked `#[doc(hidden)] //
   non-portable` and excluded from cross-build golden tests. No `HashMap` iteration order appears in any

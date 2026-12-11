@@ -49,6 +49,28 @@ pub fn raw(d: &VolumeData, i: usize) -> f32 {
     }
 }
 
+/// `out.len()` raw samples from `start` as `f32`, with one dtype match for the whole run. Missing
+/// samples read as NaN, like [`raw`].
+pub fn raw_run(d: &VolumeData, start: usize, out: &mut [f32]) {
+    fn copy<T: Copy>(src: &[T], start: usize, out: &mut [f32], f: impl Fn(T) -> f32) {
+        let have = src.get(start..).unwrap_or(&[]);
+        for (o, i) in out.iter_mut().zip(0..) {
+            *o = have.get(i).map_or(f32::NAN, |&x| f(x));
+        }
+    }
+    match d {
+        VolumeData::U8(v) => copy(v, start, out, f32::from),
+        VolumeData::I8(v) => copy(v, start, out, f32::from),
+        VolumeData::U16(v) => copy(v, start, out, f32::from),
+        VolumeData::I16(v) => copy(v, start, out, f32::from),
+        VolumeData::U32(v) => copy(v, start, out, |x| x as f32),
+        VolumeData::I32(v) => copy(v, start, out, |x| x as f32),
+        VolumeData::F32(v) => copy(v, start, out, |x| x),
+        VolumeData::F64(v) => copy(v, start, out, |x| x as f32),
+        VolumeData::Rgb24(_) | VolumeData::Rgba32(_) => out.fill(f32::NAN),
+    }
+}
+
 /// A raw sample read as a label id. Non-finite and negative samples map to `None`.
 pub fn label(d: &VolumeData, i: usize) -> Option<u32> {
     let v = raw(d, i);
