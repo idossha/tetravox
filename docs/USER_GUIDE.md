@@ -120,6 +120,11 @@ field on a mesh instead, see [Isosurfaces]({{ site.baseurl }}/guide/isosurfaces.
 **Iso**, the last finished surface stays on screen and the progress row says when the new one is building;
 colour and opacity apply at once. Click the surface in the 3D pane to bring the slices to that point.
 
+A surface is limited to about 16.7 million triangles. A level inside an image's noise — on a CT, levels near
+air (−1000 HU) or water (0 HU) — would make many times that, so Tetravox says so in a message instead of
+building it, and keeps the last surface on screen. Move the level out of the noise: skin is around −400 HU,
+bone from about 300 HU.
+
 ### Diffusion tensors
 
 Open T1 and the tensor NIfTI together. In the tensor layer's properties, choose **Display ▸

@@ -416,3 +416,101 @@ test('while the next level builds, the last finished one stays on screen', async
   const landed = silhouetteWidth(await readCanvasRect(page, 0, PANE / 2, PANE, 1));
   expect(Math.abs(landed - settled.expectedPx / 2)).toBeLessThanOrEqual(voxelPx + 1);
 });
+
+/**
+ * A level whose surface is too large to build (§6.3's triangle cap) — the CT the maintainer dragged
+ * to −890 HU, where scanner noise is tens of millions of triangles and the worker used to trap with
+ * `unreachable` and take the dataset with it (2026-12-11).
+ *
+ * The fixture is a sphere inside noise: the sample is the distance to the centre out to 40 voxels,
+ * and `40 + noise(0..100)` beyond, so level `R` is the same clean sphere as above and level 90
+ * crosses nearly every cell outside it, ~4 M of them on a 160³ grid — well past 2^24 triangles.
+ */
+test('a level past the triangle cap is refused, reported once, and the dataset lives on', async ({
+  page,
+}) => {
+  const errors = await openScene(page);
+  const n = 160;
+  const volume = await page.evaluate(async (n) => {
+    const engine = window.__tvxEngine!;
+    const buf = new ArrayBuffer(352 + n * n * n * 4);
+    const dv = new DataView(buf);
+    dv.setInt32(0, 348, true);
+    dv.setInt16(40, 3, true);
+    for (let a = 0; a < 3; a += 1) dv.setInt16(42 + a * 2, n, true);
+    dv.setInt16(70, 16, true);
+    dv.setInt16(72, 32, true);
+    for (let i = 0; i < 8; i += 1) dv.setFloat32(76 + i * 4, 1, true);
+    dv.setFloat32(108, 352, true);
+    dv.setFloat32(112, 1, true);
+    dv.setInt16(254, 1, true);
+    dv.setFloat32(280, 1, true);
+    dv.setFloat32(300, 1, true);
+    dv.setFloat32(320, 1, true);
+    for (const [i, ch] of [...'n+1'].entries()) dv.setUint8(344 + i, ch.charCodeAt(0));
+    const c = (n - 1) / 2;
+    let x = 0x2545f491;
+    const f = new Float32Array(buf, 352);
+    for (let k = 0; k < n; k += 1)
+      for (let j = 0; j < n; j += 1)
+        for (let i = 0; i < n; i += 1) {
+          x ^= x << 13;
+          x ^= x >>> 17;
+          x ^= x << 5;
+          const d = Math.hypot(i - c, j - c, k - c);
+          f[i + n * (j + n * k)] = d < 40 ? d : 40 + ((x >>> 0) % 100);
+        }
+    engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
+    engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+    const ds = await engine.addDataset({ kind: 'bytes', name: 'noise.nii', bytes: buf });
+    const id = engine.addLayer({ datasetId: ds.id, kind: 'volume' }).id;
+    engine.updateLayer(id, { showIn3D: false });
+    engine.resetView('view3d');
+    const cam = engine.scene.view3d.camera;
+    engine.setView('view3d', { camera: { ...cam, orthographic: true } });
+    return id;
+  }, n);
+  const level = (iso: number) =>
+    page.evaluate(
+      ({ id, iso }) =>
+        window.__tvxEngine!.updateLayer(id, {
+          iso3d: {
+            enabled: true,
+            iso,
+            color: [0.6, 0.3, 0.1, 1],
+            opacity: 1,
+            smooth: true,
+            faceMode: 'both',
+          },
+        }),
+      { id: volume, iso }
+    );
+
+  await level(R);
+  const sphere = await measure(page, volume);
+  expectClean(sphere, errors);
+  const voxelPx = sphere.expectedPx / (2 * R);
+  const width = () => readCanvasRect(page, 0, PANE / 2, PANE, 1).then(silhouetteWidth);
+  expect(Math.abs((await width()) - sphere.expectedPx)).toBeLessThanOrEqual(voxelPx + 1);
+
+  await level(90);
+  const refused = await measure(page, volume);
+  expect(errors, 'no uncaught exception').toEqual([]);
+  expect(refused.rejections).toEqual([]);
+  expect(refused.lost).toBe(false);
+  expect(refused.errors, 'one error, saying why, and not "the loader crashed"').toHaveLength(1);
+  expect(refused.errors[0]).toMatch(/^TENSOR: .*more than 16777216 triangles/);
+  expect(refused.status, 'the progress row clears').toEqual({ pending: 0, total: 1 });
+  expect(
+    Math.abs((await width()) - sphere.expectedPx),
+    'the last surface stays on screen'
+  ).toBeLessThanOrEqual(voxelPx + 1);
+
+  // The worker is alive: the next level builds, and nothing is reported twice.
+  await level(R / 2);
+  const after = await measure(page, volume);
+  expectClean({ ...after, errors: [] }, errors);
+  expect(after.errors).toHaveLength(1);
+  expect(after.status).toEqual({ pending: 0, total: 1 });
+  expect(Math.abs((await width()) - sphere.expectedPx / 2)).toBeLessThanOrEqual(voxelPx + 1);
+});

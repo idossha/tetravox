@@ -26,8 +26,10 @@ function harness() {
   const surfaces = new Map<string, { key: string }>();
   const calls: Call[] = [];
   const cancelled: number[] = [];
+  const errors: string[] = [];
   let next = 1;
   const client = {
+    alive: true,
     start: (_key: string, _op: string, args: { iso: number }) => {
       const id = next++;
       let resolve!: (p: unknown) => void;
@@ -57,8 +59,9 @@ function harness() {
     client: () => client,
     requestRender: () => {},
     track: <T>(p: Promise<T>) => p,
+    reportError: (_ds: string, message: string) => errors.push(message),
   } as unknown as LayerRuntimeContext;
-  return { surfaces, calls, cancelled, ctx };
+  return { surfaces, calls, cancelled, errors, client, ctx };
 }
 
 const DS = { kind: 'volume', id: 'ds1', handle: 7 } as unknown as VolumeDataset;
@@ -168,6 +171,50 @@ describe('IsoLayerRuntime — a drag', () => {
     rt.drawItems(VIEW3D);
     h.calls[0]!.reject(new Error('worker gone'));
     await flush();
+    expect(rt.loading).toBe(false);
+  });
+
+  it('a level the worker refuses is reported once, asked once, and the last surface stays', async () => {
+    const h = harness();
+    const rt = new IsoLayerRuntime(layer(10), DS, h.ctx);
+    rt.drawItems(VIEW3D);
+    h.calls[0]!.resolve({});
+    await flush();
+    rt.applyPatch(layer(-1000));
+    rt.drawItems(VIEW3D);
+    // What `ComputeClient` rejects with for §6.3's triangle cap: `Error::Unsupported` → 'unsupported'.
+    h.calls[1]!.reject(
+      Object.assign(new Error('marchingCubes: unsupported: this level would make … triangles'), {
+        code: 'unsupported',
+        op: 'marchingCubes',
+      })
+    );
+    await flush();
+    expect(h.errors).toEqual(['surface: this level would make … triangles']);
+    expect(rt.loading, 'the progress row clears').toBe(false);
+    for (let f = 0; f < 5; f += 1) expect(drawn(rt)).toBe(isoKey(layer(10)));
+    expect(h.calls.length, 'a refusal is an answer, not asked again every frame').toBe(2);
+    rt.applyPatch(layer(12));
+    rt.drawItems(VIEW3D);
+    expect(h.calls.length, 'a different level is asked for').toBe(3);
+  });
+
+  it('a refusal for a level the drag has left is not reported', async () => {
+    const h = harness();
+    const rt = new IsoLayerRuntime(layer(10), DS, h.ctx);
+    rt.drawItems(VIEW3D);
+    rt.applyPatch(layer(12));
+    h.calls[0]!.reject(Object.assign(new Error('x'), { code: 'unsupported', op: 'marchingCubes' }));
+    await flush();
+    expect(h.errors).toEqual([]);
+  });
+
+  it('asks a dead worker nothing, so the progress row cannot stay up', () => {
+    const h = harness();
+    (h.client as unknown as { alive: boolean }).alive = false;
+    const rt = new IsoLayerRuntime(layer(10), DS, h.ctx);
+    for (let f = 0; f < 3; f += 1) rt.drawItems(VIEW3D);
+    expect(h.calls.length).toBe(0);
     expect(rt.loading).toBe(false);
   });
 

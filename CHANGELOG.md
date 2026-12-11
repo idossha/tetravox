@@ -24,6 +24,12 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   the next one builds, and each surface builds about 20 % faster. Memory from the levels you dragged through is
   released, where before it stayed until the file was closed. Colour and opacity changes still apply at once, and
   saved scenes open as before.
+- **A CT's 3D surface no longer crashes the file at some Iso levels.** Levels in a CT's noise (around −1000 HU and
+  0 HU) used to stop the file's loader with "The loader crashed", leave "building 0%" on screen for good, and make
+  the rest of that file stop updating. Such a level is now refused with a message saying it would be too many
+  triangles, the last surface stays, and the file keeps working. Surfaces on a large CT also build several times
+  faster and with a third of the memory: the skin of a 512 × 512 × 282 CT takes about a second instead of ten or
+  more. Surfaces look the same as before.
 
 ## [0.8.2] - 2026-11-07
 

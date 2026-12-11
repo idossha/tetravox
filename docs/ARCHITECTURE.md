@@ -647,6 +647,11 @@ derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleL
   removing the layer and closing the dataset free every one. `iso3dStatus().pending` counts surfaces whose
   level on screen is not the one asked for. Pinned by `layers/iso.test.ts` and
   `test/e2e/volume-iso3d-stress.spec.ts` (a 200-step drag through ±∞, NaN and both ends of the range).
+* **A level the worker refuses is an answer** (2026-12-11). §6.3's triangle cap comes back as `unsupported`,
+  which does not poison the worker (§5 rule 8): the runtime reports it once through `reportError`, if it is
+  still the level asked for, keeps the last surface on screen, clears `pending`, and does not ask for that
+  level again until the level changes. A runtime whose worker is gone asks it nothing, so the progress row
+  cannot spin on a dead dataset.
 
 **R5's four per-region edits are layer state, and that is what makes them persist.** §4.6 does not serialise
 a `LabelTable` — it is re-derived from the dataset and its LUT on load — so an edited colour written into the

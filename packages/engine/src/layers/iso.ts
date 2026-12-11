@@ -73,6 +73,11 @@ export class IsoLayerRuntime implements LayerRuntime {
    * slider drag shows the last finished level rather than an empty pane while marching cubes runs.
    */
   #shown: string | null = null;
+  /**
+   * The key whose build the worker refused, so a re-render does not ask again: a refusal is an
+   * answer, and asking every frame kept the progress row at "building 0%" forever.
+   */
+  #failed: string | null = null;
   #disposed = false;
 
   constructor(layer: IsosurfaceLayer, ds: Dataset, ctx: LayerRuntimeContext) {
@@ -136,7 +141,7 @@ export class IsoLayerRuntime implements LayerRuntime {
   #item(view: View): IsoDrawItem | null {
     if (!visibleIn(this.#layer, view)) return null;
     const key = isoKey(this.#layer);
-    if (this.#shown !== key) {
+    if (this.#shown !== key && this.#failed !== key) {
       if (this.#ctx.gpu.surface(key) !== undefined) this.#show(key);
       else this.#request(key);
     }
@@ -153,7 +158,9 @@ export class IsoLayerRuntime implements LayerRuntime {
   #request(key: string): void {
     if (this.#inFlight === key) return;
     const client = this.#ctx.client(this.datasetId);
-    if (client === undefined) return;
+    // A poisoned worker (§5 rule 8) answers every op `cancelled` at once; asking it each frame would
+    // spin the render loop.
+    if (client === undefined || !client.alive) return;
     const layer = this.#layer;
     const field = layer.source.field;
     const label = layer.source.label;
@@ -198,9 +205,20 @@ export class IsoLayerRuntime implements LayerRuntime {
         }
         this.#ctx.requestRender();
       })
-      .catch(() => {
-        // A superseded or cancelled build is not an error under latest-wins.
+      .catch((error: unknown) => {
         if (this.#inFlight === key) this.#inFlight = null;
+        // A superseded or cancelled build is not an error under latest-wins. Anything else — a
+        // level whose surface is too large to build (§6.3) — is reported once, if it is still the
+        // level asked for, and the last surface stays on screen.
+        const { code, op, message } = error as { code?: string; op?: string; message?: string };
+        if (code !== 'cancelled') {
+          this.#failed = key;
+          if (!this.#disposed && key === isoKey(this.#layer)) {
+            // `ComputeError` reads `marchingCubes: unsupported: …`; the user wants the `…`.
+            const why = (message ?? String(error)).replace(`${op}: `, '').replace(`${code}: `, '');
+            this.#ctx.reportError?.(this.datasetId, `${this.#layer.name}: ${why}`);
+          }
+        }
         this.#ctx.requestRender();
       });
   }
