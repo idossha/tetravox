@@ -35,6 +35,7 @@ import { HeaderPanel } from '../panels/info/HeaderPanel';
 import { InfoPanel } from '../panels/info/InfoPanel';
 import { LayerPanel } from '../panels/layers/LayerPanel';
 import { MeasurePanel } from '../panels/measure/MeasurePanel';
+import { MarksPanel } from '../panels/measure/MarksPanel';
 import { ModuleSlot, PanelTabRow } from '../modules/ModuleSlot';
 import { ModuleWindows } from '../modules/ModuleWindows';
 import { MshOptChip } from './MshOptChip';
@@ -180,6 +181,7 @@ function RightPanel({ onCollapse }: { onCollapse: () => void }): React.JSX.Eleme
           the picture rather than about the layer under the cursor, and it renders
           nothing at all while the mode is off and nothing has been placed. */}
         <MeasurePanel />
+        <MarksPanel />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <InfoPanel />
           <div className="border-t border-tvx-line" />

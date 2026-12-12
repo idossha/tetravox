@@ -70,6 +70,11 @@ export type Command =
    */
   | { kind: 'removeLastMeasurement' }
   /**
+   * `w` / `b` / `l` — the Annotate menu's arrow, pen and lasso (2026-12-12), each toggled like `m`.
+   * Outside §13.5's extension pool, and unbound before.
+   */
+  | { kind: 'toggleMarkTool'; tool: 'arrow' | 'pen' | 'lasso' }
+  /**
    * `Home` — the toolbar's "Reset" (directed task, 2026-08-28): every view refit, the cursor sent
    * to world `(0, 0, 0)`, any in-progress measurement abandoned. See `ShellController.resetAll`
    * for the exact contract. Bound to `Home` rather than `Shift+R` because `r`/`R` already resolve
@@ -155,6 +160,15 @@ export function resolveKey(event: KeyEventLike): Command | null {
     case 'm':
     case 'M':
       return { kind: 'toggleMeasure' };
+    case 'w':
+    case 'W':
+      return { kind: 'toggleMarkTool', tool: 'arrow' };
+    case 'b':
+    case 'B':
+      return { kind: 'toggleMarkTool', tool: 'pen' };
+    case 'l':
+    case 'L':
+      return { kind: 'toggleMarkTool', tool: 'lasso' };
     case 'Escape':
       return { kind: 'cancelMeasurement' };
     case 'Backspace':
@@ -189,6 +203,7 @@ export function resolveKey(event: KeyEventLike): Command | null {
 /** One-line help, shown in the toolbar's title attribute so the map is discoverable. */
 export const KEYMAP_HELP =
   '[ / ] active layer · v visibility · Ctrl+↑/↓ reorder · x layout · c crosshair · m measure · ' +
+  'w arrow · b pen · l lasso · ' +
   'Esc cancel a measurement · Shift+⌫/Del delete the last measurement · ' +
   'r reset · 1–6 A/P/L/R/S/I · o orthographic · , / . 4D index · ' +
   '↑↓←→ nudge the cursor in-plane · PgUp/PgDn slice · Home reset all views + cursor to origin · ' +

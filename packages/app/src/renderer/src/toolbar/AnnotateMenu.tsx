@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface AnnotateTool {
-  id: 'measure';
+  id: 'measure' | 'arrow' | 'pen' | 'lasso';
   /** The row's label. */
   label: string;
   /** What the trigger reads while this tool is armed. */
@@ -21,7 +21,14 @@ export interface AnnotateTool {
   onSelect(): void;
 }
 
-export function AnnotateMenu({ tools }: { tools: readonly AnnotateTool[] }): React.JSX.Element {
+export function AnnotateMenu({
+  tools,
+  clearAll,
+}: {
+  tools: readonly AnnotateTool[];
+  /** The bottom row, "Clear all…" — it asks before deleting (2026-12-12). */
+  clearAll?: { disabled: boolean; onSelect(): void };
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -85,6 +92,22 @@ export function AnnotateMenu({ tools }: { tools: readonly AnnotateTool[] }): Rea
               <kbd className="ml-3 text-tvx-dim">{tool.keyHint}</kbd>
             </button>
           ))}
+          {clearAll !== undefined && (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="annotate-menu-clear"
+              className="tvx-btn mt-0.5 border-t border-tvx-line"
+              disabled={clearAll.disabled}
+              title="Delete every mark and measurement. Asks first."
+              onClick={() => {
+                close();
+                clearAll.onSelect();
+              }}
+            >
+              Clear all…
+            </button>
+          )}
         </div>
       )}
     </div>

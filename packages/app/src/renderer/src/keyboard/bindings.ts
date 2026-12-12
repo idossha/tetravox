@@ -109,6 +109,20 @@ const CANDIDATES: readonly {
     section: 'Measure',
     description: 'Delete the most recently placed measurement',
   },
+  // The Annotate menu's mark tools (2026-12-12)
+  {
+    key: 'w',
+    label: 'w',
+    section: 'Measure',
+    description: 'Arrow + label: drag from tail to head in a 2D pane, then type the label',
+  },
+  { key: 'b', label: 'b', section: 'Measure', description: 'Pen: drag to draw in a 2D pane' },
+  {
+    key: 'l',
+    label: 'l',
+    section: 'Measure',
+    description: 'Lasso: drag a closed outline in a 2D pane; it shows its area',
+  },
   // Camera presets, one row per §7.5 `1..6`
   ...Object.entries(PRESET_KEYS).map(([key, preset]) => ({
     key,
