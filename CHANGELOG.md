@@ -8,7 +8,10 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **CT window presets.** A CT volume (one with air, minimum at or below −500 HU) offers Brain, Subdural, Stroke, Soft
+  tissue and Bone windows beside the percentile presets, and every volume shows its window as `W <width> L <level>`.
 
 ## [0.8.2] - 2026-11-07
 

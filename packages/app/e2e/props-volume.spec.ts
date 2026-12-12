@@ -17,7 +17,7 @@
 
 /* eslint-disable no-empty-pattern */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -30,6 +30,7 @@ const TESTDATA = resolve(APP_ROOT, '..', '..', 'testdata');
 const LABELS = join(TESTDATA, 'labels_simnibs.nii.gz');
 /** `_4d` in the name is what makes the stand-in report `nvols > 1` — audit P2-05's spinner. */
 const FOUR_D = join(TESTDATA, 'vol_4d.nii.gz');
+const CT_NAME = 'ct_hu.nii.gz';
 
 /**
  * A private Chromium user-data directory per run.
@@ -45,9 +46,12 @@ let userDataDir: string | null = null;
 
 async function boot(target: LaunchTarget): Promise<{ app: ElectronApplication; page: Page }> {
   userDataDir = mkdtempSync(join(tmpdir(), 'tvx-props-volume-'));
+  // The stand-in reads only the name: `ct_hu` gets a −1024 minimum, which `ct_shafts` (no air) lacks.
+  const ct = join(userDataDir, CT_NAME);
+  writeFileSync(ct, '');
   const app = await launchApp(target, {
     search: 'engine=mock&mockStepMs=20',
-    args: [`--user-data-dir=${userDataDir}`, LABELS, FOUR_D],
+    args: [`--user-data-dir=${userDataDir}`, LABELS, FOUR_D, ct],
   });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => {
@@ -55,7 +59,7 @@ async function boot(target: LaunchTarget): Promise<{ app: ElectronApplication; p
   });
   await page.waitForSelector('[data-testid="shell"][data-ready="true"]', { timeout: 30_000 });
   await page.waitForFunction(
-    () => (window.__tetravox?.store.getState().layers.length ?? 0) >= 2,
+    () => (window.__tetravox?.store.getState().layers.length ?? 0) >= 3,
     undefined,
     { timeout: 30_000 }
   );
@@ -486,6 +490,21 @@ test.describe('the §8 histogram widget', () => {
         'true'
       );
     }
+  });
+
+  test('the CT windows appear only on a volume with air, and Bone sets 600 ± 1400', async () => {
+    const ct = await layerIdFor(page, 'ct_hu');
+    const ctPrefix = `volume-histogram-${ct}`;
+    await page.getByTestId(`${ctPrefix}-preset-ct-bone`).click();
+    const scale = (await layerState(page, ct))['scale'] as { lo: number; hi: number };
+    expect(scale).toMatchObject({ lo: -800, hi: 2000 });
+    await expect(page.getByTestId(`volume-wl-${ct}`)).toHaveText('W 2800 L 600');
+    await expect(page.getByTestId(`${ctPrefix}-preset-ct-bone`)).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.getByTestId(`${prefix}-preset-ct-bone`)).toHaveCount(0);
+    await expect(page.getByTestId(`volume-wl-${id}`)).toContainText('W ');
   });
 
   test('the strip along x says which colormap it would paint even before it can paint it', async () => {

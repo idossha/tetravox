@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { ColormapName, Stats, Threshold } from '@tetravox/engine';
 import { Histogram } from './Histogram';
-import { SCALAR_PRESETS } from './presets';
+import { CT_PRESETS, SCALAR_PRESETS, looksLikeCt, windowLevel } from './presets';
 import type { ValueWindow } from './presets';
 import { percentToValue, valueToPercent } from './threshold-percentiles';
 import { COLORMAPS, colormapStops } from '../layers/volume/patches';
@@ -131,7 +131,11 @@ export function ScalarDisplayControls({
           idPrefix={`${kind}-histogram-${id}`}
           stats={stats}
           window={window}
-          presets={SCALAR_PRESETS}
+          presets={
+            kind === 'volume' && looksLikeCt(stats)
+              ? [...SCALAR_PRESETS, ...CT_PRESETS]
+              : SCALAR_PRESETS
+          }
           threshold={thresholdEnabled ? visibleThreshold : null}
           colormapName={String(colormap)}
           colormapStops={colormapStops(colormap)}
@@ -139,7 +143,15 @@ export function ScalarDisplayControls({
           onThreshold={(lo, hi) => onThreshold({ lo, hi })}
         />
       )}
-      <div className="text-[10px] text-tvx-dim">Contrast</div>
+      <div className="flex items-baseline justify-between text-[10px] text-tvx-dim">
+        <span>Contrast</span>
+        {kind === 'volume' && (
+          <span data-testid={`${kind}-wl-${id}`} className="font-mono">
+            W {Number(windowLevel(window).width.toFixed(2))} L{' '}
+            {Number(windowLevel(window).level.toFixed(2))}
+          </span>
+        )}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         {(['lo', 'hi'] as const).map((edge) => (
           <label key={edge} className="flex min-w-0 flex-col gap-1 text-[10px] text-tvx-dim">
