@@ -560,6 +560,11 @@ export class JobRunner {
         else controller.sendLayerToPane(id, index, i > 0);
       });
     }
+    // §4.5's pane link, after `cursor` so `linked: false` unlinks at the cursor this action set.
+    const viewCursor = action['viewCursor'] as vec3 | undefined;
+    if (viewCursor !== undefined) engine.setView(view, { cursor: viewCursor });
+    else if (action['linked'] === false) engine.setView(view, { cursor: [...engine.scene.cursor] });
+    else if (action['linked'] === true) engine.setView(view, { cursor: undefined });
     // 2D pan and zoom. Applied after `reset` so a job can refit and then step in from there, and
     // read off the live view rather than the one captured above, which `reset` may have moved.
     const mmPerPx = action['mmPerPx'];

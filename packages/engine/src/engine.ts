@@ -119,6 +119,7 @@ import {
   effectiveSliceView,
   fitCamera,
   fitMmPerPx,
+  paneCursor,
   paneToWorld,
   planeAnchor,
   planeFromPoints,
@@ -538,7 +539,9 @@ export class TetravoxEngine implements Engine, PointerHost {
 
   #onProbeLanded(world: vec3): void {
     const hover = this.#scene.hover;
-    const atCursor = dist3(world, this.#scene.cursor) < 1e-6;
+    const atCursor = this.#store.views.some(
+      (v) => dist3(world, paneCursor(v, this.#scene.cursor)) < 1e-6
+    );
     const atHover = hover !== null && dist3(world, hover) < 1e-6;
     if (!atCursor && !atHover) return;
     this.#emit('probe', { world, result: this.probe(world) });
@@ -1650,7 +1653,23 @@ export class TetravoxEngine implements Engine, PointerHost {
   stepCursor(viewId: ViewId, steps: number): void {
     const view = this.#store.view(viewId);
     if (view === undefined || !isSliceView(view)) return;
-    this.setCursor(this.#alongBy(view.normal, steps, this.#scene.cursor));
+    this.#setPaneCursor(
+      view,
+      this.#alongBy(view.normal, steps, paneCursor(view, this.#scene.cursor))
+    );
+  }
+
+  /**
+   * §4.5 (2026-12-12): a point chosen *in* a pane — click, wheel, arrows, plane-from-3-points — moves
+   * that pane's own point when it is unlinked, and the shared cursor otherwise.
+   */
+  #setPaneCursor(view: SliceView, world: vec3): void {
+    if (view.cursor === undefined) {
+      this.setCursor(world);
+      return;
+    }
+    this.setView(view.id, { cursor: world });
+    for (const rt of this.#runtimesInOrder()) rt.refreshProbe(world);
   }
 
   /**
@@ -1680,11 +1699,12 @@ export class TetravoxEngine implements Engine, PointerHost {
     const view = this.#store.view(viewId);
     if (view === undefined || !isSliceView(view)) return;
     const { right, up } = sliceBasis(view, this.#scene.radiological);
-    let next = this.#scene.cursor;
+    const from = paneCursor(view, this.#scene.cursor);
+    let next = from;
     if (dx !== 0) next = this.#alongBy(right, dx, next);
     if (dy !== 0) next = this.#alongBy(up, dy, next);
-    if (next === this.#scene.cursor) return;
-    this.setCursor(next);
+    if (next === from) return;
+    this.#setPaneCursor(view, next);
   }
 
   /**
@@ -1731,6 +1751,9 @@ export class TetravoxEngine implements Engine, PointerHost {
   /** P2-03: a view's own camera or plane changes that pane and no other. */
   setView(id: ViewId, patch: Partial<SliceView> | Partial<View3D>): void {
     this.#store.setView(id, patch);
+    if (id !== VIEW3D_ID && 'cursor' in patch && this.#store.view(id) !== undefined) {
+      this.#emit('paneCursor', { viewId: id, world: patch.cursor ?? null });
+    }
     // A camera placed **programmatically** — a spec, a §4.6 scene restore, the app — is the
     // reference the corner `ZOOM` readout measures from: the readout is for a *gesture* off a
     // known place (`zoomViewAt`, `zoomView`), and `resetView` returns to it. Without this the
@@ -2426,7 +2449,12 @@ export class TetravoxEngine implements Engine, PointerHost {
    */
   #rendered(view: View, anchor: vec3): View {
     if (!isSliceView(view)) return view;
-    return effectiveSliceView(view, this.#scene.cursor, anchor, this.#scene.radiological);
+    return effectiveSliceView(
+      view,
+      paneCursor(view, this.#scene.cursor),
+      anchor,
+      this.#scene.radiological
+    );
   }
 
   /** Adopt a `QualityLevel` and tell anyone listening (§7.2: never degrade silently). */
@@ -2679,7 +2707,7 @@ export class TetravoxEngine implements Engine, PointerHost {
           planeAnchor(this.#store.bounds()),
           scene.radiological
         );
-        this.#store.setView(viewId, { camera, layerVisibility: alone });
+        this.#store.setView(viewId, { camera, layerVisibility: alone, cursor: undefined });
       }
       this.#canvas.width = width;
       this.#canvas.height = height;
@@ -2792,7 +2820,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     if (view === undefined || rect === null || !isSliceView(view)) return null;
     return paneToWorld(
       view,
-      this.#scene.cursor,
+      paneCursor(view, this.#scene.cursor),
       planeAnchor(this.#store.bounds()),
       this.#scene.radiological,
       rect,
@@ -2811,7 +2839,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     // every active-layer gesture (window/level, `Shift`+drag opacity) follow the eye.
     const hit = this.contourAtScreen(viewId, x, y);
     if (hit !== null && hit !== this.#scene.activeLayerId) this.setActiveLayer(hit);
-    this.setCursor(world);
+    this.#setPaneCursor(this.#store.view(viewId) as SliceView, world);
   }
 
   /**
@@ -2962,7 +2990,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     const { cursor, radiological } = this.#scene;
     for (const s of this.#scene.slices) {
       const rect = this.paneRect(s.id);
-      if (rect === null) continue;
+      if (rect === null || s.cursor !== undefined) continue;
       if (cursorInFrame(s, cursor, anchor, radiological, rect, IN_FRAME_MARGIN_CSS_PX * dpr))
         continue;
       this.#moveCamera(s.id, { camera: centredOnCursor(s, cursor, anchor, radiological) });
@@ -3132,7 +3160,12 @@ export class TetravoxEngine implements Engine, PointerHost {
     if (plane === null) return false;
     this.setView(viewId, { mode: 'oblique', normal: plane.normal, up: plane.up });
     // The centroid: on the plane by construction, and the point the three clicks were about.
-    this.setCursor([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]);
+    const centroid: vec3 = [
+      (a[0] + b[0] + c[0]) / 3,
+      (a[1] + b[1] + c[1]) / 3,
+      (a[2] + b[2] + c[2]) / 3,
+    ];
+    this.#setPaneCursor(view, centroid);
     return true;
   }
 
@@ -3899,7 +3932,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     if (isSliceView(view)) {
       const place = {
         view,
-        cursor: this.#scene.cursor,
+        cursor: paneCursor(view, this.#scene.cursor),
         anchor: planeAnchor(this.#store.bounds()),
         radiological: this.#scene.radiological,
         rect,

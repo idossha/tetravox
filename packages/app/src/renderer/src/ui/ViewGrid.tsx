@@ -30,6 +30,7 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
   const cells = useUi((s) => s.cells);
   const activeViewId = useUi((s) => s.activeViewId);
   const comparePanes = useUi((s) => s.comparePanes);
+  const paneCursors = useUi((s) => s.paneCursors);
   const layers = useUi((s) => s.layers);
   const compare = layoutKind === 'compare';
 
@@ -165,10 +166,11 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
             >
               {/* No title here: the engine's corner info already names the view (bottom-left), and
                 a second copy top-left was the one piece of chrome that said nothing new. */}
-              {compare && (
+              {compare ? (
                 <ComparePaneHeader
                   index={index}
                   pane={comparePanes.find((p) => p.id === id)}
+                  unlinked={paneCursors[id] !== undefined}
                   names={layers
                     .filter((l) => {
                       const pane = comparePanes.find((p) => p.id === id);
@@ -176,6 +178,12 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
                     })
                     .map((l) => l.name)}
                 />
+              ) : (
+                id !== VIEW3D_ID && (
+                  <div className="pointer-events-auto absolute left-1 top-1">
+                    <PaneLinkToggle viewId={id} unlinked={paneCursors[id] !== undefined} />
+                  </div>
+                )
               )}
             </div>
           ))}
@@ -194,14 +202,69 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
   );
 }
 
-/** §8: a Compare pane's orientation picker and the layers it holds. The only clickable overlay. */
+/** The engine's 3D view id; every other cell is a slice pane. */
+const VIEW3D_ID = 'view3d';
+
+/**
+ * §8's pane link toggle (2026-12-12): linked panes all cut through the shared cursor; an unlinked one
+ * keeps its own point (§4.5). `k` does the same for the active pane.
+ */
+function PaneLinkToggle({
+  viewId,
+  unlinked,
+}: {
+  viewId: string;
+  unlinked: boolean;
+}): React.JSX.Element {
+  const controller = useController();
+  return (
+    <button
+      type="button"
+      data-testid={`pane-link-${viewId}`}
+      data-unlinked={unlinked}
+      aria-pressed={!unlinked}
+      aria-label={`Link the ${viewId} pane to the shared cursor`}
+      title={
+        unlinked
+          ? 'Unlinked: this pane keeps its own position. Click or press k to link it again.'
+          : 'Linked to the shared cursor. Click or press k to give this pane its own position.'
+      }
+      className={
+        'flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] ' +
+        (unlinked ? 'bg-tvx-warn text-tvx-bg' : 'bg-tvx-panel/80 text-tvx-dim hover:text-tvx-text')
+      }
+      onClick={() => controller.togglePaneLink(viewId)}
+    >
+      <svg
+        width="12"
+        height="12"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        aria-hidden="true"
+      >
+        {unlinked ? (
+          <path d="M6.5 4.5 7.5 3.5a2.5 2.5 0 0 1 3.5 3.5l-1 1M9.5 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1M3 3l1.5 1.5M13 13l-1.5-1.5" />
+        ) : (
+          <path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l1-1" />
+        )}
+      </svg>
+      {unlinked && <span>Unlinked</span>}
+    </button>
+  );
+}
+
+/** §8: a Compare pane's orientation picker, its link toggle and the layers it holds. */
 function ComparePaneHeader({
   index,
   pane,
+  unlinked,
   names,
 }: {
   index: number;
   pane: { id: string; mode: string } | undefined;
+  unlinked: boolean;
   names: string[];
 }): React.JSX.Element | null {
   const controller = useController();
@@ -226,6 +289,7 @@ function ComparePaneHeader({
         <option value="axial">Axial</option>
         {pane.mode === 'oblique' && <option value="oblique">Oblique</option>}
       </select>
+      <PaneLinkToggle viewId={pane.id} unlinked={unlinked} />
       <span data-testid={`compare-layers-${pane.id}`} className="truncate">
         {names.length > 0 ? names.join(' + ') : 'nothing shown'}
       </span>

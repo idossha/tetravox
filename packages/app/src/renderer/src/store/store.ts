@@ -402,6 +402,10 @@ export interface UiState {
   comparePanes: SliceView[];
   /** §8's Compare strip thumbnails, layer id → object URL; only filled while in Compare. */
   thumbnails: Readonly<Record<LayerId, string>>;
+
+  // -- Pane link (2026-12-12, §4.5/§8; appended) --------------------------------------------------
+  /** Every **unlinked** slice pane's own point (`SliceView.cursor`); a linked pane has no entry. */
+  paneCursors: Readonly<Record<ViewId, vec3>>;
 }
 
 /** Where this scene lives on disk, and when it was last written there. */
@@ -566,6 +570,7 @@ export const INITIAL_UI: UiState = {
   checkForUpdates: true,
   comparePanes: [],
   thumbnails: {},
+  paneCursors: {},
 };
 
 export type UiStore = StoreApi<UiState>;
@@ -580,6 +585,19 @@ export const uiStore: UiStore = createUiStore(loadPanelPrefs());
 // ------------------------------------------------------------------------------------------------
 // Selectors — pure, so a component never derives anything itself.
 // ------------------------------------------------------------------------------------------------
+
+/**
+ * §8's readout point (2026-12-12): the active pane's own point when it is unlinked, else the
+ * shared cursor. The coordinate bar and the info panel's cursor block read this.
+ */
+export function readoutPoint(state: UiState): vec3 {
+  return state.paneCursors[state.activeViewId ?? ''] ?? state.cursor;
+}
+
+/** Whether the active pane is an unlinked slice pane. */
+export function activePaneUnlinked(state: UiState): boolean {
+  return state.paneCursors[state.activeViewId ?? ''] !== undefined;
+}
 
 export function activeLayer(state: UiState): Layer | null {
   return state.layers.find((l) => l.id === state.activeLayerId) ?? null;

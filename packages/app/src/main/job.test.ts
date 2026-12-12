@@ -512,6 +512,36 @@ describe('the Compare layout (§4.5, 2026-12-12)', () => {
   });
 });
 
+describe('pane link (§4.5, 2026-12-12)', () => {
+  it('takes `linked` and `viewCursor` on a 2D view', () => {
+    for (const action of [
+      { type: 'set', view: 'axial', linked: false },
+      { type: 'set', view: 'compare-b', linked: true },
+      { type: 'set', view: 'coronal', viewCursor: [1, 2, 3] },
+    ]) {
+      expect(validateJob(jobWith(action)).errors, JSON.stringify(action)).toEqual([]);
+    }
+  });
+
+  it('refuses them on the 3D view or none, a bad point, and `linked: true` with a point', () => {
+    const viewError = 'actions[0].view: must name a 2D view with `linked` or `viewCursor`';
+    expect(validateJob(jobWith({ type: 'set', linked: false })).errors).toContain(viewError);
+    expect(
+      validateJob(jobWith({ type: 'set', view: 'view3d', viewCursor: [0, 0, 0] })).errors
+    ).toContain(viewError);
+    expect(
+      validateJob(jobWith({ type: 'set', view: 'axial', viewCursor: [0, 0] })).errors
+    ).toContain('actions[0].viewCursor: must be three finite numbers [x, y, z] in world RAS mm');
+    expect(validateJob(jobWith({ type: 'set', view: 'axial', linked: 'no' })).errors.length).toBe(
+      1
+    );
+    expect(
+      validateJob(jobWith({ type: 'set', view: 'axial', linked: true, viewCursor: [0, 0, 0] }))
+        .errors
+    ).toContain('actions[0].linked: cannot be true with `viewCursor`, which unlinks the view');
+  });
+});
+
 describe('expandEnv', () => {
   it('expands ${VAR} so a committed job can name data outside the checkout', () => {
     expect(expandEnv('${DATA}/m2m_ernie/T1.nii.gz', { DATA: '/subjects/ernie' })).toEqual({

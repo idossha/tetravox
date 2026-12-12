@@ -30,6 +30,7 @@ import {
   toViewSpec,
 } from './serialize';
 import { SceneStore } from './store';
+import { paneCursor } from '../view/geometry';
 import { defaultMeshLayer, defaultVolumeLayer } from './defaults';
 import type {
   DatasetRef,
@@ -37,6 +38,7 @@ import type {
   MeshDataset,
   Scene,
   SerializableLayer,
+  vec3,
   ViewSpec,
   VolumeDataset,
 } from './types';
@@ -675,5 +677,58 @@ describe("the 'compare' layout's panes in a ViewSpec", () => {
     store.setView('compare-b', { mode: 'sagittal' });
     expect(store.view('compare-b')).toMatchObject({ mode: 'sagittal' });
     expect(store.scene.slices.map((s) => s.mode)).toEqual(['axial', 'coronal', 'sagittal']);
+  });
+});
+
+// =============================================================================================
+// §4.5's per-pane link (2026-12-12): `SliceView.cursor`, present = unlinked
+// =============================================================================================
+
+describe('pane link — SliceView.cursor (§4.5, §4.6)', () => {
+  it('paneCursor is the pane’s own point when unlinked, the shared cursor otherwise', () => {
+    const shared: vec3 = [1, 2, 3];
+    const own: vec3 = [4, 5, 6];
+    const view = new SceneStore().scene.slices[0]!;
+    expect(paneCursor(view, shared)).toBe(shared);
+    expect(paneCursor({ ...view, cursor: own }, shared)).toBe(own);
+    expect(paneCursor(new SceneStore().scene.view3d, shared)).toBe(shared);
+  });
+
+  it('setView unlinks with a point and links with `cursor: undefined`, leaving no key', () => {
+    const store = new SceneStore();
+    const before = structuredClone(store.scene.slices);
+    store.setView('axial', { cursor: [7, 8, 9] });
+    expect(store.view('axial')).toMatchObject({ cursor: [7, 8, 9] });
+    store.setView('axial', { cursor: undefined });
+    expect(store.scene.slices).toEqual(before);
+    expect('cursor' in store.view('axial')!).toBe(false);
+  });
+
+  it('an all-linked scene serialises byte for byte as before: no `cursor` key on any pane', () => {
+    const json = JSON.stringify(toViewSpec(movedStore().scene).slices);
+    expect(json).not.toContain('"cursor"');
+  });
+
+  it('round-trips an unlinked pane’s point, canonical and Compare alike', () => {
+    const source = movedStore();
+    source.setCompare([{ ...source.scene.slices[0]!, id: 'compare-a', cursor: [1.5, -2, 3] }]);
+    source.setView('coronal', { cursor: [-4, 5.25, 6] });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(source.scene))) as ViewSpec;
+    const target = new SceneStore();
+    applyViewSpec(target, spec);
+    expect(target.view('coronal')).toMatchObject({ cursor: [-4, 5.25, 6] });
+    expect(target.view('compare-a')).toMatchObject({ cursor: [1.5, -2, 3] });
+    expect('cursor' in target.view('axial')!).toBe(false);
+    expect(target.scene.cursor).toEqual(source.scene.cursor);
+  });
+
+  it('opens a malformed pane point linked rather than failing the load', () => {
+    const spec = toViewSpec(movedStore().scene);
+    const bad = [[1, 2], [1, 2, Number.NaN], 'x', [1, 2, null]] as unknown as vec3[];
+    for (const cursor of bad) {
+      const slices = spec.slices.map((s) => (s.id === 'axial' ? { ...s, cursor } : s));
+      const { slices: out } = remapViews({ ...spec, slices }, new Map());
+      expect('cursor' in out.find((s) => s.id === 'axial')!, JSON.stringify(cursor)).toBe(false);
+    }
   });
 });

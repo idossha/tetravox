@@ -20,13 +20,13 @@
 
 import { useCallback, useState } from 'react';
 import type { CoordSpaceOption } from '@tetravox/engine';
-import { sameSpace, spaceFromKey, spaceKey } from '../../store/store';
+import { readoutPoint, sameSpace, spaceFromKey, spaceKey } from '../../store/store';
 import { useController, useUi } from '../../ui/context';
 
 /** The live rows under the field: every derived space at once, so none of them needs a click. */
 function Readout({ options }: { options: CoordSpaceOption[] }): React.JSX.Element | null {
   const controller = useController();
-  const cursor = useUi((s) => s.cursor);
+  const cursor = useUi(readoutPoint);
   // Only the *derived* spaces get a row — world RAS is already in the field above and a voxel index
   // is on every info-panel row. What earns a permanent line is what a user copies into a paper.
   const rows = options.filter((o) => o.ref.space === 'tkr' || o.ref.space.startsWith('mni'));
@@ -67,7 +67,9 @@ export function CoordinateBar(): React.JSX.Element {
   const controller = useController();
   const space = useUi((s) => s.coordSpace);
   const draft = useUi((s) => s.coordDraft);
-  const cursor = useUi((s) => s.cursor);
+  // The active pane's own point when it is unlinked (§4.5), else the shared cursor.
+  const cursor = useUi(readoutPoint);
+  const unlinked = useUi((s) => s.paneCursors[s.activeViewId ?? ''] !== undefined);
   const activeLayerId = useUi((s) => s.activeLayerId);
   const datasets = useUi((s) => s.datasets);
   const [rejected, setRejected] = useState(false);
@@ -169,6 +171,15 @@ export function CoordinateBar(): React.JSX.Element {
       {rejected && (
         <span data-testid="coord-error" className="text-[10px] text-tvx-danger">
           need three numbers
+        </span>
+      )}
+      {unlinked && (
+        <span
+          data-testid="coord-unlinked"
+          title="The active pane is unlinked: this is its own position, and Enter moves only it."
+          className="text-[10px] text-tvx-warn"
+        >
+          unlinked pane
         </span>
       )}
       {draft !== null && !rejected && (

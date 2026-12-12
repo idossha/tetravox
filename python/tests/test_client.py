@@ -89,6 +89,13 @@ class TestJobDocument(unittest.TestCase):
         action = Job(files=["/a.nii"]).set(camera=1).to_dict()["actions"][0]
         self.assertEqual(action["camera"], "1")
 
+    def test_pane_link_keys_are_camel_cased_and_need_a_2d_view(self) -> None:
+        action = Job(files=["/a.nii"]).set(view="axial", view_cursor=(1, 2, 3)).to_dict()["actions"][0]
+        self.assertEqual(action["viewCursor"], [1.0, 2.0, 3.0])
+        self.assertNotIn("linked", action)
+        with self.assertRaises(JobError):
+            Job(files=["/a.nii"]).set(linked=False)
+
     def test_format_shape_matches_what_was_asked_for(self) -> None:
         one = Job(files=["/a.nii"]).sweep("s", format="mp4").to_dict()["actions"][0]
         many = Job(files=["/a.nii"]).sweep("s", format=["gif", "mp4"]).to_dict()["actions"][0]

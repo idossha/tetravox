@@ -10,6 +10,17 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Unlink a pane to keep it where it is.** Every slice pane — sagittal, coronal, axial and both Compare panes —
+  now has a small chain-link button in its top-left corner (in Compare, beside the orientation picker). Click it,
+  or press **k** for the active pane, and that pane keeps its own position: clicking, scrolling, the arrow keys and
+  a typed coordinate in it move only that pane, while moving the crosshair anywhere else leaves it alone — handy
+  for holding one slice of a CT while you hunt through the MRI beside it. An unlinked pane's button turns amber
+  and says **Unlinked**, and the coordinate box shows that pane's own position while it is active. Click again or
+  press **k** to link it back to the shared crosshair; **Shift+K** links every pane. Measurements and annotations
+  drawn in an unlinked pane land where you clicked in it. Panes start linked, so nothing changes until you use
+  it; the 3D view always shows the shared crosshair. The setting is saved with the scene (an older Tetravox opens
+  every pane linked), and jobs can set it with `linked` and `viewCursor`.
+
 - **Compare two things side by side.** The toolbar's new **Compare** layout shows two slice panes, each with its
   own orientation (pick sagittal, coronal or axial in the pane's corner) and its own layers — for example a
   sagittal CT on the left and a coronal MRI on the right. A strip above the panes shows a small picture of every

@@ -61,6 +61,14 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 
 `x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
 
+**Unlinking a pane.** The chain-link button in a slice pane's top-left corner (in Compare, beside the pane's
+orientation picker), or `k` for the active pane, unlinks it: it keeps its own position, and clicks, the wheel,
+the arrows and a typed coordinate in that pane move only it, while moving the crosshair anywhere else — another
+pane, a 3D click — leaves it where it is. Its button turns amber and says **Unlinked**, and while it is the active
+pane the coordinate box shows its own point. Click the button or press `k` again to link it, which snaps it back
+to the shared crosshair; `Shift+K` links every pane. The 3D pane always shows the shared crosshair and the linked
+slices. The link state is saved with the scene.
+
 The 3D pane shows the crosshair the way the slice panes do, as two amber lines across the pane through the
 same point, drawn on top so you can find it inside a surface. It moves with the slice crosshairs in both directions, and `c` (or the toolbar's crosshair
 button) hides and shows it together with them. A click only counts if the pointer barely moves; drag and you

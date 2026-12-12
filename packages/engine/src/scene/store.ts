@@ -193,8 +193,13 @@ export class SceneStore {
       this.#scene.view3d = { ...this.#scene.view3d, ...(patch as Partial<View3D>) };
       return;
     }
-    const apply = (s: SliceView): SliceView =>
-      s.id === id ? ({ ...s, ...(patch as Partial<SliceView>) } as SliceView) : s;
+    const apply = (s: SliceView): SliceView => {
+      if (s.id !== id) return s;
+      const next = { ...s, ...(patch as Partial<SliceView>) } as SliceView;
+      // `cursor: undefined` links the pane (§4.5): the key goes, so a linked pane is what it was.
+      if (next.cursor === undefined) delete next.cursor;
+      return next;
+    };
     this.#scene.slices = this.#scene.slices.map(apply);
     if (this.#scene.compare !== undefined) this.#scene.compare = this.#scene.compare.map(apply);
   }

@@ -463,6 +463,11 @@ export interface EngineEvents {
   /** `Scene.marks` changed (2026-12-12): one was drawn, labelled, deleted, or a scene loaded. */
   marks: Mark[];
   /**
+   * A slice pane's own point (§4.5's `SliceView.cursor`, 2026-12-12) changed: `world` is the point
+   * an unlinked pane now cuts through, `null` when it was linked again. Not emitted by a load.
+   */
+  paneCursor: { viewId: ViewId; world: vec3 | null };
+  /**
    * An arrow is drawn and waits for its label (2026-12-12): the pane and its tail, in **CSS px from
    * the canvas's top-left**, where a host puts a text field. `null` when it is committed or dropped.
    */

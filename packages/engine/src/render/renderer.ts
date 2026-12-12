@@ -31,7 +31,7 @@ import { TractsPass } from './passes/tracts';
 import type { SliceQuad } from './passes/slice';
 import type { DrawInput, PassContext } from './passes/pass';
 import { isSliceView } from '../scene/store';
-import { camera3dMatrices } from '../view/geometry';
+import { camera3dMatrices, paneCursor } from '../view/geometry';
 import type { ViewportRect } from '../view/layout';
 import type { mat4, Scene, vec3, View, View3D } from '../scene/types';
 import type { PickResult } from '../api';
@@ -84,7 +84,8 @@ export class Renderer {
   }
 
   /** Render one pane. Returns the view-projection used, for the pick pass to reuse. */
-  renderView(view: View, rect: ViewportRect, input: DrawInput): mat4 {
+  renderView(view: View, rect: ViewportRect, frame: DrawInput): mat4 {
+    const input = paneInput(view, frame);
     const gl = this.#gl;
     gl.viewport(rect.x, rect.y, rect.width, rect.height);
     gl.enable(gl.SCISSOR_TEST);
@@ -143,10 +144,11 @@ export class Renderer {
     view: View,
     rect: ViewportRect,
     viewProj: mat4,
-    input: DrawInput,
+    frame: DrawInput,
     px: number,
     py: number
   ): PickResult | null {
+    const input = paneInput(view, frame);
     return this.#pick.run({
       gl: this.#gl,
       view,
@@ -184,6 +186,16 @@ export class Renderer {
     this.#tracts.dispose();
     this.#raycast.dispose();
   }
+}
+
+/**
+ * §4.5 (2026-12-12): an unlinked slice pane sees its own point as `scene.cursor`, so every pass —
+ * slice quad, mesh cut, tracts, crosshair, corner info, measurements, marks, pick — cuts through it
+ * with no pass knowing panes can be unlinked. The 3D pane is never handed one.
+ */
+function paneInput(view: View, input: DrawInput): DrawInput {
+  const own = paneCursor(view, input.scene.cursor);
+  return own === input.scene.cursor ? input : { ...input, scene: { ...input.scene, cursor: own } };
 }
 
 export type { DrawInput };

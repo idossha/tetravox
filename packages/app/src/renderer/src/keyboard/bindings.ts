@@ -75,6 +75,19 @@ const CANDIDATES: readonly {
   },
   { key: 'c', label: 'c', section: 'View', description: 'Toggle the crosshair' },
   {
+    key: 'k',
+    label: 'k',
+    section: 'View',
+    description: 'Link or unlink the active slice pane from the shared cursor',
+  },
+  {
+    key: 'K',
+    modifier: 'shift',
+    label: '⇧K',
+    section: 'View',
+    description: 'Link every pane again',
+  },
+  {
     key: 'Home',
     label: 'Home',
     section: 'View',

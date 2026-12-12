@@ -159,6 +159,8 @@ never invents a lookalike.
 | `annotations` | `colorbar`, `crosshair`, `orientationLabels`, `cornerInfo`, `scaleBar` — the scene's chrome, as opposed to a single screenshot's `include`. |
 | `mode` | With `view: "compare-a"` or `"compare-b"` only: that pane's orientation, `sagittal`, `coronal` or `axial`. |
 | `show` | With `view: "compare-a"` or `"compare-b"` only: the layers that pane shows and no others, by the selectors `layer` takes — `["ct.nii.gz", "electrodes.tsv"]`. Set `layout: "compare"` first; the panes exist from then on. |
+| `linked` | With a 2D `view`: `false` unlinks that pane from the shared cursor at the cursor's current point (after this action's `cursor`), so later `cursor` moves leave it where it is; `true` links it again. |
+| `viewCursor` | With a 2D `view`: `[x, y, z]` world RAS mm, the point that pane cuts through on its own. Unlinks it if it was linked. |
 
 #### `screenshot` — one PNG
 

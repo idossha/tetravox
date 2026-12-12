@@ -495,6 +495,11 @@ export function remapViews(
     const layerVisibility = remap(s.layerVisibility);
     if (layerVisibility === undefined) delete next.layerVisibility;
     else next.layerVisibility = layerVisibility;
+    // §4.6: a file is untrusted; a pane point that is not three finite numbers opens linked.
+    const c: unknown = s.cursor;
+    if (c !== undefined && !(Array.isArray(c) && c.length === 3 && c.every(Number.isFinite))) {
+      delete next.cursor;
+    }
     return next;
   };
   const slices = spec.slices.map(remapSlice);

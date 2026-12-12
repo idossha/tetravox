@@ -173,6 +173,8 @@ class Job:
         annotations: Optional[Dict[str, bool]] = None,
         mode: Optional[str] = None,
         show: Optional[Sequence[Union[int, str]]] = None,
+        linked: Optional[bool] = None,
+        view_cursor: Optional[Vec3] = None,
     ) -> "Job":
         """Change the scene: a layer patch, the cursor, the layout, the 3D camera.
 
@@ -198,7 +200,13 @@ class Job:
         With `layout="compare"` set, `view="compare-a"` (left) or `"compare-b"` (right) takes `mode`
         (`"sagittal"`, `"coronal"` or `"axial"`) and `show`, the layers that pane shows and no
         others, by the same selectors as `layer`.
+
+        `linked=False` unlinks the 2D `view` from the shared cursor at the cursor's current point, and
+        `view_cursor` gives an unlinked `view` its own point (unlinking it if needed); `linked=True`
+        links it again (ARCHITECTURE §4.5).
         """
+        if (linked is not None or view_cursor is not None) and view in (None, "view3d"):
+            raise JobError("linked and view_cursor need a 2D view")
         if (mode is not None or show is not None) and view not in COMPARE_VIEWS:
             raise JobError("mode and show need view='compare-a' or view='compare-b'")
         if layout is not None and layout not in LAYOUTS:
@@ -223,6 +231,8 @@ class Job:
                 "annotations": annotations,
                 "mode": mode,
                 "show": list(show) if show is not None else None,
+                "linked": linked,
+                "viewCursor": [float(v) for v in view_cursor] if view_cursor is not None else None,
             }
         )
         self._actions.append(action)

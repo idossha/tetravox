@@ -53,7 +53,8 @@ Surfaces draw their intersection with each 2D plane as a Freeview-style contour 
 
 **Views.** Linked 3D + sagittal/axial/coronal panes in four layouts, all containing the 3D pane, plus
 Compare: two independent slice panes, each with its own orientation and layers, fed from a strip of layer
-thumbnails by drag or keys; oblique
+thumbnails by drag or keys; every slice pane linked to the shared cursor or unlinked with its own position
+(corner toggle, `k`); oblique
 planes throughout; per-pane zoom about the pointer; Freeview-style mouse handling (left-click sets the
 crosshair, never pans); ID picking; orientation letters, corner info, RAD/NEU badge, scale bar, orientation
 cube, colour bars and crosshair as toggleable chrome; light and dark themes.

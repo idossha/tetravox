@@ -51,6 +51,8 @@ export const VIEWS: readonly ViewName[] = [
 ];
 /** The panes `set.mode` / `set.show` apply to. */
 export const COMPARE_VIEWS: readonly ViewName[] = ['compare-a', 'compare-b'];
+/** Every 2D view: the panes that can be linked or unlinked (§4.5). */
+const SLICE_VIEWS: readonly ViewName[] = ['axial', 'coronal', 'sagittal', ...COMPARE_VIEWS];
 export const SLICE_MODES = ['sagittal', 'coronal', 'axial'] as const;
 
 export type LayoutName =
@@ -166,6 +168,10 @@ export interface SetAction {
   mode?: (typeof SLICE_MODES)[number];
   /** The layers a Compare pane shows, and no others; same selectors as `layer`, same `view` rule. */
   show?: LayerSelector[];
+  /** §4.5: `false` unlinks the 2D `view` at the shared cursor, `true` links it again. */
+  linked?: boolean;
+  /** §4.5: an unlinked 2D `view`'s own point, world RAS mm; unlinks it if it was linked. */
+  viewCursor?: [number, number, number];
 }
 
 /**
@@ -861,15 +867,26 @@ function validateAction(
       if (action['patch'] !== undefined && !isBag(action['patch'])) {
         errors.push(`${path}.patch`, 'must be an object of layer properties (§4.4)');
       }
-      const cursor = action['cursor'];
-      if (cursor !== undefined) {
+      for (const key of ['cursor', 'viewCursor']) {
+        const point = action[key];
         if (
-          !Array.isArray(cursor) ||
-          cursor.length !== 3 ||
-          cursor.some((v) => typeof v !== 'number' || !Number.isFinite(v))
+          point !== undefined &&
+          (!Array.isArray(point) ||
+            point.length !== 3 ||
+            point.some((v) => typeof v !== 'number' || !Number.isFinite(v)))
         ) {
-          errors.push(`${path}.cursor`, 'must be three finite numbers [x, y, z] in world RAS mm');
+          errors.push(`${path}.${key}`, 'must be three finite numbers [x, y, z] in world RAS mm');
         }
+      }
+      errors.boolean(`${path}.linked`, action['linked']);
+      if (
+        (action['linked'] !== undefined || action['viewCursor'] !== undefined) &&
+        !SLICE_VIEWS.includes(action['view'] as ViewName)
+      ) {
+        errors.push(`${path}.view`, 'must name a 2D view with `linked` or `viewCursor`');
+      }
+      if (action['linked'] === true && action['viewCursor'] !== undefined) {
+        errors.push(`${path}.linked`, 'cannot be true with `viewCursor`, which unlinks the view');
       }
       errors.enum(`${path}.layout`, action['layout'], LAYOUTS);
       errors.enum(`${path}.camera`, action['camera'], CAMERA_PRESETS);
@@ -916,7 +933,9 @@ function validateAction(
         action['reset'] === undefined &&
         action['annotations'] === undefined &&
         action['mode'] === undefined &&
-        show === undefined
+        show === undefined &&
+        action['linked'] === undefined &&
+        action['viewCursor'] === undefined
       ) {
         errors.push(path, 'a `set` with nothing to set does nothing');
       }

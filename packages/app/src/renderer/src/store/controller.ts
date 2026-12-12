@@ -40,6 +40,7 @@ import type {
   TractsLayer,
   TractStyleInfo,
   vec3,
+  View,
   ViewId,
   ViewSpec,
   VolumeLayer,
@@ -84,6 +85,7 @@ import {
   collapseAllAction,
   datasetOf,
   pruneCollapsed,
+  readoutPoint,
   sameSpace,
   selectedPanelTab,
   templateSource,
@@ -214,6 +216,13 @@ interface ModuleSession {
   placement: ModulePlacement;
 }
 
+/** §4.5: every unlinked slice pane's own point, by view id. */
+function paneCursorsOf(views: ReadonlyArray<View>): Record<ViewId, vec3> {
+  const out: Record<ViewId, vec3> = {};
+  for (const v of views) if ('cursor' in v && v.cursor !== undefined) out[v.id] = v.cursor;
+  return out;
+}
+
 export class ShellController {
   private readonly unsubscribers: (() => void)[] = [];
   private queue: QueuedRequest[] = [];
@@ -286,6 +295,7 @@ export class ShellController {
       activeViewId: engine.scene.layout.cells[0] ?? null,
       quality: engine.scene.quality.name,
       comparePanes: [...(engine.scene.compare ?? [])],
+      paneCursors: paneCursorsOf(engine.views),
     });
     // The theme, before anything is drawn: `setThemeChoice` reaches both the CSS variables and
     // `Engine.setTheme`, so the first frame carries the right chrome rather than flipping to it.
@@ -307,7 +317,22 @@ export class ShellController {
         this.markDirty();
       }),
       engine.on('cursor', (world: vec3) => {
-        store.setState({ cursor: world, cursorProbe: engine.probe(world), coordDraft: null });
+        store.setState({ cursor: world, coordDraft: null });
+        store.setState({ cursorProbe: engine.probe(readoutPoint(store.getState())) });
+        this.markDirty();
+      }),
+      // §4.5 (2026-12-12): an unlinked pane's own point moved, or a pane was linked or unlinked.
+      engine.on('paneCursor', ({ viewId, world }) => {
+        const paneCursors = { ...store.getState().paneCursors };
+        if (world === null) delete paneCursors[viewId];
+        else paneCursors[viewId] = world;
+        store.setState({ paneCursors });
+        if (store.getState().activeViewId === viewId) {
+          store.setState({
+            coordDraft: null,
+            cursorProbe: engine.probe(readoutPoint(store.getState())),
+          });
+        }
         this.markDirty();
       }),
       // Directed task 8: an async mesh row (`locate`, `nearestVertex`) landed for a point that is
@@ -318,7 +343,7 @@ export class ShellController {
         if (state.hover !== null && dist3(state.hover, world) < 1e-6) {
           store.setState({ hoverProbe: result });
         }
-        if (dist3(state.cursor, world) < 1e-6) store.setState({ cursorProbe: result });
+        if (dist3(readoutPoint(state), world) < 1e-6) store.setState({ cursorProbe: result });
         // Modules (§13.1): the same edge, fanned out to whoever subscribed. It rides the existing
         // subscription rather than a second one so a module and the info panel see one probe in one
         // order, and it is emitted unconditionally — the two `setState`s above are about the app's
@@ -428,7 +453,7 @@ export class ShellController {
     const { engine, store } = this;
     const state = store.getState();
     store.setState({
-      cursorProbe: engine.probe(state.cursor),
+      cursorProbe: engine.probe(readoutPoint(state)),
       hoverProbe: state.hover === null ? null : engine.probe(state.hover),
     });
   }
@@ -969,7 +994,9 @@ export class ShellController {
   }
 
   setActiveView(id: ViewId): void {
+    const before = readoutPoint(this.store.getState());
     this.store.setState({ activeViewId: id });
+    if (readoutPoint(this.store.getState()) !== before) this.reprobeCursor();
   }
 
   setRadiological(on: boolean): void {
@@ -1707,11 +1734,12 @@ export class ShellController {
     const state = this.store.getState();
     if (state.coordDraft !== null) return state.coordDraft;
     const { ref, decimals } = this.effectiveSpace();
-    const value = this.engine.toSpace(ref, state.cursor);
+    const point = readoutPoint(state);
+    const value = this.engine.toSpace(ref, point);
     // A ref that stopped resolving falls back to world rather than to a stale or blank triple: the
     // bar is a laterality-safety readout, and an empty one is worse than a correct one in a
     // different space, which the selector is already showing the name of.
-    return formatTriple(value ?? state.cursor, decimals);
+    return formatTriple(value ?? point, decimals);
   }
 
   /** Enter in the coordinate bar. Returns false when the text is not a triple (§8: paste rules). */
@@ -1722,7 +1750,13 @@ export class ShellController {
     // Null is a transform that cannot accept input (a singular registration, a warp that is not
     // loaded). Jumping to the wrong place is worse than refusing to jump.
     if (world === null) return false;
-    this.engine.setCursor(world);
+    // An unlinked active pane takes a typed point as its own (§4.5).
+    const { activeViewId, paneCursors } = this.store.getState();
+    if (activeViewId !== null && paneCursors[activeViewId] !== undefined) {
+      this.engine.setView(activeViewId, { cursor: world });
+    } else {
+      this.engine.setCursor(world);
+    }
     return true;
   }
 
@@ -1815,7 +1849,7 @@ export class ShellController {
    */
   coordInSpace(ref: CoordSpaceRef): string | null {
     const option = this.engine.coordinateSpaces().find((o) => sameSpace(o.ref, ref));
-    const value = this.engine.toSpace(ref, this.store.getState().cursor);
+    const value = this.engine.toSpace(ref, readoutPoint(this.store.getState()));
     return value === null ? null : formatTriple(value, option?.decimals ?? 1);
   }
 
@@ -1910,6 +1944,32 @@ export class ShellController {
         return this.toggleMarkTool(command.tool);
       case 'resetAll':
         return this.resetAll();
+      case 'togglePaneLink':
+        return this.togglePaneLink();
+      case 'linkAllPanes':
+        return this.linkAllPanes();
+    }
+  }
+
+  /**
+   * §4.5's pane link (2026-12-12): unlink a slice pane at the shared cursor, so nothing moves until
+   * the user moves it, or link it again, which snaps it back to the shared cursor. Defaults to the
+   * active pane; the 3D pane has no link.
+   */
+  togglePaneLink(viewId: ViewId | null = this.store.getState().activeViewId): void {
+    const view = this.engine.views.find((v) => v.id === viewId);
+    if (view === undefined || !('mode' in view)) return;
+    this.markDirty();
+    this.engine.setView(view.id, {
+      cursor: view.cursor === undefined ? [...this.engine.scene.cursor] : undefined,
+    });
+  }
+
+  /** Link every unlinked slice pane again. */
+  linkAllPanes(): void {
+    for (const id of Object.keys(this.store.getState().paneCursors)) {
+      this.markDirty();
+      this.engine.setView(id, { cursor: undefined });
     }
   }
 
@@ -2590,6 +2650,7 @@ export class ShellController {
       activeViewId: engine.scene.layout.cells[0] ?? null,
       quality: engine.scene.quality.name,
       comparePanes: [...(engine.scene.compare ?? [])],
+      paneCursors: paneCursorsOf(engine.views),
     });
     this.syncLayers();
     this.refreshThumbnails();

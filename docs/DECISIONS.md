@@ -6240,3 +6240,34 @@ A scalar volume layer can be drawn in the 2D panes as a MIP, MinIP or mean slab 
 **A `showIn3D` plane shows the same slab** as its pane: the same program, drawn with that plane's normal, which needed no new code and keeps one picture per plane. **The probe and the corner annotation still report the centre voxel/slice**; the info panel's `slab` line (DOM, so no GL chrome and no golden moves) says which value it is. Rejected: probing the projected value on the CPU (it would re-implement the trilinear taps on the UI thread and could disagree with the GPU at voxel faces).
 
 **Fixture**: `vol_slab.nii.gz` was grafted into `testdata/manifest.json` (its `volumes` entry and a `slab` section read back by nibabel) rather than committing the full regeneration, because this machine's generator environment lacks `meshio` and rewrites `lh.fixture.surf`, which would have changed unrelated entries; `totalFixtureBytes` was stale (213,065) and is now the generator's own sum (333,953). Evidence: `render/passes/slab.test.ts`; `test/e2e/slice-slab.spec.ts` on SwiftShader and ANGLE (R16, R32F, R8); `slice-slab-realdata.spec.ts` on ernie's T1; `props-volume.spec.ts`, `patches.test.ts`.
+
+## 2026-12-12 — Per-pane link: an unlinked slice pane holds its own point in `SliceView.cursor` (§4.5–§4.7, §7.5, §8)
+
+The maintainer asked for Compare's panes to "lock them or keep them separate … for all viewing". **A slice pane is
+linked unless `SliceView.cursor` is present**; present, it is the world point that pane cuts through. Absent
+reproduces the previous behaviour exactly — `paneCursor(view, scene.cursor)` returns the shared cursor — so every
+existing scene opens unchanged, an all-linked scene serialises byte for byte as before, and every golden stayed
+put. The renderer substitutes the pane's point for `scene.cursor` in the frame it hands an unlinked pane's draw
+and pick (`render/renderer.ts`'s `paneInput`), so slice quad, mesh cut, tracts, crosshair, corner info,
+measurements, marks, slab and pick all follow with no pass changed; the engine's own uses (`worldAtScreen`, the
+point-tool hit test, `stepCursor`, `nudgeCursor`, `setCursorFromScreen`, plane-from-3-points, the 3D click's pan,
+the layer thumbnail's override, the async probe re-emit) ask the same helper. The 3D pane, including its slice
+planes, follows the shared cursor only. `k` toggles the active pane, `Shift+K` links all; a DOM chain toggle sits
+in each slice pane's top-left corner (beside the Compare header); a job sets `linked` / `viewCursor`. An older
+build ignores the key — every pane opens linked — and keeps it on re-save through `remapViews`' spread.
+
+**Rejected.** *A `linked: boolean` plus a separate point* — two fields that can disagree (linked with a stale
+point), where one optional field cannot. *Link groups* (A+B linked to each other, C alone) — nobody asked, and a
+second shared point is a second source of truth for every reader of `scene.cursor`. *A new `Engine.setPaneLinked`
+member* — `setView(id, { cursor })` already reaches it, and the only addition the facade needed was the
+`paneCursor` event the app's readout listens to. *3D planes following each unlinked pane* — a plane per pane in the
+3D view for a pane that may be hidden by the layout; the 3D pane shows the linked slices. *Patching each pass to
+read the pane's point* — eight call sites in five files, each a chance to miss one; one substitution at the
+renderer's door reaches all of them. *A toolbar control* — the toolbar must not grow, and the state is per pane.
+
+Evidence: `packages/engine/test/e2e/pane-link.spec.ts` on both legs (unlinked pane byte-identical after a shared
+move while the linked pane reads the ramp through the new cursor; a click and PgUp in the unlinked pane move only
+it; re-link snaps back; the crosshair's column is where the pane's own point projects); `serialize.test.ts`
+(`paneCursor`, `setView` link/unlink, round trip, a malformed point opens linked, no `cursor` key when all
+linked); `packages/app/e2e/pane-link.spec.ts` (toggle, `k`, `Shift+K`, wheel, arrow, typed coordinate, a
+measurement on the pane's own plane `100 px · DPR · mmPerPx` long, Compare, a `--job`); `job.test.ts`.

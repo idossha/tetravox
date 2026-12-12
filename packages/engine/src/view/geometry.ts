@@ -104,6 +104,14 @@ export function sliceBasis(
   return { right: norm(r), up: u, normal: n };
 }
 
+/**
+ * §4.5 (2026-12-12): the point a pane cuts through — an unlinked slice pane's own `cursor`, else the
+ * shared one. The 3D pane has no own point.
+ */
+export function paneCursor(view: object, cursor: vec3): vec3 {
+  return (view as Partial<SliceView>).cursor ?? cursor;
+}
+
 /** §4.5: derived from the cursor, never stored. Keep side is `dot(normal, x) + offset >= 0`. */
 export function slicePlane(view: Pick<SliceView, 'normal'>, cursor: vec3): Plane {
   const n = norm(view.normal);

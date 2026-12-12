@@ -805,9 +805,10 @@ export interface SliceView {
                                                  //   up ← normalize(up − (up·n)n); rejected if |up × n| < 1e-4
   camera: { center: vec2; mmPerPx: number };     // in-plane pan/zoom, relative to the SCENE BOUNDS centre
   layerVisibility?: Record<LayerId, boolean>;
+  cursor?: vec3;                                 // 2026-12-12: present = UNLINKED, the pane's own point
 }
-// The plane is DERIVED, never stored: plane = { normal, offset: -dot(normal, scene.cursor) }.
-// One source of truth (the cursor) ⇒ cursor sync is identical for canonical and oblique views.
+// The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) },
+// p = paneCursor(view, scene.cursor) = view.cursor ?? scene.cursor. Absent everywhere = one point.
 
 export interface Camera3D {
   target: vec3; distance: number; rotation: quat;
@@ -921,7 +922,25 @@ point the user clicked slid away from the pointer as the click landed. With a cu
 `center` is a pure pan, the crosshair is drawn where the cursor projects, and a left-drag leaves every
 non-crosshair pixel byte-identical (a 3D pick is the one cursor move that may also pan, and only a pane the cursor left, §7.5, 2026-12-12). The anchor is **derived, never stored** — the centre of `Scene`'s dataset
 bounds — so it changes only when a dataset is added or removed. `resetView` sets `center = [0, 0]`, framing
-the **data**. The along-normal component of the plane is still the cursor's alone.
+the **data**. The along-normal component of the plane is still the pane's point's alone (`paneCursor`, below).
+
+**A slice pane is linked or unlinked** (2026-12-12). Linked — `SliceView.cursor` absent, the default and
+everything a scene saved before this field holds — the pane cuts through `scene.cursor`, exactly as every pane did
+before. Unlinked, it cuts through its own point `cursor` (world RAS mm): its plane, its crosshair, its corner info
+and every 2D hit test come from that point, a click, wheel step, arrow, PgUp/PgDn, plane-from-3-points or typed
+coordinate made **in that pane** moves only it (`Engine.setView(id, { cursor })`, emitting `paneCursor`), and a
+cursor move from anywhere else — another pane, a 3D click, a job, an extension's `setCursor` — leaves it where it
+is, including the §7.5 out-of-frame pan. `setView(id, { cursor: undefined })` links it again and removes the key,
+so it snaps back to the shared slice. Unlinking at the shared cursor moves nothing. **One helper decides the
+point**: `paneCursor(view, scene.cursor)` (`view/geometry.ts`), and the renderer hands an unlinked pane a frame
+whose `scene.cursor` is its own point (`render/renderer.ts`'s `paneInput`, for both the draw and the pick), so no
+pass knows panes can be unlinked. `scene.cursor` itself stays the one shared point: the 3D pane, its crosshair and
+its `showSlicePlanes` / `showIn3D` planes, measurements' and marks' jump-to, the point tool's host jump, the
+probe's `cursor` event and every extension read it and nothing else. The 3D planes following the shared cursor
+only is deliberate: a plane per unlinked pane would put a plane in the 3D view that the pane beside it may not be
+showing a moment later, and the simplest picture to explain is "3D shows the linked slices". An **older build**
+reads the field through `remapViews`' spread and ignores it — every pane opens linked — and re-saving from it keeps
+the key, so the newer build reopens the pane unlinked where it was. A malformed point in a file opens linked.
 
 **Compare's panes are not slices** (2026-12-12). The `'compare'` layout shows two independent slice views,
 `compare-a` (left) and `compare-b` (right), each with its own `mode`, camera and `layerVisibility` — so the left
@@ -931,7 +950,7 @@ build predating Compare reads `slices` as it always did — a fourth entry there
 2×2, add a plane to every 3D view and reach older builds. `Engine.setLayout` with kind `'compare'` creates a pane
 its cells name that does not exist yet (the first cell sagittal, the second coronal, each with the camera of the
 canonical pane of that mode); the panes then persist through other layouts, as `slices` do. They share
-`scene.cursor` with every other pane; a pane's `layerVisibility` hides a layer from its draw **and its pick**
+`scene.cursor` with every other pane unless unlinked (above); a pane's `layerVisibility` hides a layer from its draw **and its pick**
 (§7.2.3). `Engine.views`, `setView`, `resetView` and every per-view member see them like any slice view.
 
 ### 4.6 ViewSpec — the persisted form (`*.tetravox.json`)
@@ -1041,6 +1060,11 @@ reason is the older build: one predating Compare has no grid for an unknown `Lay
 `layoutGrid` returns nothing and the window fails to render), so it is given a 2×2 it can show and ignores
 `compare`, which it also drops if it re-saves the file. A file without `compare` opens exactly as before and
 leaves no panes behind (`roundtrip`: `serialize.test.ts`, `test/e2e/compare.spec.ts`).
+
+**`SliceView.cursor` — an unlinked pane's own point** (2026-12-12, §4.5). Written on the pane in `slices` or
+`compare.panes` only while it is unlinked, so an all-linked scene saves byte for byte as before; read back
+through `remapViews`, which drops a point that is not three finite numbers rather than fail the load. An older
+build ignores it and keeps it on re-save (§4.5).
 
 **`fingerprint` — `tvxfp1`, normative.** The producer is `tvx_core::fingerprint` (§6.0), called by
 `load_volume` / `load_mesh` over the bytes the loader was handed and **before** the parser frees them (§5
@@ -1314,6 +1338,13 @@ pixels in, `{ viewId, is3D, x, y, width, height }` pane-local device pixels out,
 not a second implementation of §4.5's viewport arithmetic. Without it an embedded host must guess the active
 pane, which is wrong in every layout with more than one. The rings the tool shows are `DrawInput.pointSelection`/`pointHot` (§7.2), which are *not* on this
 facade: a ring is not something the UI does.
+
+**`paneCursor` and `SliceView.cursor` are §4.5's pane link** (2026-12-12). There is no link member: `setView(id,
+{ cursor: p })` unlinks a slice pane at `p` (or moves an unlinked one), `setView(id, { cursor: undefined })`
+links it, and the `paneCursor` event says so, `{ viewId, world | null }`, because the pointer layer moves an
+unlinked pane's point inside the engine and the app's coordinate bar reads it. `stepCursor`, `nudgeCursor`,
+`setCursorFromScreen` and `pick` act on the pane's own point; `setCursor` and `setCursorFromPick` act on the
+shared one, as before.
 
 **`setSliceMode` and `layerThumbnail` are §8's Compare layout** (2026-12-12). `setSliceMode` was already on
 the concrete engine (§7.5's way back from oblique); a Compare pane's orientation picker needs it, and the preset
@@ -3280,7 +3311,15 @@ The engine's layout kinds remain accepted for automation and backward compatibil
 
 **Compare is the toolbar's fourth layout and is not in the `x` cycle** (2026-12-12): two independent slice panes
 side by side, the left half and the right half of the canvas (§4.5). Zoom, pan, wheel and arrows work per pane as
-in any slice pane, against the one shared cursor. Per-pane cursor linking is not built.
+in any slice pane, against the one shared cursor unless the pane is unlinked (next).
+
+**Every slice pane can be unlinked** (2026-12-12, §4.5), the three canonical ones and the two Compare panes: a
+chain toggle in the pane's top-left corner (§8), `k` for the active pane, `Shift+K` to link every pane. An
+unlinked pane's click, drag, wheel, arrows and PgUp/PgDn move its own point and nothing else, and its crosshair is
+drawn there; a measurement, mark or point-tool placement in it lands on its own plane under the pointer
+(`worldAtScreen` asks `paneCursor`). A 3D click moves the shared cursor and pans only linked panes. The 3D pane
+has no link: its crosshair and slice planes are the shared cursor's. Linking snaps the pane back. `k` and `K`
+are outside §13.5's pool.
 
 Every view has its own camera. 2D cameras are orthographic, pan/zoom only — **orientation comes from the
 view's `{normal, up}`**, and in-plane rotation is `up` rotated about `normal` (there is no separate roll:
@@ -3327,7 +3366,8 @@ Input (Freeview-like):
   move. Otherwise `SliceView.camera.center` becomes the pan that puts the cursor at the pane centre
   (`centredOnCursor`), `mmPerPx` unchanged, oblique panes included. 24 px because a point under the pane
   border or an orientation letter is on screen in name only; a fixed CSS size keeps that band the same
-  physical width on every display and pane size. A slice view not in the current layout is left alone.
+  physical width on every display and pane size. A slice view not in the current layout, or unlinked (§4.5), is
+  left alone.
   The maintainer cited CURRY as the reference for this behaviour. It is the gesture's pan (no `ZOOM`
   reference move, a repaint of the panes it moved), done in `Engine.pickToCursor`, the pointer layer's path.
   **`setCursorFromPick` itself does not pan**, so an extension or job that calls it sees the behaviour it
@@ -3339,8 +3379,9 @@ Input (Freeview-like):
   (`overlay/crosshair.ts`'s `drawCrosshair3D`), in the overlay pass, so it stays visible inside an opaque
   surface, and not at all when the projection is behind the eye or off the pane. Until 2026-12-12 the 3D
   pane drew a ±14 px cross; the maintainer chose the 2D look (`docs/DECISIONS.md`). All of them follow
-  `Annotations.crosshair` (key `c`), and moving the cursor in any pane moves all of them. There is no
-  separate 3D switch (2026-12-11).
+  `Annotations.crosshair` (key `c`), and moving the cursor in any pane moves all of them — every linked one; an
+  unlinked slice pane draws its rules at its own point (§4.5, 2026-12-12). There is no separate 3D switch
+  (2026-12-11).
 * **`Shift`+drag is the active layer's opacity in every pane** — it is a layer gesture, not a camera one.
 * **Left-drag never pans** (R3). Pan is middle-drag, `space`+left-drag, or a two-finger trackpad drag —
   which arrives as a `wheel` event with a non-zero `deltaX`, the one honest discriminator against a mouse
@@ -3474,7 +3515,8 @@ Input (Freeview-like):
   progress, in the engine's keydown beside measure mode's. The tool stays armed after each stroke. Arming
   one displaces measure mode and the point tool (`cleared` reason `'mark'`), and `setMarkTool(null)` disarms
   only a mark tool.
-* Keys: `r` reset view, `1..6` presets, `c` toggle crosshair, `x` cycle layout, `o` orthographic, `m`
+* Keys: `r` reset view, `1..6` presets, `c` toggle crosshair, `x` cycle layout, `o` orthographic, `k` link /
+  unlink the active slice pane (`Shift+K` link all, 2026-12-12), `m`
   measure, `w`/`b`/`l` arrow/pen/lasso, `Esc` cancel a measurement or a mark, `[`/`]` cycle the active layer, `v` toggle its visibility,
   `Shift+drag` its opacity, `Ctrl+↑/↓` reorder it, `,`/`.` step the active volume layer's 4D index (each step
   is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`).
@@ -3562,6 +3604,18 @@ not offered as a Compare pane: there is one `View3D`, and a second needs a secon
 have. Proved by `packages/app/e2e/compare.spec.ts` (drag, Shift-drag, keys, header, refresh, a `--job`) and
 `packages/engine/test/e2e/compare.spec.ts` (each pane's pixels from first principles, per-pane pick, thumbnail
 pixels, scene round trip, golden `compare-two-panes`).
+
+**Pane link** (2026-12-12, §4.5, §7.5). Every slice pane carries a small chain-link button in its top-left corner
+— in Compare, inside the pane header beside the orientation picker — a DOM overlay like that header, never a
+toolbar control and never canvas chrome. It is `aria-pressed` while linked; unlinked it turns the warning colour,
+shows a broken link and the word "Unlinked", and its tooltip says what clicking does. `k` toggles the active pane
+and `Shift+K` links every pane (both in the `?` sheet). While the **active** pane is unlinked the coordinate bar
+shows that pane's own point with an "unlinked pane" tag, Enter moves only that pane, and the info panel's cursor
+block probes that point; otherwise both read the shared cursor. A job sets it with `set`'s `linked` and
+`viewCursor` (`docs/AUTOMATION.md`). Proved by `packages/engine/test/e2e/pane-link.spec.ts` (pixels of the
+unlinked and the linked pane after a shared move, a click and PgUp in the unlinked pane, re-linking, the crosshair
+at the pane's own point) and `packages/app/e2e/pane-link.spec.ts` (toggle, `k`, wheel, arrow, typed coordinate,
+a measurement on the pane's own plane, Compare, a `--job`).
 
 Since 2026-12-12 the menu holds four tools — `Distance / angle` (`M`), `Arrow + label` (`W`), `Pen` (`B`),
 `Lasso` (`L`) — and a last row, **Clear all…**, which asks through the app's confirm dialog and then deletes

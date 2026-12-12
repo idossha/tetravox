@@ -1150,9 +1150,14 @@ export interface SliceView {
    */
   camera: { center: vec2; mmPerPx: number };
   layerVisibility?: Record<LayerId, boolean>;
+  /**
+   * 2026-12-12, §4.5: present = the pane is **unlinked** and cuts through this point, world RAS mm;
+   * absent = linked to `scene.cursor`, as every pane was before.
+   */
+  cursor?: vec3;
 }
-// The plane is DERIVED, never stored: plane = { normal, offset: -dot(normal, scene.cursor) }.
-// One source of truth (the cursor) ⇒ cursor sync is identical for canonical and oblique views.
+// The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) }, where
+// p = view.cursor ?? scene.cursor (`paneCursor`, view/geometry.ts).
 
 export interface Camera3D {
   target: vec3;

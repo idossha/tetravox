@@ -88,7 +88,13 @@ export type Command =
    * `ArrowUp`/`ArrowDown` before this, so these two chords were unbound.
    */
   | { kind: 'toggleLeftPanel' }
-  | { kind: 'toggleRightPanel' };
+  | { kind: 'toggleRightPanel' }
+  /**
+   * `k` — link or unlink the active slice pane (§4.5, 2026-12-12); `Shift+K` links every pane.
+   * Outside §13.5's extension pool, and unbound before.
+   */
+  | { kind: 'togglePaneLink' }
+  | { kind: 'linkAllPanes' };
 
 /** `1..6` → the §7.5 3D camera presets, in A/P/L/R/S/I order. */
 export const PRESET_KEYS: Record<string, CameraPreset> = {
@@ -169,6 +175,10 @@ export function resolveKey(event: KeyEventLike): Command | null {
     case 'l':
     case 'L':
       return { kind: 'toggleMarkTool', tool: 'lasso' };
+    case 'k':
+      return { kind: 'togglePaneLink' };
+    case 'K':
+      return { kind: 'linkAllPanes' };
     case 'Escape':
       return { kind: 'cancelMeasurement' };
     case 'Backspace':
@@ -203,7 +213,7 @@ export function resolveKey(event: KeyEventLike): Command | null {
 /** One-line help, shown in the toolbar's title attribute so the map is discoverable. */
 export const KEYMAP_HELP =
   '[ / ] active layer · v visibility · Ctrl+↑/↓ reorder · x layout · c crosshair · m measure · ' +
-  'w arrow · b pen · l lasso · ' +
+  'w arrow · b pen · l lasso · k link/unlink the pane · Shift+K link all panes · ' +
   'Esc cancel a measurement · Shift+⌫/Del delete the last measurement · ' +
   'r reset · 1–6 A/P/L/R/S/I · o orthographic · , / . 4D index · ' +
   '↑↓←→ nudge the cursor in-plane · PgUp/PgDn slice · Home reset all views + cursor to origin · ' +
