@@ -2,7 +2,8 @@
 
 import type { Stats } from '@tetravox/engine';
 
-export type PresetId = 'p1-p99' | 'p50-p99.9' | 'p95-p99.9';
+export type CtPresetId = 'ct-brain' | 'ct-subdural' | 'ct-stroke' | 'ct-soft-tissue' | 'ct-bone';
+export type PresetId = 'p1-p99' | 'p50-p99.9' | 'p95-p99.9' | CtPresetId;
 
 export interface ValueWindow {
   lo: number;
@@ -28,6 +29,36 @@ export const SCALAR_PRESETS: readonly Preset[] = [
   { id: 'p95-p99.9', label: '95–99.9%', title: 'Percentiles 95–99.9 — the highest intensities' },
 ];
 
+/** Hounsfield window width / level; absolute by definition, so the one place numbers are typed. */
+const CT_WINDOWS: Record<CtPresetId, { width: number; level: number }> = {
+  'ct-brain': { width: 80, level: 40 },
+  'ct-subdural': { width: 200, level: 75 },
+  'ct-stroke': { width: 40, level: 40 },
+  'ct-soft-tissue': { width: 400, level: 40 },
+  'ct-bone': { width: 2800, level: 600 },
+};
+
+export const CT_PRESETS: readonly Preset[] = [
+  ['ct-brain', 'Brain'],
+  ['ct-subdural', 'Subdural'],
+  ['ct-stroke', 'Stroke'],
+  ['ct-soft-tissue', 'Soft tissue'],
+  ['ct-bone', 'Bone'],
+].map(([id, label]) => {
+  const { width, level } = CT_WINDOWS[id as CtPresetId];
+  return { id: id as CtPresetId, label, title: `${label} — W ${width} L ${level} HU` };
+});
+
+/** A volume with air in it (data minimum <= -500 HU) is taken to be a CT. */
+export function looksLikeCt(stats: Stats): boolean {
+  return stats.min <= -500;
+}
+
+/** Window width and level of a display range, for the `W L` readout. */
+export function windowLevel({ lo, hi }: ValueWindow): { width: number; level: number } {
+  return { width: hi - lo, level: (lo + hi) / 2 };
+}
+
 /**
  * The window a preset asks for.
  *
@@ -37,6 +68,10 @@ export const SCALAR_PRESETS: readonly Preset[] = [
  */
 export function applyPreset(id: PresetId, stats: Stats): ValueWindow {
   const p = stats.percentiles;
+  if (id.startsWith('ct-')) {
+    const { width, level } = CT_WINDOWS[id as CtPresetId];
+    return { lo: level - width / 2, hi: level + width / 2 };
+  }
   switch (id) {
     case 'p1-p99':
       return { lo: p['1'], hi: p['99'] };
@@ -44,6 +79,8 @@ export function applyPreset(id: PresetId, stats: Stats): ValueWindow {
       return { lo: p['95'], hi: p['99.9'] };
     case 'p50-p99.9':
       return { lo: p['50'], hi: p['99.9'] };
+    default:
+      throw new Error(`unknown preset ${id}`);
   }
 }
 

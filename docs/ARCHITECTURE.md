@@ -3317,6 +3317,13 @@ scale endpoints and at `mid` for heat, the threshold cut drawn as a notch, the f
 threshold handles, and the current colormap painted along the x axis. Scalar volumes and mesh fields
 share the editor and presets **1–99%, 50–99.9%, 95–99.9%**.
 
+**CT window presets** (2026-12-12): a non-label volume whose data minimum is ≤ −500 (it has air, so it is a CT in
+Hounsfield units) also offers Brain 80/40, Subdural 200/75, Stroke 40/40, Soft tissue 400/40 and Bone 2800/600, as
+window width / level; the scale is `level − width/2 … level + width/2`, set through the same path as the percentile
+presets. These are the one place absolute numbers are typed, because an HU window is absolute by definition. Every
+non-label volume shows a `W <width> L <level>` readout of the current scale, which follows a right-drag. DOM only:
+`packages/app/src/renderer/src/panels/histogram/presets.ts`.
+
 **Volume contrast and visibility** (2026-09-12): scalar volumes group a colormap picker, histogram
 and percentile presets **1–99%, 50–99.9%, 95–99.9%**, then vertically stacked Contrast and Threshold
 Low/High input rows beneath the spectrum. Threshold is always available; there is no enable checkbox

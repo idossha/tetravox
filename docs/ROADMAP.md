@@ -17,7 +17,7 @@ interpretation, independent axis convention, direction-coloured ellipsoid slices
 FA filtering. Ordinary volume frames remain the default. See the 2026-09-19 decision and
 `tests/tensors.rs` / `tensor.spec.ts`.
 
-**Volume controls (§8).** Grouped contrast/visibility with 1–99%, 50–99.9%, 95–99.9% presets; labels use
+**Volume controls (§8).** Grouped contrast/visibility with 1–99%, 50–99.9%, 95–99.9% presets (plus Hounsfield CT windows on a CT) and a `W L` readout; labels use
 region controls. Intent is recorded in `docs/DECISIONS.md`; verification is in
 `packages/app/e2e/props-volume.spec.ts`.
 
