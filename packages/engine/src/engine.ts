@@ -104,6 +104,8 @@ import type { ViewportRect } from './view/layout';
 import {
   camera3dMatrices,
   centredOnCursor,
+  cursorInFrame,
+  IN_FRAME_MARGIN_CSS_PX,
   effectiveSliceView,
   fitCamera,
   fitMmPerPx,
@@ -2790,9 +2792,9 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   /**
-   * §7.5's 3D click and double-click: `setCursorFromPick`, then every slice pane pans so the new
-   * cursor sits at its centre (2026-12-12). The pan is the gesture's, not `setView`'s, so the `ZOOM`
-   * reference stays put; `setCursorFromPick` itself does not pan, for hosts and jobs that call it.
+   * §7.5's 3D click and double-click: `setCursorFromPick`, then a shown slice pane pans to centre
+   * the new cursor only if it is out of that pane's frame. The pan is the gesture's, not `setView`'s,
+   * so the `ZOOM` reference stays put; `setCursorFromPick` itself does not pan, for hosts and jobs.
    *
    * `pick` takes pane-local **CSS** pixels (it scales by the DPR itself); the pointer layer works in
    * device pixels throughout, so the conversion happens here rather than in four call sites.
@@ -2801,9 +2803,13 @@ export class TetravoxEngine implements Engine, PointerHost {
     const dpr = this.#dpr();
     if (!this.setCursorFromPick(viewId, x / dpr, y / dpr)) return false;
     const anchor = planeAnchor(this.#store.bounds());
+    const { cursor, radiological } = this.#scene;
     for (const s of this.#scene.slices) {
-      const camera = centredOnCursor(s, this.#scene.cursor, anchor, this.#scene.radiological);
-      this.#moveCamera(s.id, { camera });
+      const rect = this.paneRect(s.id);
+      if (rect === null) continue;
+      if (cursorInFrame(s, cursor, anchor, radiological, rect, IN_FRAME_MARGIN_CSS_PX * dpr))
+        continue;
+      this.#moveCamera(s.id, { camera: centredOnCursor(s, cursor, anchor, radiological) });
     }
     return true;
   }

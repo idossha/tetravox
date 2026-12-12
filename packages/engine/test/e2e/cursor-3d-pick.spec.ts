@@ -229,62 +229,95 @@ test('a drag that orbits, or a click on nothing, leaves the cursor where it was'
   expect(missed.errors).toEqual([]);
 });
 
+/** The crosshair's row and column in one slice pane, found by colour along a column and a row. */
+async function crosshairIn(
+  page: Page,
+  o: { x: number; y: number }
+): Promise<{ ys: number[]; xs: number[] }> {
+  const yellow = (p: number[]) => (p[0] ?? 0) > 170 && (p[1] ?? 0) > 130 && (p[2] ?? 0) < 110;
+  const col = await pixels(
+    page,
+    Array.from({ length: 384 }, (_, y) => [o.x + 20, o.y + y] as [number, number])
+  );
+  const row = await pixels(
+    page,
+    Array.from({ length: 384 }, (_, x) => [o.x + x, o.y + 20] as [number, number])
+  );
+  return {
+    ys: col.flatMap((p, y) => (yellow(p) ? [y] : [])),
+    xs: row.flatMap((p, x) => (yellow(p) ? [x] : [])),
+  };
+}
+
+const PANES = { axial: { x: 0, y: 0 }, coronal: { x: 384, y: 0 }, sagittal: { x: 0, y: 384 } };
+const CLICK = { x: PANE3D.x + PANE3D.size / 2 + 30, y: PANE3D.y + PANE3D.size / 2 - 20 };
+const mean = (a: number[]) => a.reduce((t, v) => t + v, 0) / a.length;
+const cameras = async (page: Page) =>
+  await page.evaluate(() =>
+    window.__tvxEngine!.scene.slices.map((s) => ({ id: s.id, ...s.camera }))
+  );
+
 /**
- * A 3D click centres every slice pane on the new cursor, zoom unchanged (2026-12-12). The slice
- * panes are first panned and zoomed to 0.35 mm/px so the clicked point would land off-centre (the
- * axial one off-pane). Where the crosshair is drawn is read back from the framebuffer — its two
- * rules, found by colour across each pane — and must be the pane centre within 1 px. A click in a
- * 2D pane afterwards still moves the crosshair and not the image (R3).
+ * A 3D click pans a slice pane only when the new cursor would be out of its frame (2026-12-12,
+ * correcting the same day's "always centre"). Here the point is in frame in every pane at the default
+ * fit, so no camera moves. The axial pane's crosshair is then where the unchanged camera puts the
+ * cursor: right = +x, up = +y about the bounds centre `C` (the camera's `center` is a pan from it),
+ * which is off the pane centre, not on it.
  */
-test('@angle a 3D click pans every slice pane to centre the clicked point, zoom unchanged', async ({
+test('@angle a 3D click on a point already in frame pans no slice pane', async ({ page }) => {
+  const { errors } = await openSphere(page);
+  const before = await cameras(page);
+  await page.mouse.click(CLICK.x, CLICK.y);
+  const { cursor } = await state(page);
+  expect(await cameras(page), 'no slice camera moved').toEqual(before);
+
+  const axial = before.find((c) => c.id === 'axial')!;
+  const wantX = 191.5 + (cursor[0] - C - axial.center[0]) / axial.mmPerPx;
+  const wantY = 191.5 - (cursor[1] - C - axial.center[1]) / axial.mmPerPx;
+  const { ys, xs } = await crosshairIn(page, PANES.axial);
+  expect(Math.abs(mean(xs) - wantX), `axial column ${xs}, want ${wantX}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(mean(ys) - wantY), `axial row ${ys}, want ${wantY}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(wantX - 191.5), 'the point is not at the pane centre').toBeGreaterThan(5);
+  expect(errors).toEqual([]);
+});
+
+/**
+ * …and a pane the point is out of is centred on it, zoom unchanged, while the others stay. The axial
+ * pane is panned and zoomed so the clicked point is off-pane; coronal and sagittal are zoomed to the
+ * same 0.35 mm/px with no pan, where it stays in frame. A click in a 2D pane afterwards still moves
+ * the crosshair and not the image (R3).
+ */
+test('@angle a 3D click centres only the slice panes the point is out of, zoom unchanged', async ({
   page,
 }) => {
   const { errors } = await openSphere(page);
-  const panes = { axial: { x: 0, y: 0 }, coronal: { x: 384, y: 0 }, sagittal: { x: 0, y: 384 } };
   await page.evaluate(() => {
     const engine = window.__tvxEngine!;
-    const pans: Record<string, [number, number]> = {
-      axial: [80, -70],
-      coronal: [-20, 15],
-      sagittal: [12, 25],
-    };
     for (const s of engine.scene.slices)
-      engine.setView(s.id, { camera: { center: pans[s.id] ?? [0, 0], mmPerPx: 0.35 } });
+      engine.setView(s.id, {
+        camera: { center: s.id === 'axial' ? [80, -70] : [0, 0], mmPerPx: 0.35 },
+      });
   });
-  const click = { x: PANE3D.x + PANE3D.size / 2 + 30, y: PANE3D.y + PANE3D.size / 2 - 20 };
-  await page.mouse.click(click.x, click.y);
+  const before = await cameras(page);
+  await page.mouse.click(CLICK.x, CLICK.y);
   await state(page);
+  const after = await cameras(page);
 
-  // One column and one row through each pane, scanned for the crosshair's yellow.
-  const yellow = (p: number[]) => (p[0] ?? 0) > 170 && (p[1] ?? 0) > 130 && (p[2] ?? 0) < 110;
-  for (const [id, o] of Object.entries(panes)) {
-    const col = await pixels(
-      page,
-      Array.from({ length: 384 }, (_, y) => [o.x + 20, o.y + y] as [number, number])
-    );
-    const row = await pixels(
-      page,
-      Array.from({ length: 384 }, (_, x) => [o.x + x, o.y + 20] as [number, number])
-    );
-    const ys = col.flatMap((p, y) => (yellow(p) ? [y] : []));
-    const xs = row.flatMap((p, x) => (yellow(p) ? [x] : []));
-    expect(ys.length, `${id}: horizontal rule found`).toBeGreaterThan(0);
-    expect(xs.length, `${id}: vertical rule found`).toBeGreaterThan(0);
-    const mean = (a: number[]) => a.reduce((t, v) => t + v, 0) / a.length;
-    // The pane centre is the boundary between pixels 191 and 192 (top-left, 384 px).
-    expect(Math.abs(mean(ys) - 191.5), `${id}: crosshair row ${ys}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(mean(xs) - 191.5), `${id}: crosshair column ${xs}`).toBeLessThanOrEqual(1);
-  }
-  const after = await page.evaluate(() =>
-    window.__tvxEngine!.scene.slices.map((s) => ({ id: s.id, ...s.camera }))
-  );
+  // The pane centre is the boundary between pixels 191 and 192 (top-left, 384 px).
+  const { ys, xs } = await crosshairIn(page, PANES.axial);
+  expect(ys.length, 'axial: horizontal rule found').toBeGreaterThan(0);
+  expect(xs.length, 'axial: vertical rule found').toBeGreaterThan(0);
+  expect(Math.abs(mean(ys) - 191.5), `axial: crosshair row ${ys}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(mean(xs) - 191.5), `axial: crosshair column ${xs}`).toBeLessThanOrEqual(1);
   for (const c of after) expect(c.mmPerPx, `${c.id}: zoom unchanged`).toBe(0.35);
+  for (const id of ['coronal', 'sagittal'])
+    expect(
+      after.find((c) => c.id === id),
+      `${id}: in frame, not moved`
+    ).toEqual(before.find((c) => c.id === id));
 
   // R3 still holds inside a slice pane: the cursor moves, the pan does not.
-  await page.mouse.click(panes.axial.x + 100, panes.axial.y + 120);
-  const r3 = await page.evaluate(() =>
-    window.__tvxEngine!.scene.slices.map((s) => ({ id: s.id, ...s.camera }))
-  );
-  expect(r3).toEqual(after);
+  await page.mouse.click(PANES.axial.x + 100, PANES.axial.y + 120);
+  expect(await cameras(page)).toEqual(after);
   expect(errors).toEqual([]);
 });

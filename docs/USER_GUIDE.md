@@ -57,7 +57,7 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 | **Right-drag** | window / level on the active layer |
 | **Shift + drag** | the active layer's opacity |
 | **Arrows** | nudge the crosshair in the plane · **PgUp / PgDn** step slices |
-| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, a **click** puts the crosshair on what you clicked — a surface, a slice plane or a streamline — and every slice pane re-cuts through it and pans to put it in the middle, at the same zoom | |
+| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, a **click** puts the crosshair on what you clicked — a surface, a slice plane or a streamline — and every slice pane re-cuts through it; a slice pane where that point would be out of view (or within 24 px of its edge) pans to put it in the middle, at the same zoom, and the others stay where they are | |
 
 `x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
 

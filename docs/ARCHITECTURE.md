@@ -853,7 +853,7 @@ cursor as the in-plane origin, setting the cursor moves the **image** under a cr
 centre — the behaviour R3 forbids, and what made left-click-to-set-cursor impossible to write, because the
 point the user clicked slid away from the pointer as the click landed. With a cursor-independent anchor,
 `center` is a pure pan, the crosshair is drawn where the cursor projects, and a left-drag leaves every
-non-crosshair pixel byte-identical (a 3D pick is the one cursor move that also pans, §7.5, 2026-12-12). The anchor is **derived, never stored** — the centre of `Scene`'s dataset
+non-crosshair pixel byte-identical (a 3D pick is the one cursor move that may also pan, and only a pane the cursor left, §7.5, 2026-12-12). The anchor is **derived, never stored** — the centre of `Scene`'s dataset
 bounds — so it changes only when a dataset is added or removed. `resetView` sets `center = [0, 0]`, framing
 the **data**. The along-normal component of the plane is still the cursor's alone.
 
@@ -3112,9 +3112,15 @@ Input (Freeview-like):
   modifier); `Shift` and `⌘/Ctrl` never start an orbit, so they are not either. Everything that takes a
   click before the orbit still does, in the same order: the orientation cube, measure mode, the point tool
   and the gizmo. Double-click still sets the cursor.
-* **A 3D click or double-click also centres every slice pane on the new cursor** (2026-12-12): each
-  `SliceView.camera.center` becomes the pan that puts the cursor at the pane centre (`centredOnCursor`,
-  `view/geometry.ts`), `mmPerPx` unchanged, oblique panes included. It is the gesture's pan (no `ZOOM`
+* **A 3D click or double-click brings each slice pane to the new cursor only if it is out of frame**
+  (2026-12-12). Per pane, independently: if the cursor projects at least `IN_FRAME_MARGIN_CSS_PX` =
+  **24 CSS px** (× DPR in device px) inside the pane's edges under its current pan (`cursorInFrame`,
+  `view/geometry.ts`), the pane does not pan — the crosshair moves and the slice re-cuts, as for any cursor
+  move. Otherwise `SliceView.camera.center` becomes the pan that puts the cursor at the pane centre
+  (`centredOnCursor`), `mmPerPx` unchanged, oblique panes included. 24 px because a point under the pane
+  border or an orientation letter is on screen in name only; a fixed CSS size keeps that band the same
+  physical width on every display and pane size. A slice view not in the current layout is left alone.
+  The maintainer cited CURRY as the reference for this behaviour. It is the gesture's pan (no `ZOOM`
   reference move, a repaint of the panes it moved), done in `Engine.pickToCursor`, the pointer layer's path.
   **`setCursorFromPick` itself does not pan**, so an extension or job that calls it sees the behaviour it
   always had. This is not R3's exception: a click, drag, arrow or wheel in a slice pane still moves the
