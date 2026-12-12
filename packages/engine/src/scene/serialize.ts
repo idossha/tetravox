@@ -477,7 +477,7 @@ export function remapLayer(
 export function remapViews(
   spec: ViewSpec,
   layerMap: ReadonlyMap<LayerId, LayerId>
-): { slices: SliceView[]; view3d: View3D } {
+): { slices: SliceView[]; view3d: View3D; compare?: SliceView[] } {
   const remap = (
     table: Record<LayerId, boolean> | undefined
   ): Record<LayerId, boolean> | undefined => {
@@ -489,18 +489,20 @@ export function remapViews(
     }
     return out;
   };
-  const slices = spec.slices.map((s) => {
+  const remapSlice = (s: SliceView): SliceView => {
     const next: SliceView = { ...s };
     const layerVisibility = remap(s.layerVisibility);
     if (layerVisibility === undefined) delete next.layerVisibility;
     else next.layerVisibility = layerVisibility;
     return next;
-  });
+  };
+  const slices = spec.slices.map(remapSlice);
   const view3d: View3D = { ...spec.view3d };
   const visibility3d = remap(spec.view3d.layerVisibility);
   if (visibility3d === undefined) delete view3d.layerVisibility;
   else view3d.layerVisibility = visibility3d;
-  return { slices, view3d };
+  const compare = spec.compare?.panes.map(remapSlice);
+  return compare === undefined ? { slices, view3d } : { slices, view3d, compare };
 }
 
 /**
@@ -552,8 +554,15 @@ export function migrateViewSpec(spec: ViewSpec): ViewSpec {
   return { ...spec, version: SCENE_VERSION };
 }
 
-/** `Engine.serialize()` (§4.7): the scene as a `ViewSpec`. */
+/**
+ * `Engine.serialize()` (§4.7): the scene as a `ViewSpec`.
+ *
+ * A scene in the `'compare'` layout is written with `layout` set to the canonical `'2x2'` and
+ * `compare.active` set (§4.6), so a build predating Compare opens it as a 2×2 rather than as a
+ * layout it has no grid for.
+ */
 export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec {
+  const compareOn = scene.layout.kind === 'compare';
   return {
     version: SCENE_VERSION,
     datasets: datasetRefs(scene, opts),
@@ -561,7 +570,9 @@ export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec 
     activeLayerId: scene.activeLayerId,
     slices: scene.slices,
     view3d: scene.view3d,
-    layout: scene.layout,
+    layout: compareOn
+      ? { kind: '2x2', cells: [...scene.slices.slice(0, 3).map((s) => s.id), scene.view3d.id] }
+      : scene.layout,
     cursor: scene.cursor,
     radiological: scene.radiological,
     background: scene.background,
@@ -575,6 +586,9 @@ export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec 
       ...m,
       points: m.points.map((p) => [...p] as vec3),
     })),
+    ...(scene.compare !== undefined && {
+      compare: { panes: scene.compare, active: compareOn },
+    }),
   };
 }
 
@@ -595,10 +609,16 @@ export function applyViewSpec(
   spec: ViewSpec,
   layerMap: ReadonlyMap<LayerId, LayerId> = new Map()
 ): void {
-  const { slices, view3d } = remapViews(spec, layerMap);
+  const { slices, view3d, compare } = remapViews(spec, layerMap);
   store.setSlices(slices);
   store.setView3D(view3d);
-  store.setLayout(spec.layout);
+  // Absent means no compare panes — never "keep the live scene's".
+  store.setCompare(compare);
+  store.setLayout(
+    spec.compare?.active === true && compare !== undefined && compare.length > 0
+      ? { kind: 'compare', cells: compare.map((p) => p.id) }
+      : spec.layout
+  );
   store.setCursor(spec.cursor);
   store.setRadiological(spec.radiological);
   store.setBackground(spec.background);

@@ -29,6 +29,7 @@ import type {
   ProbeResult,
   QualityLevel,
   ScreenshotOptions,
+  SliceView,
   ViewId,
   ViewSpec,
   vec3,
@@ -388,6 +389,12 @@ export interface UiState {
   updates: UpdateStatus | null;
   /** "Check for updates on launch", mirrored from `settings.json` so the dialog can render it. */
   checkForUpdates: boolean;
+
+  // -- Compare layout (2026-12-12, §4.5/§8; appended) ---------------------------------------------
+  /** `Scene.compare`, mirrored: each pane's mode and `layerVisibility` for its header and the strip. */
+  comparePanes: SliceView[];
+  /** §8's Compare strip thumbnails, layer id → object URL; only filled while in Compare. */
+  thumbnails: Readonly<Record<LayerId, string>>;
 }
 
 /** Where this scene lives on disk, and when it was last written there. */
@@ -547,6 +554,8 @@ export const INITIAL_UI: UiState = {
   // plain browser tab is forever — and a pill that renders from null renders nothing.
   updates: null,
   checkForUpdates: true,
+  comparePanes: [],
+  thumbnails: {},
 };
 
 export type UiStore = StoreApi<UiState>;

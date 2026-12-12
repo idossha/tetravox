@@ -1150,7 +1150,12 @@ export type LayoutKind =
   /** 3D large on the left, the three slices stacked in a narrow column on the right. */
   | '1+3'
   /** The 3D pane and one slice, side by side. */
-  | '3d+1';
+  | '3d+1'
+  /**
+   * Two independent slice panes side by side, `cells` naming two of `Scene.compare` (§4.5,
+   * 2026-12-12). `Engine.setLayout` creates a named pane that does not exist yet.
+   */
+  | 'compare';
 export interface Layout {
   kind: LayoutKind;
   cells: ViewId[];
@@ -1271,6 +1276,13 @@ export interface Scene {
    * taken in disappearing ink.
    */
   measurements: Measurement[];
+  /**
+   * The `'compare'` layout's panes (§4.5, 2026-12-12): slice views with their own mode and
+   * `layerVisibility`, kept out of `slices` so the three canonical panes, the 3D view's slice planes
+   * and every older build see exactly the slices they always did. Absent until the layout is first
+   * chosen; kept, like `slices`, when another layout is.
+   */
+  compare?: SliceView[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1421,4 +1433,10 @@ export interface ViewSpec {
     string,
     { module: string; version: number; moduleVersion: string; data: unknown }
   >;
+  /**
+   * `Scene.compare`, and whether the scene was saved in the `'compare'` layout (§4.6, 2026-12-12).
+   * While `active`, `layout` holds the `'2x2'` an older build can show, because a build predating
+   * `'compare'` has no grid for an unknown kind. Absent = no compare panes.
+   */
+  compare?: { panes: SliceView[]; active: boolean };
 }

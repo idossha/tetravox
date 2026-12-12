@@ -39,10 +39,22 @@ export const PRESETS: readonly PresetName[] = [
 /** A scene is either a saved `*.tetravox.json` (§4.6) or a list of files plus a preset. */
 export type JobScene = { path: string } | { files: string[]; preset: PresetName };
 
-export type ViewName = 'axial' | 'coronal' | 'sagittal' | 'view3d';
-export const VIEWS: readonly ViewName[] = ['axial', 'coronal', 'sagittal', 'view3d'];
+export type ViewName = 'axial' | 'coronal' | 'sagittal' | 'view3d' | 'compare-a' | 'compare-b';
+export const VIEWS: readonly ViewName[] = [
+  'axial',
+  'coronal',
+  'sagittal',
+  'view3d',
+  // §4.5's Compare panes (2026-12-12); they exist once `layout: "compare"` has been set.
+  'compare-a',
+  'compare-b',
+];
+/** The panes `set.mode` / `set.show` apply to. */
+export const COMPARE_VIEWS: readonly ViewName[] = ['compare-a', 'compare-b'];
+export const SLICE_MODES = ['sagittal', 'coronal', 'axial'] as const;
 
-export type LayoutName = '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only' | '1+3' | '3d+1';
+export type LayoutName =
+  '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only' | '1+3' | '3d+1' | 'compare';
 export const LAYOUTS: readonly LayoutName[] = [
   '1x1',
   '1x3',
@@ -52,6 +64,7 @@ export const LAYOUTS: readonly LayoutName[] = [
   // The two layouts directed task 3 added, so a job can ask for the ones the toolbar actually offers.
   '1+3',
   '3d+1',
+  'compare',
 ];
 
 /** §4.7's `CameraPreset`, as it is spelled in JSON. */
@@ -149,6 +162,10 @@ export interface SetAction {
   /** Refit the named view to the scene bounds (§4.7 `resetView`). */
   reset?: boolean;
   annotations?: IncludeSpec;
+  /** A Compare pane's orientation (§4.5); `view` must be `compare-a` or `compare-b`. */
+  mode?: (typeof SLICE_MODES)[number];
+  /** The layers a Compare pane shows, and no others; same selectors as `layer`, same `view` rule. */
+  show?: LayerSelector[];
 }
 
 /**
@@ -872,6 +889,20 @@ function validateAction(
       errors.boolean(`${path}.radiological`, action['radiological']);
       errors.boolean(`${path}.reset`, action['reset']);
       errors.include(`${path}.annotations`, action['annotations']);
+      errors.enum(`${path}.mode`, action['mode'], SLICE_MODES);
+      const show = action['show'];
+      if (
+        show !== undefined &&
+        (!Array.isArray(show) || show.some((s) => typeof s !== 'number' && typeof s !== 'string'))
+      ) {
+        errors.push(`${path}.show`, 'must be an array of layer indices or names');
+      }
+      if (
+        (action['mode'] !== undefined || show !== undefined) &&
+        !COMPARE_VIEWS.includes(action['view'] as ViewName)
+      ) {
+        errors.push(`${path}.view`, 'must be "compare-a" or "compare-b" with `mode` or `show`');
+      }
       if (
         action['patch'] === undefined &&
         action['active'] === undefined &&
@@ -883,7 +914,9 @@ function validateAction(
         action['distance'] === undefined &&
         action['radiological'] === undefined &&
         action['reset'] === undefined &&
-        action['annotations'] === undefined
+        action['annotations'] === undefined &&
+        action['mode'] === undefined &&
+        show === undefined
       ) {
         errors.push(path, 'a `set` with nothing to set does nothing');
       }

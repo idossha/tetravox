@@ -217,8 +217,7 @@ export class VolumeLayerRuntime implements LayerRuntime {
    * §7.2.3: "Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index)".
    *
    * The visibility rule here is the **pick** one, not the draw one — the pass applies `pickableIn`
-   * before asking, and `layerVisibility` deliberately does not gate picking, exactly as Phase 1
-   * behaved. The GPU handles ride along because the pick pass must reproduce every discard the frame
+   * and the pane's `layerVisibility` before asking (2026-12-12; Phase 1 ignored the latter). The GPU handles ride along because the pick pass must reproduce every discard the frame
    * made, and for a label slice that means this layer's palette and its outline mode.
    */
   pickItems(view: View): PickItem[] {

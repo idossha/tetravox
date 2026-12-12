@@ -61,6 +61,7 @@ import type {
   QualityLevel,
   Scene,
   ScreenshotOptions,
+  SliceMode,
   SliceView,
   TemplateSpace,
   TractFieldInfo,
@@ -278,7 +279,7 @@ export class NoGlEngine implements Engine {
   }
 
   get views(): ReadonlyArray<View> {
-    return [...this.state.slices, this.state.view3d];
+    return [...this.state.slices, this.state.view3d, ...(this.state.compare ?? [])];
   }
 
   heapBytes(id: DatasetId): number | undefined {
@@ -513,6 +514,17 @@ export class NoGlEngine implements Engine {
   }
 
   setLayout(layout: Layout): void {
+    // §4.5: like the engine, a `'compare'` layout creates the panes it names, sagittal then coronal.
+    if (layout.kind === 'compare') {
+      const have = this.state.compare ?? [];
+      const created = layout.cells
+        .filter((id) => !this.views.some((v) => v.id === id))
+        .map((id): SliceView => {
+          const twin = CANONICAL_SLICES[layout.cells.indexOf(id) % 2]!;
+          return { ...twin, id, camera: { center: [0, 0], mmPerPx: 0.5 } };
+        });
+      if (created.length > 0) this.state.compare = [...have, ...created];
+    }
     this.state.layout = layout;
     this.requestRender();
   }
@@ -521,11 +533,23 @@ export class NoGlEngine implements Engine {
     if (id === this.state.view3d.id) {
       this.state.view3d = { ...this.state.view3d, ...(patch as Partial<View3D>) };
     } else {
-      this.state.slices = this.state.slices.map((s) =>
-        s.id === id ? { ...s, ...(patch as Partial<SliceView>) } : s
-      );
+      const apply = (s: SliceView): SliceView =>
+        s.id === id ? { ...s, ...(patch as Partial<SliceView>) } : s;
+      this.state.slices = this.state.slices.map(apply);
+      if (this.state.compare !== undefined) this.state.compare = this.state.compare.map(apply);
     }
     this.requestRender(id);
+  }
+
+  setSliceMode(viewId: ViewId, mode: SliceMode): void {
+    const preset = CANONICAL_SLICES.find((s) => s.mode === mode);
+    if (preset === undefined) return;
+    this.setView(viewId, { mode, normal: preset.normal, up: preset.up });
+  }
+
+  /** Nothing to draw without GL. */
+  layerThumbnail(): Promise<Blob | null> {
+    return Promise.resolve(null);
   }
 
   setRadiological(on: boolean): void {
@@ -1364,7 +1388,14 @@ export class NoGlEngine implements Engine {
       activeLayerId: this.state.activeLayerId,
       slices: this.state.slices,
       view3d: this.state.view3d,
-      layout: this.state.layout,
+      // §4.6: Compare is written as the 2×2 an older build can show, plus the panes.
+      layout:
+        this.state.layout.kind === 'compare'
+          ? { kind: '2x2', cells: ['axial', 'coronal', 'sagittal', 'view3d'] }
+          : this.state.layout,
+      ...(this.state.compare !== undefined && {
+        compare: { panes: this.state.compare, active: this.state.layout.kind === 'compare' },
+      }),
       cursor: this.state.cursor,
       radiological: this.state.radiological,
       background: this.state.background,
@@ -1399,7 +1430,12 @@ export class NoGlEngine implements Engine {
     }
     this.state.slices = spec.slices;
     this.state.view3d = spec.view3d;
-    this.state.layout = spec.layout;
+    if (spec.compare === undefined) delete this.state.compare;
+    else this.state.compare = spec.compare.panes;
+    this.state.layout =
+      spec.compare?.active === true
+        ? { kind: 'compare', cells: spec.compare.panes.map((p) => p.id) }
+        : spec.layout;
     this.state.cursor = spec.cursor;
     this.state.radiological = spec.radiological;
     this.state.background = spec.background;

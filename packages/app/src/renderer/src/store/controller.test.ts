@@ -638,3 +638,58 @@ describe('per-vertex files for a surface (§4.7 `attachSurfaceData`, 2026-09-06)
     expect(store.getState().loads).toEqual([]);
   });
 });
+
+describe('the Compare layout (§4.5, §8, 2026-12-12)', () => {
+  async function inCompare() {
+    const h = harness();
+    h.controller.open([pathRequest('/d/T1.nii.gz'), pathRequest('/d/ct.nii.gz')]);
+    await settled(h.store);
+    h.controller.setLayout('compare');
+    return h;
+  }
+
+  it('shows two panes, sagittal and coronal, and leaves the canonical slices alone', async () => {
+    const { engine, store, controller } = await inCompare();
+    expect(store.getState().cells).toEqual(['compare-a', 'compare-b']);
+    expect(store.getState().comparePanes.map((p) => p.mode)).toEqual(['sagittal', 'coronal']);
+    expect(engine.scene.slices.map((s) => s.id)).toEqual(['sagittal', 'coronal', 'axial']);
+    // The other layouts never see Compare's panes.
+    controller.setLayout('2x2');
+    expect(store.getState().cells).toEqual(['axial', 'coronal', 'sagittal', 'view3d']);
+    controller.setLayout('1+3');
+    expect(store.getState().cells).toEqual(['view3d', 'axial', 'coronal', 'sagittal']);
+    // Leaving and coming back keeps each pane's own state.
+    controller.setComparePaneMode('compare-b', 'axial');
+    controller.setLayout('compare');
+    expect(store.getState().comparePanes.map((p) => p.mode)).toEqual(['sagittal', 'axial']);
+  });
+
+  it('a drop shows one layer alone; Shift adds it on top of what the pane shows', async () => {
+    const { engine, store, controller } = await inCompare();
+    const [t1, ct] = store.getState().layers.map((l) => l.id) as [string, string];
+    controller.sendLayerToPane(ct, 0);
+    expect(engine.views.find((v) => v.id === 'compare-a')).toMatchObject({
+      layerVisibility: { [t1]: false, [ct]: true },
+    });
+    controller.sendLayerToPane(t1, 1);
+    controller.sendLayerToPane(ct, 1, true);
+    expect(store.getState().comparePanes[1]?.layerVisibility).toEqual({ [t1]: true, [ct]: true });
+    // The canonical panes are untouched.
+    expect(engine.scene.slices.every((s) => s.layerVisibility === undefined)).toBe(true);
+  });
+
+  it('asks the engine for no thumbnail outside Compare', async () => {
+    const h = harness();
+    const calls: string[] = [];
+    h.engine.layerThumbnail = (id) => {
+      calls.push(id);
+      return Promise.resolve(null);
+    };
+    h.controller.open([pathRequest('/d/T1.nii.gz')]);
+    await settled(h.store);
+    expect(calls).toEqual([]);
+    h.controller.setLayout('compare');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(calls).toEqual([h.store.getState().layers[0]?.id]);
+  });
+});

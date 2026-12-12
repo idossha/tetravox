@@ -1,7 +1,8 @@
 /**
  * Layout → viewport rectangles (§7.5).
  *
- * Layouts: `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`; `mosaic` is Phase 3.
+ * Layouts: `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`, `compare`; `mosaic` is
+ * Phase 3.
  * Rects are in **device pixels**, origin bottom-left, which is what `gl.viewport` / `gl.scissor`
  * take. The engine converts pointer coordinates (origin top-left) at the single point that reads
  * them.
@@ -24,6 +25,7 @@ export function cellCount(kind: LayoutKind): number {
     case '3d-only':
       return 1;
     case '3d+1':
+    case 'compare':
       return 2;
     case '1x3':
     case '1x3-horizontal':
@@ -89,8 +91,10 @@ export function viewports(layout: Layout, width: number, height: number): Viewpo
       }
       break;
     }
-    case '3d+1': {
-      // The 3D pane first, so `cells[0]` is the 3D one in every 3D-first layout.
+    case '3d+1':
+    case 'compare': {
+      // The 3D pane first, so `cells[0]` is the 3D one in every 3D-first layout; `compare` is the
+      // same two halves, left pane first.
       const w = Math.floor(width / 2);
       const rects: [number, number, number, number][] = [
         [0, 0, w, height],

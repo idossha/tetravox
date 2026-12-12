@@ -22,7 +22,7 @@
 import type { DerivedStore } from '../../derived/store';
 import type { GpuStore } from '../gpu';
 import type { DrawItem, LayerRuntime, PickItem } from '../../layers/runtime';
-import { pickableIn } from '../../layers/runtime';
+import { pickableIn, visibleIn } from '../../layers/runtime';
 import type { LayerId, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { GizmoSpec } from '../../overlay/gizmo';
@@ -196,8 +196,9 @@ export function collectPickItems(
 ): { item: PickItem; layerIndex: number }[] {
   const out: { item: PickItem; layerIndex: number }[] = [];
   input.scene.layers.forEach((layer, layerIndex) => {
-    // §7.2.3: "Pick only layers with `visible && pickable && opacity >= pickOpacityMin`."
-    if (!pickableIn(layer)) return;
+    // §7.2.3: "Pick only layers with `visible && pickable && opacity >= pickOpacityMin`" — and
+    // shown in this pane, so a Compare pane never answers with a layer it hides (2026-12-12).
+    if (!pickableIn(layer) || !visibleIn(layer, view)) return;
     const runtime = input.runtimes.get(layer.id);
     if (runtime !== undefined)
       for (const item of runtime.pickItems(view)) out.push({ item, layerIndex });

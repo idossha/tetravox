@@ -91,7 +91,13 @@ import {
 import { requestFromPath } from '../open/sources';
 import type { OpenRequest } from '../open/sources';
 import type { Command } from '../keyboard/keymap';
-import { LAYOUT_CYCLE, layoutCells, migrateSpecLayout, nextLayout } from '../lib/layout';
+import {
+  COMPARE_PANES,
+  TOOLBAR_LAYOUTS,
+  layoutCells,
+  migrateSpecLayout,
+  nextLayout,
+} from '../lib/layout';
 import { clampPanelWidth, savePanelPrefs } from '../lib/panels';
 import { composeFigure, type FigureOptions, type FigurePanel } from '../lib/figure';
 import * as loads from '../lib/loads';
@@ -278,6 +284,7 @@ export class ShellController {
       cells: engine.scene.layout.cells,
       activeViewId: engine.scene.layout.cells[0] ?? null,
       quality: engine.scene.quality.name,
+      comparePanes: [...(engine.scene.compare ?? [])],
     });
     // The theme, before anything is drawn: `setThemeChoice` reaches both the CSS variables and
     // `Engine.setTheme`, so the first frame carries the right chrome rather than flipping to it.
@@ -295,6 +302,7 @@ export class ShellController {
       }),
       engine.on('layers', () => {
         this.syncLayers();
+        this.refreshThumbnails();
         this.markDirty();
       }),
       engine.on('cursor', (world: vec3) => {
@@ -924,8 +932,14 @@ export class ShellController {
     const cells = layoutCells(kind, engine.scene.slices, engine.scene.view3d, preferred);
     engine.setLayout({ kind, cells });
     const activeViewId = cells.includes(preferred ?? '') ? preferred : (cells[0] ?? null);
-    this.store.setState({ layoutKind: kind, cells, activeViewId });
+    this.store.setState({
+      layoutKind: kind,
+      cells,
+      activeViewId,
+      comparePanes: [...(engine.scene.compare ?? [])],
+    });
     engine.requestRender();
+    this.refreshThumbnails();
   }
 
   isSliceShown(mode: 'sagittal' | 'coronal' | 'axial'): boolean {
@@ -1849,7 +1863,7 @@ export class ShellController {
 
   /** The combined layouts the §8 toolbar offers. */
   get layouts(): readonly LayoutKind[] {
-    return LAYOUT_CYCLE;
+    return TOOLBAR_LAYOUTS;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -2520,8 +2534,10 @@ export class ShellController {
       cells: [...engine.scene.layout.cells],
       activeViewId: engine.scene.layout.cells[0] ?? null,
       quality: engine.scene.quality.name,
+      comparePanes: [...(engine.scene.compare ?? [])],
     });
     this.syncLayers();
+    this.refreshThumbnails();
   }
 
   /** The File menu's scene commands, pushed from main (`main/menu.ts`). */
@@ -3867,6 +3883,85 @@ export class ShellController {
     const message = result.error ?? `${what.toLowerCase()} failed`;
     this.markExtensionFailed(id, message);
     if (!/cancel|abort/i.test(message)) this.toast('io', `${what} ${id}`, message);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // §8's Compare layout (2026-12-12) — appended, per the shared-file rule.
+  // ------------------------------------------------------------------------------------------
+
+  /** A Compare pane's orientation, from its header. */
+  setComparePaneMode(viewId: ViewId, mode: 'sagittal' | 'coronal' | 'axial'): void {
+    this.markDirty();
+    this.engine.setSliceMode(viewId, mode);
+    this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
+  }
+
+  /**
+   * §8's drop on a Compare pane, and its keyboard twin: pane `index` shows `layerId` alone, or with
+   * `add` on top of what it already shows.
+   */
+  sendLayerToPane(layerId: LayerId, index: number, add = false): void {
+    const id = COMPARE_PANES[index];
+    const pane = this.engine.scene.compare?.find((p) => p.id === id);
+    if (id === undefined || pane === undefined) return;
+    const layerVisibility = add
+      ? { ...pane.layerVisibility, [layerId]: true }
+      : Object.fromEntries(this.engine.scene.layers.map((l) => [l.id, l.id === layerId]));
+    this.markDirty();
+    this.engine.setView(id, { layerVisibility });
+    this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
+  }
+
+  /** The layer object each thumbnail was drawn from: a new object is a display change (§4.4). */
+  private readonly thumbnailOf = new Map<LayerId, Layer>();
+  private thumbnailRun: Promise<void> | null = null;
+  private thumbnailAgain = false;
+
+  /**
+   * Draw the Compare strip's missing or stale thumbnails, one at a time, through the engine. A no-op
+   * outside Compare, so the strip costs nothing there.
+   */
+  private refreshThumbnails(): void {
+    if (this.store.getState().layoutKind !== 'compare') return;
+    if (this.thumbnailRun !== null) {
+      this.thumbnailAgain = true;
+      return;
+    }
+    const dpr = globalThis.devicePixelRatio ?? 1;
+    this.thumbnailRun = (async () => {
+      do {
+        this.thumbnailAgain = false;
+        const layers = this.engine.scene.layers;
+        for (const [id, url] of Object.entries(this.store.getState().thumbnails)) {
+          if (layers.some((l) => l.id === id)) continue;
+          URL.revokeObjectURL(url);
+          this.thumbnailOf.delete(id);
+          this.store.setState((st) => {
+            const next = { ...st.thumbnails };
+            delete next[id];
+            return { thumbnails: next };
+          });
+        }
+        for (const layer of layers) {
+          if (this.store.getState().layoutKind !== 'compare') return;
+          if (this.thumbnailOf.get(layer.id) === layer) continue;
+          const blob = await this.engine.layerThumbnail(layer.id, {
+            width: 96 * dpr,
+            height: 64 * dpr,
+          });
+          if (blob === null) continue;
+          this.thumbnailOf.set(layer.id, layer);
+          const url = URL.createObjectURL(blob);
+          const old = this.store.getState().thumbnails[layer.id];
+          if (old !== undefined) URL.revokeObjectURL(old);
+          this.store.setState((st) => ({ thumbnails: { ...st.thumbnails, [layer.id]: url } }));
+        }
+      } while (this.thumbnailAgain);
+    })()
+      .catch((error: unknown) => this.toast('render', 'Thumbnail', String(error)))
+      .finally(() => {
+        this.thumbnailRun = null;
+      });
   }
 }
 
