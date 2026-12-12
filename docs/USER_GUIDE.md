@@ -14,6 +14,11 @@ works the same on a chest CT or a lumbar MRI — where that matters, it is said 
 by topic; for installing the app see the website's
 [Install](https://idossha.github.io/tetravox/install) and [Get started](https://idossha.github.io/tetravox/get-started) pages.
 
+Reading a scan: [Compare]({{ site.baseurl }}/guide/compare.html) shows two scans, or one scan in two windows,
+side by side; a volume's [editor]({{ site.baseurl }}/guide/volume-layers.html) has the CT window presets, slab
+MIP and the 3D volume render; [Measurements & annotations]({{ site.baseurl }}/guide/measurements.html) covers
+distances, arrows with labels, the pen and the lasso.
+
 ![The 2x2 layout: three linked slices of a T1 and the 3D pane](screenshots/2026-08-29/brain/brain-t1-2x2.png)
 
 ## Opening data & formats
@@ -57,65 +62,86 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 | **Right-drag** | window / level on the active layer |
 | **Shift + drag** | the active layer's opacity |
 | **Arrows** | nudge the crosshair in the plane · **PgUp / PgDn** step slices |
-| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, a **click** puts the crosshair on what you clicked — a surface, a slice plane or a streamline — and every slice pane re-cuts through it; a slice pane where that point would be out of view (or within 24 px of its edge) pans to put it in the middle, at the same zoom, and the others stay where they are | |
 
-`x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
+In the **3D pane** left-drag orbits, right-drag pans and the wheel dollies. A **click** puts the crosshair on
+what you clicked — a surface, a volume render, a slice plane or a streamline — and every slice pane re-cuts
+through it. A slice pane where that point would be out of view (or within 24 px of its edge) pans to put it in
+the middle, at the same zoom; the others stay where they are. A click only counts if the pointer barely moves:
+drag and you orbit instead, and a click on empty space leaves the crosshair where it was. The 3D pane shows the
+crosshair the way the slice panes do, as two amber lines across the pane, drawn on top so you can find it
+inside a surface.
 
-**Compare.** The toolbar's **Compare** layout shows two slice panes side by side, numbered **1** and **2**, with a
-strip above them holding one picture of every open layer, all the same size. Drag a picture onto a pane to show
-that layer there **instead of** what the pane showed: the pane zooms to fit it, keeps its orientation, and moves
-its slice to the middle of the scan only if the crosshair was outside it. Hold **Shift** while dropping to **add**
-the layer on top without moving the view; an added scan gets an opacity slider in that pane's header. While you
-drag, the pane says **Replace pane n** or, with Shift, **Add to pane n**. From the keyboard, focus a picture
-(Tab) and press **1** / **2**, or **Shift+1** / **Shift+2** to add. The active pane has a thicker outline and a
-filled number; pictures carry the numbers of the panes that show them. Dropping a layer you had hidden in the
-layer panel shows it again; a layer you open afterwards stays out of both panes until you put it there.
-
-**Looks in Compare.** Hover a scan's picture in the strip, or click its **Looks ▾** (Enter from the keyboard), and
-its ready-made looks open underneath in two rows: **CT windows** — **Brain**, **Soft tissue**, **Bone** and **Bone
-MIP** (the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines) — and **Auto
-windows** — **Contrast** and **Hot spots**. The row that suits the scan comes first; a CT cropped to the head still
-reaches the CT row. Drag a look onto a pane (or focus it and press **1** / **2**) to show the scan in that look in
-that pane only — the same CT as Bone on the left and Soft tissue on the right. `Esc` closes the looks. Each pane
-also has a **Look** menu in its top-right corner for the scan it shows, numbered: in Compare the number keys
-**1**–**6** pick from the active pane's menu and **0** goes back to the scan's own look (the camera presets those
-keys mean elsewhere do nothing in Compare, which has no 3D pane). The pane's header names the look; its **×**, or
-dropping the scan's own picture, goes back to the scan's own window. A right-drag in that pane adjusts the look;
-the layer panel keeps editing the scan's own window. The pictures in the strip carry no `RAD`/`NEU` badge — the
-panes do.
-
-**Unlinking a pane.** The chain-link button in a slice pane's top-left corner (in Compare, beside the pane's
-orientation picker), or `k` for the active pane, unlinks it: it keeps its own position, and clicks, the wheel,
-the arrows and a typed coordinate in that pane move only it, while moving the crosshair anywhere else — another
-pane, a 3D click — leaves it where it is. Its button turns amber and says **Unlinked**, and while it is the active
-pane the coordinate box shows its own point. Click the button or press `k` again to link it, which snaps it back
-to the shared crosshair; `Shift+K` links every pane. The 3D pane always shows the shared crosshair and the linked
-slices. The link state is saved with the scene.
-
-The 3D pane shows the crosshair the way the slice panes do, as two amber lines across the pane through the
-same point, drawn on top so you can find it inside a surface. It moves with the slice crosshairs in both directions, and `c` (or the toolbar's crosshair
-button) hides and shows it together with them. A click only counts if the pointer barely moves; drag and you
-orbit instead, and a click on empty space leaves the crosshair where it was.
-Zoom is per pane: `+` / `-` zoom about the pane centre. Zoom is real resampling of the volume, not a scaled
-bitmap — the detail view below is the same slice at 0.12 mm per pixel.
-
+The toolbar picks the layout — **2×2**, **1+3**, **3D**, **Compare**, or one slice pane — and `x` cycles
+through them. `r` resets the active view, `Home` resets every pane and sends the crosshair to world origin,
+`c` hides and shows the crosshair in every pane, and `o` toggles orthographic projection in the 3D pane.
+Zoom is per pane, and it is real resampling of the volume, not a scaled bitmap.
 
 Every 2D pane carries orientation letters on all four edges, a corner block (view, slice index, world RAS)
-and a persistent **RAD** / **NEU** badge — the neurological/radiological convention is never implicit. The
+and a persistent **RAD** / **NEU** badge — the neurological/radiological convention is never implicit.
+Toggle the convention from the toolbar; it mirrors the image about the vertical axis and nothing else. The
 **Scale** toggle adds a scale bar in millimetres, and **Cube** adds an orientation cube to the 3D pane whose
-faces you can click to snap the camera (also `1`–`6` for A/P/L/R/S/I). Toggle the radiological convention
-from the toolbar; it mirrors the image about the vertical axis and nothing else — the badge says which you
-are in, always.
+faces you can click to snap the camera (also `1`–`6` for A/P/L/R/S/I). The area around the image is black, as
+on a reading workstation, in both themes.
 
+### Unlinking a pane
 
-`o` toggles orthographic projection in the 3D pane, `c` toggles the crosshair, `Home` resets every pane and sends the cursor to world
-origin.
+To hold one slice still while you move through the others — the slice of a CT that shows a contact, say, while
+you hunt for it in the MRI — unlink that pane. The chain-link button in a slice pane's top-left corner (in
+Compare, beside the orientation picker), or `k` for the active pane, unlinks it: it keeps its own position, and
+clicks, the wheel, the arrows and a typed coordinate in that pane move only it, while moving the crosshair
+anywhere else — another pane, a 3D click — leaves it where it is. Its button turns amber and says
+**Unlinked**, and while it is the active pane the coordinate box shows its own point. Click the button or press
+`k` again to link it, which snaps it back to the shared crosshair; `Shift+K` links every pane. The 3D pane
+always shows the shared crosshair. Marks and measurements drawn in an unlinked pane land where you clicked in
+it. The link state is saved with the scene.
 
 ![Coordinate read-out in four spaces at once](screenshots/2026-08-29/features/feat-coordinates.png)
 
 The **info panel** near the coordinate bar has two blocks with the same rows: `Cursor` (the last click, it
 stays) and `Mouse` (live). Each names its layer and gives the voxel index and value, the region name, or the
 element id, tissue tag and every field value at that point.
+
+## Compare
+
+**Compare** puts two slice panes side by side, each with its own orientation, its own layers and its own look:
+a sagittal CT beside a coronal MRI, or the same CT in a brain window on the left and a bone window on the
+right. Pick **Compare** in the toolbar.
+
+![Compare: the same head CT in the Brain look in pane 1 and the Bone look in pane 2, with the layer strip above](screenshots/2026-08-29/features/feat-compare-ct-looks.png)
+
+**Putting a layer in a pane.** The strip above the panes holds one picture of every open layer, all the same
+size. Drag a picture onto a pane to show that layer there **instead of** what the pane showed: the pane zooms to
+fit it and keeps its orientation. Hold **Shift** while dropping to **add** the layer on top — electrodes over a
+CT, say — without moving the view; an added scan gets an opacity slider in that pane's header. While you drag,
+the pane says **Replace pane n** or **Add to pane n**. From the keyboard, focus a picture (Tab) and press
+**1** / **2**, or **Shift+1** / **Shift+2** to add. Dropping a layer you had hidden in the layer panel shows
+it again; a layer you open afterwards stays out of both panes until you put it there.
+
+**Which pane is which.** The panes are numbered **1** (left) and **2** (right). The active pane has a thicker
+outline and a filled number, and each picture in the strip carries the numbers of the panes that show it. Pick
+a pane's orientation — sagittal, coronal or axial — in its header. Zoom and pan are per pane; the crosshair is
+shared unless you [unlink]({{ site.baseurl }}/guide/panes.html#unlinking-a-pane) a pane.
+
+**Looks.** Hover a scan's picture in the strip, or click its **Looks ▾** (Enter from the keyboard), and its
+ready-made looks open underneath in two rows:
+
+| Row | Looks |
+|---|---|
+| **CT windows** | **Brain**, **Soft tissue**, **Bone**, and **Bone MIP** — the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines |
+| **Auto windows** | **Contrast** (the upper half of the intensities) and **Hot spots** (the brightest 5 % in colour) |
+
+The row that suits the scan comes first; a CT cropped to the head still reaches the CT row. Drag a look onto a
+pane (or focus it and press **1** / **2**) to show the scan in that look **in that pane only** — the layer
+itself, and the other pane, are unchanged. `Esc` closes the looks.
+
+Each pane also has a **Look** menu in its top-right corner for the scan it shows, numbered. In Compare the keys
+**1**–**6** pick from the active pane's menu and **0** goes back to the scan's own look (the camera presets
+those keys mean elsewhere do nothing here, since Compare has no 3D pane). The pane's header names the look; its
+**×**, or dropping the scan's own picture, goes back to the scan's own window. A right-drag in that pane
+fine-tunes the pane's look, while the layer panel keeps editing the scan's own window and says when a pane
+shows another. The pictures in the strip carry no `RAD`/`NEU` badge — the panes do.
+
+A scene saved in Compare reopens in Compare, with each pane's layers and looks.
 
 ## Volume layers
 
@@ -125,16 +151,40 @@ layer then closes the others, and turning it off brings back what you had open.
 The active layer has an accent border and is what `Shift+drag`, right-drag and the keyboard act
 on; `[` / `]` cycle which layer is active, `v` toggles its visibility, `Ctrl+↑/↓` reorders it.
 
-Each volume layer has a colormap and a negative-branch colormap, `linear` or `heat` scaling, a threshold with
-a soft edge, and nearest/linear interpolation. The **histogram** under the controls has draggable window and
-threshold handles and presets (`min–max`, `2–98 %`, `p50–p99.9`, `symmetric ±p99`). This is the same control
-whether the data is an MRI, a CT (where the presets stand in for the usual bone / soft-tissue / lung windows)
-or a scalar field.
+A scan's editor has two parts: **2D** for how it looks in the slice panes, and **3D** for what it adds to the
+3D pane. Settings you rarely need sit behind each part's **Advanced**.
 
-**Clear background** (in the same editor) hides every voxel at or below a value, so the view background
-shows through instead of the scan's black padding. It is on by default when a volume has a padded background
-— most of a SimNIBS `T1.nii.gz` outside the head is exactly 0 — and the value starts at that background
-level. Raise it to also hide low noise outside the head; untick it to see the padding again.
+### The 2D part — window, presets and slab
+
+**Colormap**, then the **histogram** with draggable window and threshold handles, then one **Presets** menu:
+
+| Group | Presets |
+|---|---|
+| **CT (HU)** | **Brain** (W 80 L 40), **Subdural** (W 200 L 75), **Stroke** (W 40 L 40), **Soft tissue** (W 400 L 40), **Bone** (W 2800 L 600) |
+| **Percentiles** | **1–99%**, **50–99.9%**, **95–99.9%** — read from the volume's own distribution |
+
+The CT windows are listed first on a scan with air in it and are still there on a cropped or masked CT that
+has none; nothing is applied on its own when a file opens. The current window always reads as
+`W <width> L <level>` beside **Low** and **High**, which you can also type.
+
+**Thickness** turns the slice into a slab, centred on the slice, for every slice pane:
+
+| | Use it for |
+|---|---|
+| **Off** | the plain slice |
+| **MIP** | the brightest voxel through the slab — vessels, contrast, electrode shafts running obliquely through the plane |
+| **MinIP** | the darkest voxel — airways, dark veins |
+| **Mean** | the average — quieter noise |
+
+Set the thickness in millimetres beside it; it runs from one voxel up to 63 voxels, and the field shows that
+ceiling. The 3D pane's slice planes show the same slab. The info panel still reads the single voxel under the
+crosshair and says beside the value that a slab is on.
+
+Under **Advanced**: **Clear background** hides every voxel at or below a value, so the black padding around a
+scan drops away. It is on by default when a volume has a padded background — most of a SimNIBS `T1.nii.gz`
+outside the head is exactly 0 — and the value starts at that background level; raise it to also hide low noise
+outside the head. **Sampling** is **Smooth** (linear interpolation) or **Voxels** (nearest voxel, hard edges),
+and **Threshold** hides values outside a range, with a soft edge.
 
 An overlay of a **simulated field** — tES (`TI_max`, a tDCS or tACS magnitude) or a TMS E-field — is an
 ordinary volume layer on a `hot` scale with its threshold set from its own percentiles, drawn over the
@@ -142,19 +192,44 @@ anatomy with a colour bar.
 
 ![A simulated field thresholded at its 90th percentile over a T1, and on the grey-matter mesh in 3D](screenshots/2026-08-29/hero/hero-field-on-mesh.png)
 
-A label volume (an atlas or tissue map) gets fill / outline / both instead of a window — see [Atlases & regions]({{ site.baseurl }}/guide/atlases-regions.html).
-A 4D volume gets a frame index you step with `,` / `.`.
+A label volume (an atlas or tissue map) gets **Labels** — **Fill**, **Outline** or **Both** — and an outline
+width instead of a window; see [Atlases & regions]({{ site.baseurl }}/guide/atlases-regions.html).
+A 4D volume gets a frame stepper; `,` / `.` step it too.
 
-**3D surface** turns a volume into isosurfaces in the 3D pane directly from its layer editor — one per
-visible region for a label volume, in each region's own colour. For deriving an isosurface from a scalar
-field on a mesh instead, see [Isosurfaces]({{ site.baseurl }}/guide/isosurfaces.html). While you drag
-**Iso**, the last finished surface stays on screen and the progress row says when the new one is building;
-colour and opacity apply at once. Click the surface in the 3D pane to bring the slices to that point.
+### The 3D part — slice planes, surface and volume render
 
-A surface is limited to about 16.7 million triangles. A level inside an image's noise — on a CT, levels near
-air (−1000 HU) or water (0 HU) — would make many times that, so Tetravox says so in a message instead of
-building it, and keeps the last surface on screen. Move the level out of the noise: skin is around −400 HU,
-bone from about 300 HU.
+Three switches, each with its few settings right under it while it is on.
+
+**Slice planes** shows the three slice planes through the crosshair in the 3D pane.
+
+**Surface** builds a solid surface at one **Level** of the scan, in a **Colour** and **Opacity** of its own.
+It starts at the outer boundary of what was scanned — skin against air on a head MRI or CT — so the first thing
+you see is the head. Move **Level** to find another boundary: on a CT, bone from about 300 HU, metal from about
+2000 HU. While you drag it the last finished surface stays on screen and a progress row shows the new one
+building. A level that would need more triangles than can be drawn (a fine 0.5 mm scan, or a level inside
+image noise) is built at a coarser resolution instead, and a quiet line under the controls says
+**Simplified 2×** (or 3×, …). If a level still cannot be built, that line says so, and **Use suggested level**
+puts the level back on the scan's boundary. A label volume gives one surface per visible region, in each
+region's own colour. Click the surface in the 3D pane to bring the slices to that point. For a surface of a
+scalar field on a mesh, see [Isosurfaces]({{ site.baseurl }}/guide/isosurfaces.html).
+
+**Volume render** draws the scan itself in the 3D pane, with a window of its own, so the slices can stay on a
+brain window while the 3D pane shows the skull.
+
+| Setting | What it does |
+|---|---|
+| **Mode** | **MIP** shows, along each line of sight, the brightest voxel — vessels, bone, contrast, implanted metal. **Translucent** builds the volume up like fog |
+| **Look** | **Bone (CT)**, **Skin (CT)** or **Metal (CT)** for a CT, **Auto** for anything else: the render's own window and see-through ramp in one pick. **Slice window** goes back to colouring through the slices' window |
+| **Density** | Translucent only: how opaque one millimetre of the densest material is |
+
+The exact **Range** and **Ramp** are under the 3D part's **Advanced**. **Click the render to move the
+crosshair there**: in MIP to the brightest point under the pointer, in Translucent to where the picture becomes
+solid. A surface in front of the render wins the click. Meshes, electrodes and surfaces inside the volume hide
+what is behind them. A MIP render draws over the scan's own Surface; the Surface then says so, and **Show both**
+switches the render to Translucent so the surface shows inside it. Label volumes are not offered a volume
+render.
+
+![A head CT rendered Translucent in the Bone look while the slices keep the Brain window; the editor's 2D and 3D parts on the left](screenshots/2026-08-29/features/feat-volume-render-ct.png)
 
 ### Diffusion tensors
 
@@ -392,32 +467,46 @@ stays on the row is what belongs to the panel: visibility, opacity and the stack
 </div>
 
 
-## Measurements
+## Measurements & annotations
 
-Press `m` or the toolbar's measure button. Then:
+Everything you measure or draw lives behind the toolbar's **Annotate ▾** menu. Each tool has a key, and
+whichever tool is on, the **Annotate** button is filled and shows it.
+
+| Tool | Key | What you do |
+|---|---|---|
+| **Distance / angle** | `m` | click two points for a length, a third for an angle |
+| **Arrow + label** | `w` | drag from tail to head in a slice pane, then type the label |
+| **Pen** | `b` | drag to draw freehand in a slice pane |
+| **Lasso** | `l` | drag a closed outline in a slice pane; it shows the area it encloses in mm² |
+
+**Measuring.** With **Distance / angle** on (the button then reads **Measure ▾**):
 
 1. click a point — in a 2D pane it lands on that plane; in 3D it lands on the surface you clicked;
 2. click a second — you have a **distance** in millimetres;
 3. click a third — the same measurement becomes an **angle** about the second point.
 
-A fourth click starts a new one. `Esc` drops whatever is half-placed and leaves what is finished.
-
-**Drawing.** The toolbar's **Annotate ▾** menu also has **Arrow + label** (`w`), **Pen** (`b`) and **Lasso**
-(`l`): drag in a slice pane to draw. `e` turns drawing on or off with whichever of the four tools you used last;
-while one is on the **Annotate** button is filled and shows the tool. `h` (or **Annotate ▸ Hide all**) hides every
-mark and measurement in every pane and in screenshots without deleting anything — the button then shows a
-crossed-out eye, and turning a tool on shows them again. Hidden or shown is saved with the scene.
-
-**Selecting and deleting.** With no tool on, click a mark or measurement in a pane, or its row in the right
-panel, to select it: it turns the selection colour and its row is tinted. `Delete` or `Backspace` removes it.
-`Shift+Delete` / `Shift+Backspace` removes the newest mark or measurement, whichever came last, selected or not;
-**Annotate ▸ Clear all…** removes everything after asking.
-
-Lengths are world millimetres, so they are the same number at any zoom and in either convention. Each
-measurement is drawn in every pane that actually contains its points, listed in the measurements panel with
-a jump-to and a delete, and saved with the scene.
+A fourth click starts a new one. `Esc` drops whatever is half-placed and leaves what is finished. Lengths are
+world millimetres, so they are the same number at any zoom and in either convention.
 
 ![Distance and angle measurements across the panes](screenshots/2026-08-29/features/feat-measure.png)
+
+**Drawing.** An arrow asks for its label as soon as you let go: Enter keeps it, `Esc` drops the arrow. A mark
+shows on the slice it was drawn on and always in the 3D pane, and appears in screenshots.
+
+![An arrow with its label, a lasso with its area, and a pen stroke on an axial T1](screenshots/2026-08-29/features/feat-annotations.png)
+
+**On, off, hidden.** `e` turns drawing on or off with whichever of the four tools you used last. `h` (or
+**Annotate ▸ Hide all**) hides every mark and measurement in every pane and in screenshots without deleting
+anything — the button then shows a crossed-out eye, and turning a tool on shows them again.
+
+**Selecting and deleting.** Marks and measurements are listed in the right panel, each with a jump-to and a
+delete button. With no tool on, click a mark or measurement in a pane, or its row, to select it: it turns the
+selection colour and its row is tinted. `Delete` or `Backspace` removes it. `Shift+Delete` /
+`Shift+Backspace` removes the newest mark or measurement, selected or not; **Annotate ▸ Clear all…** removes
+everything after asking.
+
+Marks, measurements and whether they are hidden are saved with the scene. An older Tetravox opens a scene with
+marks but does not show them.
 
 ## Extensions
 
@@ -603,7 +692,7 @@ operations (`ghost`, `wire`, `size`) — which of them are on is part of what a 
 | re-fit the shaft | `f` |
 | renumber from the tip | **Renumber tip-first** |
 | flip which end is the tip | `t` |
-| delete | `Delete` or `⌫` |
+| delete | `Delete` or `⌫` (while a mark or measurement is selected, that is deleted first) |
 | undo / redo | `z` / `⇧Z` |
 
 **Clicking a contact selects it**, and everything follows: the electrode dropdown switches to that
@@ -699,10 +788,10 @@ than hidden. Copy yields the triple in the space you selected; Enter converts it
 ## Themes & settings
 
 **System / Light / Dark** under `⚙` Settings, remembered between launches and applied with no reload. `Sys` follows
-the operating system live. **The view panes stay dark in both themes** — that is deliberate, not an
-oversight: a light viewport changes what a greyscale T1 and a heat overlay look like, and the chrome drawn
-over the image (letters, crosshair, colour-bar text) takes its palette from the pane rather than from the
-theme name, so its halo inverts to stay legible.
+the operating system live. **The view panes are black in both themes**, as on a reading workstation — that is
+deliberate, not an oversight: a light viewport changes what a greyscale scan and a heat overlay look like, and
+the chrome drawn over the image (letters, crosshair, colour-bar text) takes its palette from the pane rather
+than from the theme name, so its halo inverts to stay legible. A scene saved with another background keeps it.
 
 <div class="shot-pair">
   <figure>
@@ -780,54 +869,84 @@ the app, grouped in tabs by what each binding acts on.
 
 ![The key-map dialog, bindings grouped in tabs](screenshots/2026-08-29/ui/ui-keymap-tabs.png)
 
-**Layout, camera and layers**
+**View**
 
 | Key | Action |
 |---|---|
-| `r` | Reset the active view |
-| `1`–`6` | Camera preset A / P / L / R / S / I (in Compare: the active pane's look, `0` its own) |
-| `x` | Cycle the pane layout |
-| `o` | Toggle orthographic projection (3D pane) |
+| `r` | Reset the active view to fit the scene |
+| `x` | Cycle the layout |
+| `o` | Toggle the 3D camera between perspective and orthographic |
 | `c` | Toggle the crosshair |
-| `[` / `]` | Cycle the active layer |
+| `k` | Link or unlink the active slice pane from the shared cursor |
+| `⇧K` | Link every pane again |
+| `Home` | Reset: refit every view, send the cursor to world (0, 0, 0), cancel any measurement in progress — layers and loaded datasets are untouched |
+
+**Measure** (and annotate)
+
+| Key | Action |
+|---|---|
+| `m` | Measure mode: two clicks in a pane give a length in mm, a third an angle |
+| `Esc` | Cancel the measurement being placed |
+| `⇧⌫` · `⇧Del` | Delete the most recently placed mark or measurement (Clear all is in the Annotate menu) |
+| `⌫` · `Del` | Delete the selected mark or measurement (click one with no tool armed, or its row in the panel) |
+| `e` | Drawing on or off, with the last tool used (arrow, pen, lasso or distance/angle) |
+| `h` | Hide or show every mark and measurement, in every pane and in screenshots |
+| `w` | Arrow + label: drag from tail to head in a 2D pane, then type the label |
+| `b` | Pen: drag to draw in a 2D pane |
+| `l` | Lasso: drag a closed outline in a 2D pane; it shows its area |
+
+**Camera presets**
+
+| Key | Action |
+|---|---|
+| `1` – `6` | 3D camera preset A, P, L, R, S, I |
+
+**Compare** (the digits mean this instead while the Compare layout is on)
+
+| Key | Action |
+|---|---|
+| `0` | The active pane shows its scan in the layer's own look |
+| `1`–`6` | The active pane shows its scan in that look, as numbered in the pane's Look menu |
+
+**Layers**
+
+| Key | Action |
+|---|---|
+| `[` / `]` | Previous / next layer becomes active |
 | `v` | Toggle the active layer's visibility |
-| `Ctrl+↑` / `Ctrl+↓` (or `⌘↑`/`⌘↓`) | Reorder the active layer |
-| `,` / `.` | Step the active volume layer's 4D frame |
-| `Ctrl+[` / `Ctrl+]` (or `⌘[`/`⌘]`) | Collapse/expand the left / right sidebar (drag a sidebar's inner edge to resize it; double-click the edge to reset) |
-| `Home` | Reset every pane, cursor to world origin, cancel any in-progress measurement |
+| `⌃↑` / `⌃↓` (or `⌘↑` / `⌘↓`) | Move the active layer up / down the stack |
+| `,` / `.` | Previous / next 4D volume, or previous / next field of the active mesh layer |
 
-**Cursor and slices**
+**Cursor**
 
 | Key | Action |
 |---|---|
-| `↑` `↓` `←` `→` | Nudge the cursor in the pane's plane |
-| `PgUp` / `PgDn` | Step one slice along the pane's normal |
+| `PgUp` / `PgDn` | Step one slice forward / back along the view normal |
+| `↑` `↓` `←` `→` | Nudge the cursor |
 
-**Measuring**
+**Panels**
 
 | Key | Action |
 |---|---|
-| `m` | Toggle measure mode |
-| `w` / `b` / `l` | Arrow + label / pen / lasso |
-| `e` | Drawing on or off, with the last tool used |
-| `h` | Hide or show every mark and measurement |
-| `Delete` / `Backspace` | Delete the selected mark or measurement (only while one is selected) |
-| `Shift+Delete` / `Shift+Backspace` | Delete the newest mark or measurement |
-| `Esc` | Cancel the measurement or mark being placed |
+| `⌃[` / `⌃]` (or `⌘[` / `⌘]`) | Collapse/expand the left layer panel / the right info panel (drag a sidebar's inner edge to resize it; double-click the edge to reset) |
 
-**Pointer gestures** (not keys, but part of the same map)
+**Pointer gestures** (not keys, but part of the same sheet)
 
-| Gesture | Action |
-|---|---|
-| Left-click / drag, 2D pane | Move the crosshair |
-| Wheel, 2D pane | Step one slice |
-| `⌘`/`Ctrl` + wheel, or pinch | Zoom about the pointer |
-| `+` / `-` | Zoom about the pane centre |
-| Middle-drag, `Space`+drag, or two-finger drag | Pan |
-| Right-drag | Window / level the active layer |
-| `Shift`+drag | The active layer's opacity |
-| 3D: left-drag / right-drag / wheel | Orbit / pan / dolly |
-| 3D: click | Put the crosshair on what you clicked |
+| Where | Gesture | Action |
+|---|---|---|
+| 2D panes | Left-click / drag | Move the crosshair to the point under the pointer |
+| | Wheel | Step the slice ±1 |
+| | `⌘`/`Ctrl` + wheel, or pinch | Zoom about the pointer |
+| | Right-drag | Window/level the active layer |
+| | Middle-drag · `Space` + drag | Pan the pane — left-drag never pans |
+| | `Shift` + drag | Change the active layer's opacity |
+| 3D pane | Left-drag | Orbit (arcball) |
+| | Right-drag | Pan |
+| | Wheel | Dolly |
+| | Click or double-click | Pick, and move the cursor to the hit point |
+| Regions list | Click | Select the region (⇧/⌘-click for several) |
+| | Alt-click | Solo: hide every other region |
+| | Double-click | Move the cursor to the region's centroid |
 
 **Oblique planes**
 

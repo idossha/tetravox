@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "scene": {
+    "path": "feat-annotations.tetravox.json"
+  },
+  "window": {
+    "width": 900,
+    "height": 900
+  },
+  "actions": [
+    {
+      "type": "set",
+      "layer": "T1.nii.gz",
+      "patch": {
+        "scale": {
+          "kind": "linear",
+          "lo": 1500,
+          "hi": 24000
+        }
+      }
+    },
+    {
+      "type": "set",
+      "view": "axial",
+      "mmPerPx": 0.13,
+      "center": [
+        0,
+        -12
+      ]
+    },
+    {
+      "type": "screenshot",
+      "out": "feat-annotations",
+      "view": "axial",
+      "background": "black",
+      "include": {
+        "crosshair": false,
+        "colorbar": false
+      }
+    }
+  ]
+}

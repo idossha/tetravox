@@ -1,0 +1,407 @@
+{
+  "version": 2,
+  "datasets": [
+    {
+      "id": "ds1",
+      "kind": "volume",
+      "name": "T1.nii.gz",
+      "path": "../../../../data/ernie/m2m_ernie/T1.nii.gz",
+      "fingerprint": "tvxfp1-0000000003400160-8192ec923b9c8951"
+    }
+  ],
+  "layers": [
+    {
+      "id": "layer2",
+      "datasetId": "ds1",
+      "name": "T1.nii.gz",
+      "visible": true,
+      "opacity": 1,
+      "pickable": true,
+      "showColorbar": true,
+      "kind": "volume",
+      "volumeIndex": 0,
+      "colormap": "gray",
+      "scale": {
+        "kind": "linear",
+        "lo": -0.7819769382476807,
+        "hi": 20353.884765625
+      },
+      "threshold": {
+        "lo": null,
+        "hi": null,
+        "symmetric": false,
+        "mode": "clamp",
+        "softEdge": 0
+      },
+      "interpolation": "linear",
+      "labelMode": "fill",
+      "outlineWidthPx": 1,
+      "showIn3D": false,
+      "precision": "auto",
+      "clearBackground": {
+        "enabled": true
+      }
+    }
+  ],
+  "activeLayerId": "layer2",
+  "slices": [
+    {
+      "id": "axial",
+      "mode": "axial",
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "center": [
+          0,
+          0
+        ],
+        "mmPerPx": 0.30985934887083094
+      }
+    },
+    {
+      "id": "coronal",
+      "mode": "coronal",
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "up": [
+        0,
+        0,
+        1
+      ],
+      "camera": {
+        "center": [
+          0,
+          0
+        ],
+        "mmPerPx": 0.30985934887083094
+      }
+    },
+    {
+      "id": "sagittal",
+      "mode": "sagittal",
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "up": [
+        0,
+        0,
+        1
+      ],
+      "camera": {
+        "center": [
+          0,
+          0
+        ],
+        "mmPerPx": 0.30985934887083094
+      }
+    }
+  ],
+  "view3d": {
+    "id": "view3d",
+    "camera": {
+      "target": [
+        3.762542724609375,
+        26.6875,
+        -16.14227294921875
+      ],
+      "distance": 691.3921446550164,
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fovYDeg": 35,
+      "orthographic": false,
+      "near": 1,
+      "far": 1663.245021035686
+    },
+    "showSlicePlanes": false
+  },
+  "layout": {
+    "kind": "1x1",
+    "cells": [
+      "axial"
+    ]
+  },
+  "cursor": [
+    0,
+    10,
+    20
+  ],
+  "radiological": false,
+  "background": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "lighting": {
+    "ambient": 0.25,
+    "headlight": true
+  },
+  "annotations": {
+    "orientationLabels": true,
+    "cornerInfo": true,
+    "conventionBadge": true,
+    "scaleBar": false,
+    "colorbars": true,
+    "crosshair": true,
+    "orientationCube": true
+  },
+  "transparency": {
+    "mode": "twoPhase"
+  },
+  "marks": [
+    {
+      "id": "m1",
+      "kind": "arrow",
+      "points": [
+        [
+          62,
+          62,
+          20.0
+        ],
+        [
+          22,
+          22,
+          20.0
+        ]
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "text": "Check here",
+      "viewId": "axial"
+    },
+    {
+      "id": "m2",
+      "kind": "lasso",
+      "points": [
+        [
+          -19.0,
+          -38.0,
+          20.0
+        ],
+        [
+          -19.44,
+          -35.41,
+          20.0
+        ],
+        [
+          -20.74,
+          -33.0,
+          20.0
+        ],
+        [
+          -22.81,
+          -30.93,
+          20.0
+        ],
+        [
+          -25.5,
+          -29.34,
+          20.0
+        ],
+        [
+          -28.64,
+          -28.34,
+          20.0
+        ],
+        [
+          -32.0,
+          -28.0,
+          20.0
+        ],
+        [
+          -35.36,
+          -28.34,
+          20.0
+        ],
+        [
+          -38.5,
+          -29.34,
+          20.0
+        ],
+        [
+          -41.19,
+          -30.93,
+          20.0
+        ],
+        [
+          -43.26,
+          -33.0,
+          20.0
+        ],
+        [
+          -44.56,
+          -35.41,
+          20.0
+        ],
+        [
+          -45.0,
+          -38.0,
+          20.0
+        ],
+        [
+          -44.56,
+          -40.59,
+          20.0
+        ],
+        [
+          -43.26,
+          -43.0,
+          20.0
+        ],
+        [
+          -41.19,
+          -45.07,
+          20.0
+        ],
+        [
+          -38.5,
+          -46.66,
+          20.0
+        ],
+        [
+          -35.36,
+          -47.66,
+          20.0
+        ],
+        [
+          -32.0,
+          -48.0,
+          20.0
+        ],
+        [
+          -28.64,
+          -47.66,
+          20.0
+        ],
+        [
+          -25.5,
+          -46.66,
+          20.0
+        ],
+        [
+          -22.81,
+          -45.07,
+          20.0
+        ],
+        [
+          -20.74,
+          -43.0,
+          20.0
+        ],
+        [
+          -19.44,
+          -40.59,
+          20.0
+        ]
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "viewId": "axial"
+    },
+    {
+      "id": "m3",
+      "kind": "pen",
+      "points": [
+        [
+          30.0,
+          -60.0,
+          20.0
+        ],
+        [
+          32.0,
+          -56.88,
+          20.0
+        ],
+        [
+          34.0,
+          -54.26,
+          20.0
+        ],
+        [
+          36.0,
+          -52.54,
+          20.0
+        ],
+        [
+          38.0,
+          -52.0,
+          20.0
+        ],
+        [
+          40.0,
+          -52.73,
+          20.0
+        ],
+        [
+          42.0,
+          -54.6,
+          20.0
+        ],
+        [
+          44.0,
+          -57.32,
+          20.0
+        ],
+        [
+          46.0,
+          -60.47,
+          20.0
+        ],
+        [
+          48.0,
+          -63.54,
+          20.0
+        ],
+        [
+          50.0,
+          -66.05,
+          20.0
+        ],
+        [
+          52.0,
+          -67.61,
+          20.0
+        ],
+        [
+          54.0,
+          -67.97,
+          20.0
+        ],
+        [
+          56.0,
+          -67.07,
+          20.0
+        ]
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "viewId": "axial"
+    }
+  ]
+}

@@ -231,6 +231,27 @@
     "dataset": "ernie \u2014 eeg_positions/GSN-HydroCel-185.geo"
   },
   {
+    "file": "features/feat-compare-ct-looks.png",
+    "group": "features",
+    "title": "Compare: one CT in two looks",
+    "what_it_shows": "The Compare layout with one head CT in both panes: pane 1 in the Brain look (W80/L40), pane 2 in the Bone look, each named in its pane header and Look menu; the strip above holds the layer's picture and its Looks menu; the layer's own window is untouched in the layer panel.",
+    "dataset": "niivue-images `CT_Philips` \u2014 head CT, 0.96 mm (BSD-2-Clause)"
+  },
+  {
+    "file": "features/feat-volume-render-ct.png",
+    "group": "features",
+    "title": "Volume render beside a brain window",
+    "what_it_shows": "A head CT in the 1+3 layout: the 3D pane renders the volume Translucent in the Bone (CT) look while the slice panes keep the Brain preset (W80/L40); the layer panel shows the volume editor's 2D part (Presets, Thickness) and 3D part (Slice planes, Surface, Volume render with Mode, Look and Density).",
+    "dataset": "niivue-images `CT_Philips` \u2014 head CT, 0.96 mm (BSD-2-Clause)"
+  },
+  {
+    "file": "features/feat-annotations.png",
+    "group": "features",
+    "title": "Arrow, lasso and pen marks",
+    "what_it_shows": "An axial T1 slice with the three Annotate drawing tools: an arrow with its label, a lasso showing its enclosed area in mm\u00b2, and a pen stroke. The marks are scene state, read from a saved scene (jobs/feat-annotations.tetravox.json).",
+    "dataset": "ernie \u2014 m2m_ernie/T1.nii.gz"
+  },
+  {
     "file": "motion/field-threshold-rise.gif",
     "group": "motion",
     "title": "A simulated field's threshold",
