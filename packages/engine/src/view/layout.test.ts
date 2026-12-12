@@ -98,3 +98,14 @@ describe('viewports under a sidebar-toggle-shaped resize (bug: panes going black
     }
   });
 });
+
+describe("the 'compare' layout's viewports (§4.5, 2026-12-12)", () => {
+  it('is two panes side by side, left cell first, tiling an odd width exactly', () => {
+    const rects = viewports({ kind: 'compare', cells: ['compare-a', 'compare-b'] }, 1001, 600);
+    expect(rects).toEqual([
+      { viewId: 'compare-a', x: 0, y: 0, width: 500, height: 600 },
+      { viewId: 'compare-b', x: 500, y: 0, width: 501, height: 600 },
+    ]);
+    expect(cellCount('compare')).toBe(2);
+  });
+});

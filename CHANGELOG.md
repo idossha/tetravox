@@ -10,6 +10,15 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Compare two things side by side.** The toolbar's new **Compare** layout shows two slice panes, each with its
+  own orientation (pick sagittal, coronal or axial in the pane's corner) and its own layers — for example a
+  sagittal CT on the left and a coronal MRI on the right. A strip above the panes shows a small picture of every
+  open layer; drag one onto a pane to show that layer alone there, or hold **Shift** while dropping to add it on
+  top (CT plus electrodes). From the keyboard, focus a picture and press **1** or **2** for the left or right pane,
+  **Shift+1** / **Shift+2** to add. Pictures of layers a pane shows are highlighted with that pane's number. Zoom
+  and pan stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you
+  already had are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
+  Jobs can drive it with `layout: "compare"` and a pane's `mode` and `show`.
 - **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
   plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
   through it. A slice pane where the point would be out of view pans to put it in the middle, at the zoom you had; a pane that already shows it does not move. Clicking inside a slice pane

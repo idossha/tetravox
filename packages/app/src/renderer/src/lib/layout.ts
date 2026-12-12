@@ -12,6 +12,16 @@ import type { LayoutKind, SliceMode, SliceView, View3D, ViewId, ViewSpec } from 
 /** §7.5: combined layouts cycle separately from the direct single-slice buttons. */
 export const LAYOUT_CYCLE: readonly LayoutKind[] = ['2x2', '1+3', '3d-only'] as const;
 
+/** §8: the toolbar's layouts — the cycle plus Compare, which `x` does not enter. */
+export const TOOLBAR_LAYOUTS: readonly LayoutKind[] = [...LAYOUT_CYCLE, 'compare'];
+
+/**
+ * The `'compare'` layout's two panes (§4.5). They live in `Scene.compare`, never in `slices`: the
+ * cells below take the first three of `slices` by mode, so a fourth slice view there would push a
+ * canonical pane out of 2×2 and 1+3.
+ */
+export const COMPARE_PANES: readonly ViewId[] = ['compare-a', 'compare-b'];
+
 export const LAYOUT_LABEL: Record<LayoutKind, string> = {
   '1x1': '1×1',
   '1x3': '1×3',
@@ -20,6 +30,7 @@ export const LAYOUT_LABEL: Record<LayoutKind, string> = {
   '3d-only': '3D',
   '1+3': '1+3',
   '3d+1': '3D+1',
+  compare: 'Compare',
 };
 
 /** Keep single-view scenes; retire the two-pane layout without losing slice state. */
@@ -37,7 +48,7 @@ export function migrateLayoutKind(kind: LayoutKind): LayoutKind {
 
 /** True for a combined layout or a directly selected single slice. */
 export function isOfferedLayout(kind: LayoutKind): boolean {
-  return kind === '1x1' || LAYOUT_CYCLE.includes(kind);
+  return kind === '1x1' || TOOLBAR_LAYOUTS.includes(kind);
 }
 
 export function nextLayout(kind: LayoutKind): LayoutKind {
@@ -100,7 +111,14 @@ export function layoutCells(
     }
     case '1+3':
       return [view3d.id, ...ids.slice(0, 3)];
+    case 'compare':
+      return [...COMPARE_PANES];
   }
+}
+
+/** §4.5: whether a pane draws a layer — its `layerVisibility` entry, absent meaning shown. */
+export function paneShows(pane: Pick<SliceView, 'layerVisibility'>, layerId: string): boolean {
+  return pane.layerVisibility?.[layerId] ?? true;
 }
 
 /** CSS grid template for a layout kind. The engine draws; this only decides where the panes sit. */
@@ -116,6 +134,7 @@ export function layoutGrid(kind: LayoutKind, cells: number): { columns: string; 
     case '2x2':
       return { columns: 'repeat(2, 1fr)', rows: 'repeat(2, 1fr)' };
     case '3d+1':
+    case 'compare':
       return { columns: 'repeat(2, 1fr)', rows: '1fr' };
     case '1+3':
       // `2fr / 1fr` is `view/layout.ts`'s `ONE_PLUS_THREE_MAIN = 2/3`, said in CSS. The three slices
@@ -170,6 +189,7 @@ export function cellIndexAt(
       return clamp(row * 2 + col, cellCount - 1);
     }
     case '3d+1':
+    case 'compare':
       return x < rect.width / 2 ? 0 : 1;
     case '1+3': {
       const split = rect.width * (2 / 3);

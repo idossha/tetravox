@@ -43,7 +43,9 @@ vector glyphs with four scaling modes, two-phase transparency with depth-resolve
 filled polygons and tissue-boundary contours that sweep with the slice, with or without a volume loaded.
 Surfaces draw their intersection with each 2D plane as a Freeview-style contour by default.
 
-**Views.** Linked 3D + sagittal/axial/coronal panes in four layouts, all containing the 3D pane; oblique
+**Views.** Linked 3D + sagittal/axial/coronal panes in four layouts, all containing the 3D pane, plus
+Compare: two independent slice panes, each with its own orientation and layers, fed from a strip of layer
+thumbnails by drag or keys; oblique
 planes throughout; per-pane zoom about the pointer; Freeview-style mouse handling (left-click sets the
 crosshair, never pans); ID picking; orientation letters, corner info, RAD/NEU badge, scale bar, orientation
 cube, colour bars and crosshair as toggleable chrome; light and dark themes.

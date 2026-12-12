@@ -58,6 +58,7 @@ import {
   OPAQUE_WHITE,
   composeScreenshot,
   encodeImage,
+  encodePng,
   frameImage,
   matteOverBlackAndWhite,
   screenshotAnnotations,
@@ -161,6 +162,7 @@ import {
 } from './scene/fromMeta';
 import {
   defaultLayerFor,
+  defaultSliceView,
   seedMeshLayerFromOpt,
   seedSurfaceLayerFromOpt,
   surfaceContourColor,
@@ -1134,6 +1136,12 @@ export class TetravoxEngine implements Engine, PointerHost {
         this.#scene.slices.map((s) => ({ ...s, camera: { center: [0, 0], mmPerPx } }))
       );
       for (const s of this.#scene.slices) this.#viewFit.set(s.id, mmPerPx);
+      if (this.#scene.compare !== undefined) {
+        this.#store.setCompare(
+          this.#scene.compare.map((s) => ({ ...s, camera: { center: [0, 0], mmPerPx } }))
+        );
+        for (const s of this.#scene.compare) this.#viewFit.set(s.id, mmPerPx);
+      }
       // **Through `setCursor`, not by assignment.** Every pane's crosshair and corner annotation
       // read `scene.cursor` directly, but §8's info panel and coordinate bar are driven by the
       // `cursor` event alone — so a silent move leaves the app describing world (0,0,0) while the
@@ -1671,8 +1679,26 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   setLayout(layout: { kind: Scene['layout']['kind']; cells: ViewId[] }): void {
+    if (layout.kind === 'compare') this.#ensureComparePanes(layout.cells);
     this.#store.setLayout(layout);
     this.requestRender();
+  }
+
+  /**
+   * §4.5: a `'compare'` pane is created the first time a layout names it — the first cell sagittal,
+   * the second coronal — with the camera of the canonical pane of that mode, so it opens framed.
+   */
+  #ensureComparePanes(cells: ViewId[]): void {
+    const created: SliceView[] = [];
+    cells.forEach((id, i) => {
+      if (this.#store.view(id) !== undefined) return;
+      const mode: SliceMode = i % 2 === 0 ? 'sagittal' : 'coronal';
+      const twin = this.#scene.slices.find((s) => s.mode === mode);
+      created.push({ ...defaultSliceView(id, mode), ...(twin && { camera: twin.camera }) });
+      const fit = twin && this.#viewFit.get(twin.id);
+      if (fit !== undefined) this.#viewFit.set(id, fit);
+    });
+    if (created.length > 0) this.#store.setCompare([...(this.#scene.compare ?? []), ...created]);
   }
 
   /** P2-03: a view's own camera or plane changes that pane and no other. */
@@ -1720,11 +1746,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       const rect = this.#lastRects.get(viewId);
       const px = rect !== undefined ? Math.min(rect.width, rect.height) : 512;
       const mmPerPx = fitMmPerPx(b, px);
-      this.#store.setSlices(
-        this.#scene.slices.map((s) =>
-          s.id === viewId ? { ...s, camera: { center: [0, 0], mmPerPx } } : s
-        )
-      );
+      this.#store.setView(viewId, { camera: { center: [0, 0], mmPerPx } });
       this.#viewFit.set(viewId, mmPerPx);
     }
     this.requestRender();
@@ -1951,7 +1973,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     let best: { id: LayerId; d2: number } | null = null;
     for (const scene of this.#scene.layers) {
       const layer = meshView(scene);
-      if (layer === null || !layer.contoursIn2D || !layer.visible) continue;
+      if (layer === null || !layer.contoursIn2D || !visibleIn(scene, view)) continue;
       if (!layer.pickable) continue;
       const ds = this.#scene.datasets.get(layer.datasetId);
       if (ds === undefined || ds.kind !== 'mesh') continue;
@@ -2553,6 +2575,96 @@ export class TetravoxEngine implements Engine, PointerHost {
       }
       // The drawing buffer was reallocated twice; nothing that was on screen survived it.
       this.renderNow();
+    }
+  }
+
+  /**
+   * §4.7's `layerThumbnail` (2026-12-12): one layer alone, no chrome, for §8's Compare strip. A
+   * volume is cut axially through its dataset's centre, anything else is drawn in the 3D view, both
+   * framed on that dataset. Like `screenshot`, the canvas is resized and every override restored
+   * inside one task, so the panes on screen never show it; it is re-shot while the draw itself
+   * started worker requests (a mesh's first 3D geometry), so the image is the settled one.
+   */
+  async layerThumbnail(
+    layerId: LayerId,
+    opts: { width?: number; height?: number } = {}
+  ): Promise<Blob | null> {
+    const width = Math.max(1, Math.round(opts.width ?? 96));
+    const height = Math.max(1, Math.round(opts.height ?? 64));
+    let image: Image | null = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await this.whenSettled();
+      const layer = this.#store.layer(layerId);
+      if (layer === undefined) return null;
+      image = this.#shootLayer(layer, width, height);
+      if (this.#inFlight.size === 0) break;
+    }
+    return image === null ? null : await encodePng(image.rgba, image.width, image.height);
+  }
+
+  #shootLayer(layer: Layer, width: number, height: number): Image {
+    const scene = this.#scene;
+    const saved = {
+      layout: scene.layout,
+      cursor: scene.cursor,
+      annotations: scene.annotations,
+      slices: scene.slices,
+      view3d: scene.view3d,
+      canvas: { width: this.#canvas.width, height: this.#canvas.height },
+    };
+    const b = this.#store.dataset(layer.datasetId)?.bounds ?? this.#store.bounds();
+    const centre = planeAnchor(b);
+    const alone = Object.fromEntries(scene.layers.map((l) => [l.id, l.id === layer.id]));
+    const axial = scene.slices.find((s) => s.mode === 'axial') ?? scene.slices[0];
+    const viewId = layer.kind === 'volume' && axial !== undefined ? axial.id : scene.view3d.id;
+    const savedProj = this.#lastViewProj.get(viewId);
+    try {
+      this.#store.replaceAnnotations(
+        screenshotAnnotations({
+          colorbar: false,
+          orientationLabels: false,
+          crosshair: false,
+          cornerInfo: false,
+          scaleBar: false,
+          orientationCube: false,
+        })
+      );
+      this.#store.setLayout({ kind: '1x1', cells: [viewId] });
+      if (viewId === scene.view3d.id) {
+        this.#store.setView3D({
+          ...scene.view3d,
+          camera: fitCamera(scene.view3d.camera, b),
+          layerVisibility: alone,
+        });
+      } else if (axial !== undefined) {
+        this.#store.setCursor(centre);
+        const framed = {
+          ...axial,
+          camera: { center: axial.camera.center, mmPerPx: fitMmPerPx(b, Math.min(width, height)) },
+        };
+        const camera = centredOnCursor(
+          framed,
+          centre,
+          planeAnchor(this.#store.bounds()),
+          scene.radiological
+        );
+        this.#store.setView(viewId, { camera, layerVisibility: alone });
+      }
+      this.#canvas.width = width;
+      this.#canvas.height = height;
+      this.renderNow();
+      return frameImage(this.#gl, width, height);
+    } finally {
+      this.#store.setLayout(saved.layout);
+      this.#store.setCursor(saved.cursor);
+      this.#store.replaceAnnotations(saved.annotations);
+      this.#store.setSlices(saved.slices);
+      this.#store.setView3D(saved.view3d);
+      this.#canvas.width = saved.canvas.width;
+      this.#canvas.height = saved.canvas.height;
+      this.renderNow();
+      if (savedProj === undefined) this.#lastViewProj.delete(viewId);
+      else this.#lastViewProj.set(viewId, savedProj);
     }
   }
 
@@ -3924,6 +4036,14 @@ export class TetravoxEngine implements Engine, PointerHost {
           layerVisibility: views.slices.find((saved) => saved.id === slice.id)?.layerVisibility,
         }))
       );
+      if (this.#scene.compare !== undefined) {
+        this.#store.setCompare(
+          this.#scene.compare.map((pane) => ({
+            ...pane,
+            layerVisibility: views.compare?.find((saved) => saved.id === pane.id)?.layerVisibility,
+          }))
+        );
+      }
       const active = spec.activeLayerId === null ? null : layerMap.get(spec.activeLayerId);
       if (!activeRestored && active !== undefined) {
         this.#store.setActiveLayer(active);

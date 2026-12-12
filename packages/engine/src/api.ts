@@ -46,6 +46,7 @@ import type {
   View3D,
   ViewId,
   ViewSpec,
+  SliceMode,
 } from './scene/types';
 import type { Capabilities } from './gl/caps';
 // Directed task 9 (2026-08-28): the pass-3 chrome palette `setTheme` carries.
@@ -798,6 +799,19 @@ export interface Engine {
 
   on<E extends keyof EngineEvents>(e: E, cb: (p: EngineEvents[E]) => void): () => void;
   destroy(): void;
+
+  // §4.5's `'compare'` layout (2026-12-12). Additive; a host that never calls them sees no change.
+  /** Put a 2D pane on a preset orientation — its `mode` with that preset's `normal` and `up`. */
+  setSliceMode(viewId: ViewId, mode: SliceMode): void;
+  /**
+   * One layer alone, `width × height` device pixels (default 96 × 64), as a PNG: a volume cut
+   * axially through its dataset's centre, anything else in the 3D view. Not live; `null` for an
+   * unknown layer.
+   */
+  layerThumbnail(
+    layerId: LayerId,
+    opts?: { width?: number; height?: number }
+  ): Promise<Blob | null>;
 }
 
 export function create(canvas: HTMLCanvasElement, opts?: EngineOptions): Engine {
@@ -1138,6 +1152,19 @@ export class MockEngine implements Engine {
     throw new Error('phase 1');
   }
   destroy(): void {
+    throw new Error('phase 1');
+  }
+  setSliceMode(viewId: ViewId, mode: SliceMode): void {
+    void viewId;
+    void mode;
+    throw new Error('phase 1');
+  }
+  layerThumbnail(
+    layerId: LayerId,
+    opts?: { width?: number; height?: number }
+  ): Promise<Blob | null> {
+    void layerId;
+    void opts;
     throw new Error('phase 1');
   }
 }

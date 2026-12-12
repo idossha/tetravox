@@ -62,7 +62,7 @@ export class SceneStore {
   // -------------------------------------------------------------------------------------------
 
   get views(): View[] {
-    return [...this.#scene.slices, this.#scene.view3d];
+    return [...this.#scene.slices, this.#scene.view3d, ...(this.#scene.compare ?? [])];
   }
 
   view(id: ViewId): View | undefined {
@@ -191,13 +191,20 @@ export class SceneStore {
       this.#scene.view3d = { ...this.#scene.view3d, ...(patch as Partial<View3D>) };
       return;
     }
-    this.#scene.slices = this.#scene.slices.map((s) =>
-      s.id === id ? ({ ...s, ...(patch as Partial<SliceView>) } as SliceView) : s
-    );
+    const apply = (s: SliceView): SliceView =>
+      s.id === id ? ({ ...s, ...(patch as Partial<SliceView>) } as SliceView) : s;
+    this.#scene.slices = this.#scene.slices.map(apply);
+    if (this.#scene.compare !== undefined) this.#scene.compare = this.#scene.compare.map(apply);
   }
 
   setSlices(slices: SliceView[]): void {
     this.#scene.slices = slices;
+  }
+
+  /** §4.5's `'compare'` panes; `undefined` removes them. */
+  setCompare(panes: SliceView[] | undefined): void {
+    if (panes === undefined) delete this.#scene.compare;
+    else this.#scene.compare = panes;
   }
 
   setView3D(view: View3D): void {

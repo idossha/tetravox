@@ -542,6 +542,24 @@ export class JobRunner {
       engine.cameraPreset(view, preset as Parameters<Engine['cameraPreset']>[1]);
     }
     if (action['reset'] === true) engine.resetView(view);
+    // §4.5's Compare panes; the validator has already required `view` to be one of them.
+    const mode = action['mode'];
+    if (mode === 'sagittal' || mode === 'coronal' || mode === 'axial') {
+      controller.setComparePaneMode(view, mode);
+    }
+    const show = action['show'];
+    if (Array.isArray(show)) {
+      const index = view === 'compare-a' ? 0 : 1;
+      if (!engine.views.some((v) => v.id === view)) {
+        this.warnings.push(`set: ${String(view)} does not exist until layout "compare" is set`);
+      }
+      show.forEach((selector, i) => {
+        const id = this.resolveLayer(selector);
+        if (id === null)
+          this.warnings.push(`set: no layer matched show ${JSON.stringify(selector)}`);
+        else controller.sendLayerToPane(id, index, i > 0);
+      });
+    }
     // 2D pan and zoom. Applied after `reset` so a job can refit and then step in from there, and
     // read off the live view rather than the one captured above, which `reset` may have moved.
     const mmPerPx = action['mmPerPx'];

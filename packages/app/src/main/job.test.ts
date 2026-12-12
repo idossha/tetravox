@@ -195,7 +195,7 @@ describe('validateJob — view: "figure"', () => {
 
   it('names the panes it does not recognise', () => {
     expect(errorsFor(figureJob({ panels: ['axial', 'oblique'] }))).toEqual([
-      'actions[0].figure.panels[1]: must be one of axial, coronal, sagittal, view3d',
+      'actions[0].figure.panels[1]: must be one of axial, coronal, sagittal, view3d, compare-a, compare-b',
     ]);
     expect(errorsFor(figureJob({ panels: [] }))).toEqual([
       'actions[0].figure.panels: must be a non-empty array of view ids',
@@ -430,7 +430,7 @@ describe('tween', () => {
       jobWith({ type: 'tween', out: 'a', to: { views: { oblique: { mmPerPx: 0.4 } } } })
     );
     expect(result.errors).toContain(
-      'actions[0].to.views.oblique: must be one of axial, coronal, sagittal, view3d'
+      'actions[0].to.views.oblique: must be one of axial, coronal, sagittal, view3d, compare-a, compare-b'
     );
   });
 
@@ -481,6 +481,34 @@ describe('layouts', () => {
     for (const layout of ['1+3', '3d+1']) {
       expect(validateJob(jobWith({ type: 'set', layout })).errors).toEqual([]);
     }
+  });
+});
+
+describe('the Compare layout (§4.5, 2026-12-12)', () => {
+  it('takes `layout: "compare"` and a pane\'s `mode` and `show`', () => {
+    const job = {
+      ...jobWith({ type: 'set', layout: 'compare' }),
+      actions: [
+        { type: 'set', layout: 'compare' },
+        { type: 'set', view: 'compare-a', mode: 'sagittal', show: ['ct.nii.gz', 1] },
+        { type: 'screenshot', out: 'right', view: 'compare-b' },
+      ],
+    };
+    expect(validateJob(job).errors).toEqual([]);
+  });
+
+  it('refuses `mode` / `show` on anything but a Compare pane, and a bad mode or selector', () => {
+    expect(validateJob(jobWith({ type: 'set', view: 'axial', mode: 'coronal' })).errors).toContain(
+      'actions[0].view: must be "compare-a" or "compare-b" with `mode` or `show`'
+    );
+    expect(validateJob(jobWith({ type: 'set', show: [0] })).errors).toContain(
+      'actions[0].view: must be "compare-a" or "compare-b" with `mode` or `show`'
+    );
+    const bad = validateJob(
+      jobWith({ type: 'set', view: 'compare-b', mode: 'oblique', show: [true] })
+    ).errors;
+    expect(bad.some((e) => e.startsWith('actions[0].mode:'))).toBe(true);
+    expect(bad).toContain('actions[0].show: must be an array of layer indices or names');
   });
 });
 

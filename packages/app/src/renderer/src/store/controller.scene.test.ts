@@ -295,6 +295,26 @@ describe('scene load (§4.6, §8, audit P2-07)', () => {
     expect(state.cells[0]).toBe(second.engine.scene.view3d.id);
   });
 
+  it("reopens a scene saved in Compare in Compare, with each pane's orientation (§4.6)", async () => {
+    const { fs, store, controller } = await loadedScene();
+    const scenePath = '/scenes/compare.tetravox.json';
+    fs.savePath = scenePath;
+    controller.setLayout('compare');
+    controller.setComparePaneMode('compare-a', 'axial');
+    await controller.saveSceneAs();
+    // What a build predating Compare reads: a 2×2 it can show.
+    const saved = JSON.parse(fs.writes.at(-1)?.text as string) as ViewSpec;
+    expect(saved.layout.kind).toBe('2x2');
+    expect(store.getState().layoutKind).toBe('compare');
+
+    const second = harness();
+    await expect(second.controller.openScenePath(scenePath)).resolves.toBe(true);
+    const state = second.store.getState();
+    expect(state.layoutKind).toBe('compare');
+    expect(state.cells).toEqual(['compare-a', 'compare-b']);
+    expect(state.comparePanes.map((p) => p.mode)).toEqual(['axial', 'coronal']);
+  });
+
   it('resolves a dataset that moved with the scene, without a dialog', async () => {
     // The scene records `../data/m2m_ernie/T1.nii.gz` relative to `/scenes`. Copy both one level
     // down and the relative path still resolves while the absolute one does not — §4.6's whole point.

@@ -12,8 +12,9 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import { cellIndexAt, layoutCellStyle, layoutGrid } from '../lib/layout';
+import { cellIndexAt, layoutCellStyle, layoutGrid, paneShows } from '../lib/layout';
 import { isEditableTarget } from '../keyboard/keymap';
+import { CompareStrip, LAYER_DRAG_TYPE } from './CompareStrip';
 import { useController, useUi } from './context';
 
 export interface ViewGridProps {
@@ -27,6 +28,9 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
   const layoutKind = useUi((s) => s.layoutKind);
   const cells = useUi((s) => s.cells);
   const activeViewId = useUi((s) => s.activeViewId);
+  const comparePanes = useUi((s) => s.comparePanes);
+  const layers = useUi((s) => s.layers);
+  const compare = layoutKind === 'compare';
 
   // Adopt the canvas, then keep its drawing buffer the size of the host in device pixels. The engine
   // reads the size it is given; nothing here draws.
@@ -101,45 +105,127 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
     [activeViewId, cells, controller, layoutKind]
   );
 
+  // §8: a Compare strip thumbnail dropped on a pane. The overlays are `pointer-events: none`, so
+  // the host takes the drop and resolves the pane the way it resolves focus.
+  const onDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      const layerId = event.dataTransfer.getData(LAYER_DRAG_TYPE);
+      const host = hostRef.current;
+      if (!compare || layerId === '' || host === null) return;
+      event.preventDefault();
+      const rect = host.getBoundingClientRect();
+      const index = cellIndexAt(
+        layoutKind,
+        cells.length,
+        rect,
+        event.clientX - rect.left,
+        event.clientY - rect.top
+      );
+      controller.sendLayerToPane(layerId, index, event.shiftKey);
+    },
+    [cells.length, compare, controller, layoutKind]
+  );
+
   const grid = layoutGrid(layoutKind, cells.length);
 
   return (
-    <div
-      data-testid="view-grid"
-      data-layout={layoutKind}
-      ref={hostRef}
-      tabIndex={-1}
-      className="relative min-h-0 min-w-0 flex-1 bg-tvx-bg outline-none"
-      onPointerDownCapture={onPointerDown}
-    >
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {compare && <CompareStrip />}
       <div
-        className="pointer-events-none absolute inset-0 grid gap-px"
-        style={{ gridTemplateColumns: grid.columns, gridTemplateRows: grid.rows }}
+        data-testid="view-grid"
+        data-layout={layoutKind}
+        ref={hostRef}
+        tabIndex={-1}
+        className="relative min-h-0 min-w-0 flex-1 bg-tvx-bg outline-none"
+        onPointerDownCapture={onPointerDown}
+        onDragOver={(event) => {
+          if (compare && event.dataTransfer.types.includes(LAYER_DRAG_TYPE)) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={onDrop}
       >
-        {cells.map((id, index) => (
-          <div
-            key={id}
-            data-testid={`view-cell-${id}`}
-            data-active={id === activeViewId}
-            style={layoutCellStyle(layoutKind, index)}
-            className={
-              'relative border ' +
-              (id === activeViewId ? 'border-tvx-accent' : 'border-tvx-line/60')
-            }
-          >
-            {/* No title here: the engine's corner info already names the view (bottom-left), and
-                a second copy top-left was the one piece of chrome that said nothing new. */}
-          </div>
-        ))}
-      </div>
-      {cells.length === 0 && (
-        <p
-          data-testid="view-grid-empty"
-          className="absolute inset-0 grid place-items-center text-xs text-tvx-dim"
+        <div
+          className="pointer-events-none absolute inset-0 grid gap-px"
+          style={{ gridTemplateColumns: grid.columns, gridTemplateRows: grid.rows }}
         >
-          No views.
-        </p>
-      )}
+          {cells.map((id, index) => (
+            <div
+              key={id}
+              data-testid={`view-cell-${id}`}
+              data-active={id === activeViewId}
+              style={layoutCellStyle(layoutKind, index)}
+              className={
+                'relative border ' +
+                (id === activeViewId ? 'border-tvx-accent' : 'border-tvx-line/60')
+              }
+            >
+              {/* No title here: the engine's corner info already names the view (bottom-left), and
+                a second copy top-left was the one piece of chrome that said nothing new. */}
+              {compare && (
+                <ComparePaneHeader
+                  index={index}
+                  pane={comparePanes.find((p) => p.id === id)}
+                  names={layers
+                    .filter((l) => {
+                      const pane = comparePanes.find((p) => p.id === id);
+                      return pane !== undefined && paneShows(pane, l.id);
+                    })
+                    .map((l) => l.name)}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+        {cells.length === 0 && (
+          <p
+            data-testid="view-grid-empty"
+            className="absolute inset-0 grid place-items-center text-xs text-tvx-dim"
+          >
+            No views.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** §8: a Compare pane's orientation picker and the layers it holds. The only clickable overlay. */
+function ComparePaneHeader({
+  index,
+  pane,
+  names,
+}: {
+  index: number;
+  pane: { id: string; mode: string } | undefined;
+  names: string[];
+}): React.JSX.Element | null {
+  const controller = useController();
+  if (pane === undefined) return null;
+  const side = index === 0 ? 'Left' : 'Right';
+  return (
+    <div className="pointer-events-auto absolute left-1 top-1 flex max-w-[70%] items-center gap-1 rounded bg-tvx-panel/80 px-1 py-0.5 text-[10px] text-tvx-text">
+      <select
+        data-testid={`compare-mode-${pane.id}`}
+        aria-label={`${side} pane orientation`}
+        className="tvx-input py-0 text-[10px]"
+        value={pane.mode}
+        onChange={(event) =>
+          controller.setComparePaneMode(
+            pane.id,
+            event.target.value as 'sagittal' | 'coronal' | 'axial'
+          )
+        }
+      >
+        <option value="sagittal">Sagittal</option>
+        <option value="coronal">Coronal</option>
+        <option value="axial">Axial</option>
+        {pane.mode === 'oblique' && <option value="oblique">Oblique</option>}
+      </select>
+      <span data-testid={`compare-layers-${pane.id}`} className="truncate">
+        {names.length > 0 ? names.join(' + ') : 'nothing shown'}
+      </span>
     </div>
   );
 }

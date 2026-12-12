@@ -30,12 +30,14 @@ PRESETS: Tuple[str, ...] = (
     "atlas-outline",
 )
 
-VIEWS: Tuple[str, ...] = ("axial", "coronal", "sagittal", "view3d")
+VIEWS: Tuple[str, ...] = ("axial", "coronal", "sagittal", "view3d", "compare-a", "compare-b")
 # What a `screenshot` or a `tween` may photograph: a pane, the whole view grid, or the whole window
 # — panels, toolbar and status bar included. `window` needs `Job(panels=True)` to have anything to
 # show, and it is the only capture that does not come off the engine's canvas.
 CAPTURE_TARGETS: Tuple[str, ...] = VIEWS + ("grid", "window")
 SLICE_VIEWS: Tuple[str, ...] = ("axial", "coronal", "sagittal")
+# The Compare layout's two panes; `set(mode=..., show=...)` applies to one of them.
+COMPARE_VIEWS: Tuple[str, ...] = ("compare-a", "compare-b")
 LAYOUTS: Tuple[str, ...] = (
     "1x1",
     "1x3",
@@ -44,6 +46,7 @@ LAYOUTS: Tuple[str, ...] = (
     "3d-only",
     "1+3",
     "3d+1",
+    "compare",
 )
 FORMATS: Tuple[str, ...] = ("png", "gif", "mp4")
 BACKGROUNDS: Tuple[str, ...] = ("scene", "white", "black", "transparent")
@@ -168,6 +171,8 @@ class Job:
         radiological: Optional[bool] = None,
         reset: Optional[bool] = None,
         annotations: Optional[Dict[str, bool]] = None,
+        mode: Optional[str] = None,
+        show: Optional[Sequence[Union[int, str]]] = None,
     ) -> "Job":
         """Change the scene: a layer patch, the cursor, the layout, the 3D camera.
 
@@ -189,7 +194,13 @@ class Job:
         `active` selects the layer the panels show — the same selector as `layer`, and the same
         thing as clicking a row in the layer panel. It changes nothing an engine screenshot can see,
         and everything a `view="window"` capture can.
+
+        With `layout="compare"` set, `view="compare-a"` (left) or `"compare-b"` (right) takes `mode`
+        (`"sagittal"`, `"coronal"` or `"axial"`) and `show`, the layers that pane shows and no
+        others, by the same selectors as `layer`.
         """
+        if (mode is not None or show is not None) and view not in COMPARE_VIEWS:
+            raise JobError("mode and show need view='compare-a' or view='compare-b'")
         if layout is not None and layout not in LAYOUTS:
             raise JobError(f"unknown layout {layout!r}; expected one of {', '.join(LAYOUTS)}")
         if view is not None and view not in VIEWS:
@@ -210,6 +221,8 @@ class Job:
                 "radiological": radiological,
                 "reset": reset,
                 "annotations": annotations,
+                "mode": mode,
+                "show": list(show) if show is not None else None,
             }
         )
         self._actions.append(action)

@@ -123,6 +123,26 @@ describe('layoutCells', () => {
     expect(isOfferedLayout('1x3-horizontal')).toBe(false);
   });
 
+  // -- §4.5's Compare layout, 2026-12-12 -----------------------------------------------------------
+
+  it('would lose a canonical pane from 2x2 and 1+3 if a fourth slice view were in `slices`', () => {
+    // The trap Compare's model avoids: `slices` is sorted by mode and the first three taken.
+    const withExtra = [...SLICES, slice('compare-a', 'axial')];
+    expect(layoutCells('2x2', withExtra, VIEW3D)).toEqual(['axial', 'compare-a', 'cor', 'view3d']);
+    expect(layoutCells('1+3', withExtra, VIEW3D)).not.toContain('sag');
+  });
+
+  it('gives Compare its own two panes, side by side, whatever `slices` holds', () => {
+    expect(layoutCells('compare', SLICES, VIEW3D, 'sag')).toEqual(['compare-a', 'compare-b']);
+    expect(layoutGrid('compare', 2)).toEqual({ columns: 'repeat(2, 1fr)', rows: '1fr' });
+    const rect = { width: 1000, height: 600 };
+    expect(cellIndexAt('compare', 2, rect, 499, 300)).toBe(0);
+    expect(cellIndexAt('compare', 2, rect, 500, 300)).toBe(1);
+    expect(migrateLayoutKind('compare')).toBe('compare');
+    expect(isOfferedLayout('compare')).toBe(true);
+    expect(LAYOUT_CYCLE).not.toContain('compare');
+  });
+
   it('migrates a removed layout to its nearest 3D-bearing neighbour', () => {
     expect(migrateLayoutKind('1x1')).toBe('1x1');
     expect(migrateLayoutKind('3d+1')).toBe('1+3');

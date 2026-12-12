@@ -588,3 +588,92 @@ describe('a points layer from a parsed view', () => {
     expect((out.points as unknown[]).length).toBe(1);
   });
 });
+
+// =============================================================================================
+// §4.5 / §4.6's `'compare'` layout (2026-12-12)
+// =============================================================================================
+
+describe("the 'compare' layout's panes in a ViewSpec", () => {
+  const COMPARE = ['compare-a', 'compare-b'];
+
+  /** A store in Compare: pane A coronal showing layer1 alone, pane B axial with no override. */
+  function compareStore(): SceneStore {
+    const store = new SceneStore();
+    store.setCompare([
+      {
+        id: 'compare-a',
+        mode: 'coronal',
+        normal: [0, 1, 0],
+        up: [0, 0, 1],
+        camera: { center: [3, -4], mmPerPx: 0.3 },
+        layerVisibility: { layer1: true, layer2: false },
+      },
+      {
+        id: 'compare-b',
+        mode: 'axial',
+        normal: [0, 0, 1],
+        up: [0, 1, 0],
+        camera: { center: [0, 0], mmPerPx: 0.5 },
+      },
+    ]);
+    store.setLayout({ kind: 'compare', cells: COMPARE });
+    return store;
+  }
+
+  it('an existing scene, which has no `compare`, gains none and opens in its own layout', () => {
+    const spec = toViewSpec(movedStore().scene);
+    expect('compare' in spec).toBe(false);
+    const target = compareStore();
+    applyViewSpec(target, spec);
+    expect(target.scene.compare).toBeUndefined();
+    expect(target.scene.layout).toEqual(spec.layout);
+    expect(target.scene.slices.map((s) => s.id)).toEqual(['axial', 'coronal', 'sagittal']);
+  });
+
+  it('writes the 2×2 an older build can show, and reopens in Compare with both panes', () => {
+    const spec = JSON.parse(JSON.stringify(toViewSpec(compareStore().scene))) as ViewSpec;
+    // What a build predating Compare reads: a layout it knows, three canonical slices.
+    expect(spec.layout).toEqual({ kind: '2x2', cells: ['axial', 'coronal', 'sagittal', 'view3d'] });
+    expect(spec.slices.map((s) => s.id)).toEqual(['axial', 'coronal', 'sagittal']);
+    expect(spec.compare?.active).toBe(true);
+
+    const target = new SceneStore();
+    applyViewSpec(
+      target,
+      spec,
+      new Map([
+        ['layer1', 'layer1'],
+        ['layer2', 'layer2'],
+      ])
+    );
+    expect(target.scene.layout).toEqual({ kind: 'compare', cells: COMPARE });
+    expect(target.scene.compare).toEqual(compareStore().scene.compare);
+  });
+
+  it('keeps the panes, inactive, when the scene was saved in another layout', () => {
+    const store = compareStore();
+    store.setLayout({ kind: '1+3', cells: ['view3d', 'axial', 'coronal', 'sagittal'] });
+    const spec = toViewSpec(store.scene);
+    expect(spec.layout.kind).toBe('1+3');
+    expect(spec.compare?.active).toBe(false);
+    const target = new SceneStore();
+    applyViewSpec(target, spec);
+    expect(target.scene.layout.kind).toBe('1+3');
+    expect(target.scene.compare?.map((p) => p.mode)).toEqual(['coronal', 'axial']);
+  });
+
+  it("remaps a pane's `layerVisibility` to the ids the load created", () => {
+    const spec = toViewSpec(compareStore().scene);
+    const { compare } = remapViews(spec, new Map([['layer1', 'layer7']]));
+    // `layer2` names nothing the load created, so it is dropped, as for any view (§4.6).
+    expect(compare?.[0]?.layerVisibility).toEqual({ layer7: true });
+    expect(compare?.[1]?.layerVisibility).toBeUndefined();
+  });
+
+  it('`setView` patches a compare pane like any other view, and `views` lists it', () => {
+    const store = compareStore();
+    store.setView('compare-b', { mode: 'sagittal' });
+    expect(store.view('compare-b')).toMatchObject({ mode: 'sagittal' });
+    expect(store.scene.slices.map((s) => s.mode)).toEqual(['axial', 'coronal', 'sagittal']);
+  });
+});

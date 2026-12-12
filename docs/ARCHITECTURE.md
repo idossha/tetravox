@@ -774,7 +774,8 @@ export type View = SliceView | View3D;
 
 export type LayoutKind = '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only'
                       | '1+3'          // 3D large on the left, the three slices stacked at 2/3 : 1/3
-                      | '3d+1';        // the 3D pane and one slice, side by side
+                      | '3d+1'         // the 3D pane and one slice, side by side
+                      | 'compare';     // two of `Scene.compare`, side by side (2026-12-12)
 export interface Layout { kind: LayoutKind; cells: ViewId[] }
 
 export interface Annotations {
@@ -820,6 +821,7 @@ export interface Scene {
   transparency: { mode: 'twoPhase' | 'sorted' | 'peel'; peelLayers?: number };
   quality: QualityLevel;
   measurements: Measurement[];                      // §7.5's measure tool
+  compare?: SliceView[];                            // 'compare' panes; absent until first chosen
 }
 ```
 
@@ -857,6 +859,17 @@ non-crosshair pixel byte-identical (a 3D pick is the one cursor move that may al
 bounds — so it changes only when a dataset is added or removed. `resetView` sets `center = [0, 0]`, framing
 the **data**. The along-normal component of the plane is still the cursor's alone.
 
+**Compare's panes are not slices** (2026-12-12). The `'compare'` layout shows two independent slice views,
+`compare-a` (left) and `compare-b` (right), each with its own `mode`, camera and `layerVisibility` — so the left
+can be a sagittal CT and the right a coronal MRI. They live in `Scene.compare`, never in `slices`: the app builds
+2×2 and 1+3 from the first three of `slices` by mode, the 3D view draws a plane per entry of `slices`, and a
+build predating Compare reads `slices` as it always did — a fourth entry there would push a canonical pane out of
+2×2, add a plane to every 3D view and reach older builds. `Engine.setLayout` with kind `'compare'` creates a pane
+its cells name that does not exist yet (the first cell sagittal, the second coronal, each with the camera of the
+canonical pane of that mode); the panes then persist through other layouts, as `slices` do. They share
+`scene.cursor` with every other pane; a pane's `layerVisibility` hides a layer from its draw **and its pick**
+(§7.2.3). `Engine.views`, `setView`, `resetView` and every per-view member see them like any slice view.
+
 ### 4.6 ViewSpec — the persisted form (`*.tetravox.json`)
 
 ```ts
@@ -892,6 +905,7 @@ export interface ViewSpec {
   measurements?: Measurement[];          // v2, optional: absent = NONE, never "keep what the live scene had"
   extensions?: Record<string, { module: string; version: number;   // §13 module blocks, optional, absent = NONE.
                                 moduleVersion: string; data: unknown }>;  // written by the APP, like `theme`
+  compare?: { panes: SliceView[]; active: boolean };   // 2026-12-12: `Scene.compare`; absent = no panes
 }
 ```
 
@@ -947,6 +961,15 @@ ids, and only then attaches a layer naming the result, so a scene with a tractog
 reopens to the same picture. The budget and seed reproduce the same subset of streamlines, because selection is a
 pure function of them (§6.3.1). A sample whose source is missing is reported in the load's failure list, and the
 rest of the scene still opens. A build predating this field reports the dataset as failed and loads the others.
+
+**`compare` — the Compare panes, and a `layout` every build can show** (2026-12-12). `panes` is
+`Scene.compare` with its `layerVisibility` remapped on load like any view's; `active` says the scene was saved
+in the `'compare'` layout. While it is, `layout` is written as the canonical `'2x2'` (the three `slices` and
+`view3d`), and `applyViewSpec` restores `{ kind: 'compare', cells: panes' ids }` from `compare` instead. The
+reason is the older build: one predating Compare has no grid for an unknown `LayoutKind` (the app's
+`layoutGrid` returns nothing and the window fails to render), so it is given a 2×2 it can show and ignores
+`compare`, which it also drops if it re-saves the file. A file without `compare` opens exactly as before and
+leaves no panes behind (`roundtrip`: `serialize.test.ts`, `test/e2e/compare.spec.ts`).
 
 **`fingerprint` — `tvxfp1`, normative.** The producer is `tvx_core::fingerprint` (§6.0), called by
 `load_volume` / `load_mesh` over the bytes the loader was handed and **before** the parser frees them (§5
@@ -1177,6 +1200,10 @@ export interface Engine {
 
   on<E extends keyof EngineEvents>(e: E, cb: (p: EngineEvents[E]) => void): () => void;
   destroy(): void;
+
+  setSliceMode(viewId: ViewId, mode: SliceMode): void;   // 2026-12-12: a 2D pane on a preset normal/up
+  layerThumbnail(layerId: LayerId, opts?: { width?: number; height?: number }): Promise<Blob | null>;
+                                                //   2026-12-12: one layer alone, PNG, default 96×64 device px
 }
 
 export function create(canvas: HTMLCanvasElement, opts?: EngineOptions): Engine;
@@ -1206,6 +1233,16 @@ pixels in, `{ viewId, is3D, x, y, width, height }` pane-local device pixels out,
 not a second implementation of §4.5's viewport arithmetic. Without it an embedded host must guess the active
 pane, which is wrong in every layout with more than one. The rings the tool shows are `DrawInput.pointSelection`/`pointHot` (§7.2), which are *not* on this
 facade: a ring is not something the UI does.
+
+**`setSliceMode` and `layerThumbnail` are §8's Compare layout** (2026-12-12). `setSliceMode` was already on
+the concrete engine (§7.5's way back from oblique); a Compare pane's orientation picker needs it, and the preset
+`{normal, up}` is engine geometry the app may not re-derive. `layerThumbnail` draws one layer **alone**, with no
+chrome: a volume cut axially through its own dataset's centre, any other kind in the 3D view, both framed on that
+dataset. It reuses `screenshot`'s technique — the drawing buffer is resized to the requested size, the frame
+drawn and read, and every override (layout, cursor, annotations, the view's camera and `layerVisibility`)
+restored inside one task, so the panes on screen never show it — and it re-draws while that draw started
+worker requests, so the image is the settled one. It is not live: the app asks for one per layer while in
+Compare, and again when the layer object changes (§8). `null` for an unknown layer.
 
 `attachFsaverage` composes three §6.5 ops — `vertices` on the fsaverage sphere, `sphereMap` on the subject's,
 `vertices` on the fsaverage surface — and caches all three, so a second surface of the same hemisphere costs
@@ -2836,8 +2873,9 @@ Rules:
 * The pick pass reproduces **every** discard of the main pass: the up-to-6 clip planes (same enable set),
   §7.3 threshold/label discards, the isolation `BitMask`, and face culling. Otherwise double-click lands on
   geometry the user cannot see.
-* Pick only layers with `visible && pickable && opacity >= pickOpacityMin` (default 0.25), depth-tested,
-  nearest wins. Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index) —
+* Pick only layers with `visible && pickable && opacity >= pickOpacityMin` (default 0.25) **and shown in
+  that pane** by its `layerVisibility` (2026-12-12; Phase 1 ignored it, and a Compare pane then answered
+  with a layer it hides), depth-tested, nearest wins. Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index) —
   clicking a slice plane in the 3D view is the primary Freeview gesture.
 * **Isosurfaces participate** (2026-12-11; until then they were kept out because they have no element to
   name). A click on the surface a volume shows in 3D must move the cursor there, and "nothing to name" is
@@ -3064,7 +3102,7 @@ visible point within `radiusMm` of the cursor.
 
 ### 7.5 Views & interaction
 
-Layouts: `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`; `mosaic` is out of scope.
+Layouts: `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`, `compare`; `mosaic` is out of scope.
 
 **The app offers combined layouts and direct anatomical views.** The toolbar and `x` cycle offer
 `2x2`, `1+3` and `3d-only`, in that order. Separate Sagittal, Coronal and Axial buttons show the named
@@ -3073,6 +3111,10 @@ while its pane is displayed alone. This supersedes the always-visible 3D catalog
 explicit single-slice inspection now takes precedence. `3d+1` is no longer offered; saved scenes using it
 migrate to `1+3`, as do `1x3` / `1x3-horizontal`. Existing `1x1` scenes retain their selected pane.
 The engine's layout kinds remain accepted for automation and backward compatibility.
+
+**Compare is the toolbar's fourth layout and is not in the `x` cycle** (2026-12-12): two independent slice panes
+side by side, the left half and the right half of the canvas (§4.5). Zoom, pan, wheel and arrows work per pane as
+in any slice pane, against the one shared cursor. Per-pane cursor linking is not built.
 
 Every view has its own camera. 2D cameras are orthographic, pan/zoom only — **orientation comes from the
 view's `{normal, up}`**, and in-plane rotation is `up` rotated about `normal` (there is no separate roll:
@@ -3325,6 +3367,23 @@ the bottom, with each active extension's cell **before** the per-dataset cells.
 on and names it (`Measure ▾`); `Esc` behaves as the tool defines. The centre cluster already fills its row at
 1440 px and wraps at the 960 px floor, so a control per tool would grow the header (§13.3); `measure.spec.ts`
 pins the row count idle and armed at both sizes.
+
+**Compare** (2026-12-12). The toolbar's `Compare` layout (§4.5, §7.5) adds a **layer strip** above the view grid
+— in Compare only, so the other layouts keep their height — with one thumbnail per layer, top layer first: a
+96×64 CSS px `Engine.layerThumbnail` and the layer's name. **Dragging a thumbnail onto a pane shows that layer
+alone there; Shift while dropping adds it to what the pane shows.** The keyboard path is the same action: focus a
+thumbnail, `1` / `2` send it to the left / right pane, `Shift+1` / `Shift+2` add it; the strip consumes those
+keys, so §7.5's `1..6` presets never see them. Both set the pane's `layerVisibility` — alone means every other
+layer `false` — and nothing else, so the canonical panes and the layer panel's eye are untouched. A thumbnail is
+marked (accent border, a `1`/`2` badge) for each pane that shows its layer; a pane with no `layerVisibility`
+shows every layer. Each pane carries a small header, the one clickable overlay on the grid: an orientation
+picker (sagittal, coronal, axial) and the names of the layers it shows. Thumbnails are **not live**: the app
+asks for one per layer when Compare is entered and again when that layer's object changes (every `updateLayer`
+replaces it, so any display change redraws it), one at a time, and asks for none outside Compare. The 3D view is
+not offered as a Compare pane: there is one `View3D`, and a second needs a second camera the model does not
+have. Proved by `packages/app/e2e/compare.spec.ts` (drag, Shift-drag, keys, header, refresh, a `--job`) and
+`packages/engine/test/e2e/compare.spec.ts` (each pane's pixels from first principles, per-pane pick, thumbnail
+pixels, scene round trip, golden `compare-two-panes`).
 
 The theme is **not** a toolbar control: `system`/`light`/`dark` live in the settings dialog's Appearance tab
 (directed task: toolbar consolidation, 2026-08-28), so `⚙` is the single home for every standing preference
