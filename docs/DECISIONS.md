@@ -6297,3 +6297,37 @@ user's "one CT is one layer"; *a `window` field of a new type* — a third shape
 has one. Evidence: `raycast-math.test.ts`, `roundtrip.test.ts`, `volume-raycast.spec.ts` "own window" (`LUT`
 over the render's window on both legs, unchanged after re-windowing the layer; red without the pass change) and
 golden `volume-raycast-own-window` (new; no existing golden moved).
+
+## 2026-12-12 — The volume editor is three groups, the presets are one menu, and a render has looks (§8)
+
+The maintainer, who works with radiologists and epileptologists, found one volume layer's panel confusing: four
+value ranges (window, threshold, iso level, raycast ramp), three unrelated 3D switches and two rows both called
+"Opacity", and CT presets that vanished from a cropped CT. He asked for a panel that is "not overwhelming, obvious,
+but strong enough to manipulate things well", and for one CT file to stay one layer.
+
+Decision. (1) Three groups by where a control acts — **Window**, **Slices** (2D only; Clear background, Sampling and
+Threshold under a collapsed More), **3D** (Slice planes, Surface, Volume render, each revealing its controls only
+while on); no two rows share a label. Built from the house `Section`, so it looks like the mesh and tract editors;
+every surviving control keeps its `data-testid`. (2) **One presets menu**; `looksLikeCt` (minimum ≤ −500) only
+decides whether the CT or the percentile group comes first, and nothing is applied on load. (3) **Looks** for the
+volume render: app-side presets over `raycast.scale` and `raycast.opacity` (no engine concept beyond the render's
+own window), plus one **Density** slider for the ramp's per-mm `max`; the raw numbers sit under More.
+
+The HU numbers, `[authored]` from standard CT attenuation ranges: air −1000; fat −100 to −50; soft tissue and
+brain 20 to 80; cancellous bone from ≈ +200 to 300 and cortical bone ≈ 1000 to 1900; metal (platinum–iridium
+contacts, steel, titanium) saturates well above 2000, at 3071 on a 12-bit scanner. **Bone** — window 150…1500,
+ramp 200→1000 HU at 0.2/mm, so soft tissue is clear and ~3 mm of cortical table is about half opaque (a translucent
+skull). **Skin** — window −300…300, ramp −300→−100 HU at 0.5/mm: transparent air, the first soft tissue a ray meets
+is nearly opaque within 2 mm, so the head's surface shows. **Metal** — window 2000…3071, ramp 2000→2500 HU at 1/mm,
+above dense cortical bone; tooth enamel can reach it and will show. **Auto** — window p50…p99.9, ramp p50→p99 at
+0.05/mm: the lower half of a head scan's voxels (air and background) is clear, for MR or anything not in HU.
+
+Rejected: *auto-applying a CT preset or look when the volume looks like a CT* — a masked or cropped CT fails the
+test, and a picture that changes because of a heuristic is the confusion being fixed; *hiding the HU looks from a
+non-CT* — the same cropped-CT failure as the presets; *a second CT layer for bone* — the user's "one file is one
+layer"; *a logarithmic Density slider* — nobody asked, and the raw ramp is one click away. Evidence:
+`patches.test.ts` (looks, density/range edits, Auto's percentiles, the HU looks' ordering against tissue),
+`presets.test.ts` (`windowPresetGroups`), `props-volume.spec.ts` (groups, unique labels, the presets menu on a CT
+with and without air, looks), `ct-one-layer.spec.ts` (real engine, `ct_shafts.nii.gz`: brain window in the slices,
+Bone render and a 2000 HU surface on one layer; every slice pixel identical after the look changes to Skin while
+the 3D pane changes).

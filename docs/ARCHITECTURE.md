@@ -3685,18 +3685,30 @@ scale endpoints and at `mid` for heat, the threshold cut drawn as a notch, the f
 
 **Histogram widget** in the volume and mesh-field property editors: log-y toggle, draggable window and
 threshold handles, and the current colormap painted along the x axis. Scalar volumes and mesh fields
-share the editor and presets **1–99%, 50–99.9%, 95–99.9%**.
+share the editor and presets **1–99%, 50–99.9%, 95–99.9%**, offered as **one presets menu** under the plot
+(2026-12-12; it shows the matching preset, else "Presets…").
 
-**CT window presets** (2026-12-12): a non-label volume whose data minimum is ≤ −500 (it has air, so it is a CT in
-Hounsfield units) also offers Brain 80/40, Subdural 200/75, Stroke 40/40, Soft tissue 400/40 and Bone 2800/600, as
-window width / level; the scale is `level − width/2 … level + width/2`, set through the same path as the percentile
+**CT window presets** (2026-12-12): every non-label volume's presets menu also offers Brain 80/40, Subdural 200/75,
+Stroke 40/40, Soft tissue 400/40 and Bone 2800/600, as window width / level, in a `CT (HU)` group. A volume whose
+data minimum is ≤ −500 (it has air, so it is a CT in Hounsfield units — `presets.ts#looksLikeCt`) lists that group
+first; any other lists the percentiles first. The heuristic only orders the menu: a cropped or masked CT has no air
+and still reaches the HU windows, and no preset is applied on load (`windowPresetGroups`); the scale is `level − width/2 … level + width/2`, set through the same path as the percentile
 presets. These are the one place absolute numbers are typed, because an HU window is absolute by definition. Every
 non-label volume shows a `W <width> L <level>` readout of the current scale, which follows a right-drag. DOM only:
 `packages/app/src/renderer/src/panels/histogram/presets.ts`.
 
+**Volume property groups** (2026-12-12): the volume editor has three collapsible groups named for where a control
+acts, all open by default, under the tensor controls and the 4D frame stepper. **Window** — how values become grey or
+colour: colormap, histogram, the one presets menu, the `W … L …` readout and Low/High. **Slices** — the 2D panes
+only: **Thickness** (§4.4's `slab`), a label volume's **Labels** and **Outline**, and a collapsed **More** holding
+Clear background, Sampling and the Threshold. **3D** — three switches, each revealing its own controls only while on:
+**Slice planes** (`showIn3D`), **Surface** (`iso3d`: Level, Colour, Opacity) and **Volume render** (`raycast`). No
+two rows of the editor share a label: a surface's **Opacity** and a render's **Density** are different words for
+different numbers. A label volume's Region panel follows the groups; a tensor volume shows its tensor controls only.
+
 **Volume contrast and visibility** (2026-09-12): scalar volumes group a colormap picker, histogram
 and percentile presets **1–99%, 50–99.9%, 95–99.9%**, then vertically stacked Contrast and Threshold
-Low/High input rows beneath the spectrum. Threshold is always available; there is no enable checkbox
+Low/High input rows beneath the spectrum (2026-12-12: Threshold moved to Slices ▸ More, above). Threshold is always available; there is no enable checkbox
 or “Use display range” action. An unrestricted threshold displays the dataset min/max (0–100%) and
 both threshold markers, independent of the contrast range. Existing finite cutoffs remain exact.
 Display edits create a linear scale; threshold edits use signed values, hard edges and hide mode.
@@ -3712,17 +3724,24 @@ text while focused, including empty text, and commit valid numbers on blur or En
 the current value; incomplete text never writes a fabricated zero. Histogram contrast and threshold
 bounds have separate staggered L/H grab markers, clamped inside the plot for out-of-range values.
 Tooltips identify each bound.
-The 3D slices and 3D surface toggles share one row; their tooltips distinguish slice
-planes from extracted intensity/tissue surfaces. Surface iso level uses a slider only; build progress
+The Slice planes and Surface switches' tooltips distinguish slice
+planes from extracted intensity/tissue surfaces. Surface level uses a slider only; build progress
 is shown only while work is pending, with no completed “ready 100%” row. Volume-surface controls always
-apply smooth shading and two-sided faces; these modes have no UI toggles. Under that row, a scalar volume
-offers **Render 3D: Off / MIP / Composite** (§4.4's `raycast`, 2026-12-12); Off writes the field absent.
-Composite adds an **Opacity** row — ramp low, ramp high, opacity per mm — showing the window-derived default
-until the first edit writes the whole ramp. User intent and rationale are recorded in
+apply smooth shading and two-sided faces; these modes have no UI toggles. A scalar volume's **Volume render**
+switch (§4.4's `raycast`, 2026-12-12) writes `{ mode: 'mip' }` on and the field absent off. While on it shows
+**Mode** — MIP / Translucent (`'composite'`, the stored value unchanged) — and **Look**: **Auto**, **Bone (CT)**,
+**Skin (CT)**, **Metal (CT)**, each writing the render's own window (`raycast.scale`) and opacity ramp in one patch
+(`patches.ts#raycastLook`; the HU numbers and their sources are in `docs/DECISIONS.md`, 2026-12-12). Auto is the
+volume's p50…p99.9 window with a p50…p99 ramp at 0.05 per mm. The menu reads "Slice window" while the render has
+no window of its own and "Custom" once a number was edited. Translucent adds **Density**, the ramp's per-mm `max`.
+A collapsed **More** holds the raw numbers — **Range** (the render window's low and high, showing the slice window
+until the first edit writes its own) and, under Translucent, **Ramp** low and high (showing the window-derived
+default until the first edit writes the whole ramp). A look never touches the layer's `scale`, so the slices keep
+their window. User intent and rationale are recorded in
 `docs/DECISIONS.md` (2026-09-11); behavioral proof is
 `packages/app/e2e/props-volume.spec.ts`.
 
-**Slab** (2026-12-12): scalar volumes get a `Slab` row — Off / MIP / MinIP / Mean and a thickness in mm,
+**Slab** (2026-12-12): scalar volumes get a **Thickness** row in the Slices group — Off / MIP / MinIP / Mean and a thickness in mm,
 from one smallest voxel to 63 of them (§7.3's cap), with the ceiling shown beside the field. Off removes
 `slab`; a mode change keeps the thickness. While a slab is on, each of that layer's info-panel rows carries a
 `slab` line naming the mode and thickness and that the value is the centre voxel's. DOM only: the GL corner

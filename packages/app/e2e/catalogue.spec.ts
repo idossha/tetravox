@@ -1030,6 +1030,8 @@ test.describe('visualisation scenario catalogue', () => {
       await setControl(page, `volume-colormap-${ti}`, 'hot');
       await setControl(page, `volume-scale-lo-${ti}`, '0.1');
       await setControl(page, `volume-scale-hi-${ti}`, '1.6');
+      // The threshold lives under the Slices group's collapsed "More" (§8).
+      await page.click(`[data-testid="volume-slices-more-${ti}-toggle"]`);
       await setControl(page, `volume-threshold-lo-${ti}`, '0.1');
       await setControl(page, `volume-threshold-hi-${ti}`, '');
       await settle(page);
@@ -1081,8 +1083,8 @@ test.describe('visualisation scenario catalogue', () => {
           'Open… → select the T1 and the TI NIfTI together; layers stack bottom→top in open order, ' +
             'and the layer panel’s ▲▼ (or Ctrl+↑/↓) reorders them.',
           'Click the overlay’s name in the layer panel to make it active and open its editor.',
-          'Contrast & visibility → hot, then set Low / High to 0.1 / 1.6.',
-          'Enable threshold, set Low to 0.1 and leave High unbounded; the histogram has contrast and ' +
+          'Window → hot, then set Low / High to 0.1 / 1.6.',
+          'Slices ▸ More → threshold Low 0.1, High unbounded; the histogram has contrast and ' +
             'threshold handles for all four bounds.',
           'Toolbar → Bars keeps the colour bars on (they are on by default).',
           'Toolbar → RAD/NEU flips the convention.',

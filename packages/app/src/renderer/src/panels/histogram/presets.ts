@@ -56,6 +56,21 @@ export function looksLikeCt(stats: Stats): boolean {
   return stats.min <= -500;
 }
 
+export interface PresetGroup {
+  label: string;
+  presets: readonly Preset[];
+}
+
+/**
+ * A volume's window presets, one menu. `looksLikeCt` only decides which group comes first: a cropped
+ * or masked CT has no air, and hiding the HU windows from it is how they got lost.
+ */
+export function windowPresetGroups(stats: Stats): readonly PresetGroup[] {
+  const ct: PresetGroup = { label: 'CT (HU)', presets: CT_PRESETS };
+  const scalar: PresetGroup = { label: 'Percentiles', presets: SCALAR_PRESETS };
+  return looksLikeCt(stats) ? [ct, scalar] : [scalar, ct];
+}
+
 /** Window width and level of a display range, for the `W L` readout. */
 export function windowLevel({ lo, hi }: ValueWindow): { width: number; level: number } {
   return { width: hi - lo, level: (lo + hi) / 2 };

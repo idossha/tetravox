@@ -30,16 +30,17 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   and pan stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you
   already had are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
   Jobs can drive it with `layout: "compare"` and a pane's `mode` and `show`.
-- **See a volume as a volume in the 3D view.** A scan's panel now has **Render 3D**; choose **MIP** and the 3D view
-  shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels,
-  bone and contrast. It uses the same colormap, window and threshold as the slices, so it changes when they do,
-  and **Clear background** keeps the dark padding out of it. **Composite** instead builds the volume up like
-  fog, using the same colours and an **Opacity** ramp of its own: values below the first number are clear, and
-  they grow more solid up to the second, at the per-millimetre opacity you set — the defaults follow the window.
-  Meshes, electrodes and 3D surfaces inside the volume now hide what is behind them in both modes; a
-  see-through mesh in front of the volume is still drawn under it, and clicking the volume does not move the
-  crosshair. Label volumes are not offered it. The setting is saved with the scene and can be set from a
-  `--job` file (`"raycast": { "mode": "composite", "opacity": { "lo": 200, "hi": 800, "max": 0.1 } }`).
+- **See a volume as a volume in the 3D view.** A scan's **3D** group now has **Volume render**. Its **MIP** mode
+  shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels, bone
+  and contrast; **Translucent** builds the volume up like fog through a **Density** of its own. Pick a **Look** —
+  **Bone**, **Skin** or **Metal** for a CT, or **Auto** for anything else — and the render gets its own window and
+  see-through ramp in one click, so the slices can stay on a brain window while the 3D view shows the skull, and an
+  electrode surface can sit inside it on the same layer. Without a look the render uses the slices' window, as
+  before. The exact numbers are under **More**. **Clear background** keeps the dark padding out of it. Meshes,
+  electrodes and 3D surfaces inside the volume hide what is behind them; a see-through mesh in front of the volume
+  is still drawn under it, and clicking the volume does not move the crosshair. Label volumes are not offered it.
+  The setting is saved with the scene and a `--job` file's `set` patch can write it (`raycast` with its `mode`,
+  `scale` and `opacity`).
 - **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
   plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
   through it. A slice pane where the point would be out of view pans to put it in the middle, at the zoom you had; a pane that already shows it does not move. Clicking inside a slice pane
@@ -47,8 +48,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   still orbits, a click on empty space changes nothing, and measure mode and extension tools take the click
   first, as before. The crosshair shows in the 3D pane as two lines across the pane, like the slice panes' crosshair,
   and moves with them; **c** or the toolbar's crosshair button hides and shows them all.
-- **CT window presets.** A CT volume (one with air, minimum at or below −500 HU) offers Brain, Subdural, Stroke, Soft
-  tissue and Bone windows beside the percentile presets, and every volume shows its window as `W <width> L <level>`.
+- **CT window presets.** Every scan's **Presets** menu offers Brain, Subdural, Stroke, Soft tissue and Bone windows
+  beside the percentile presets — listed first on a CT with air, and still there on a cropped or masked CT that has
+  none. Nothing is applied on its own when a file opens. Every volume shows its window as `W <width> L <level>`.
 - **Draw on the slices: arrows with labels, a pen and a lasso.** The toolbar's **Annotate ▾** menu has three new
   tools — **Arrow + label** (`w`), **Pen** (`b`) and **Lasso** (`l`). Drag in a slice pane to draw; an arrow then
   asks for a label (Enter keeps it, Esc drops the arrow), and a lasso shows the area it encloses in mm². Marks show
@@ -56,7 +58,7 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   right panel with a delete button each, and are saved with the scene. **Annotate ▸ Clear all…** deletes every mark
   and measurement after asking. Scenes without marks open and save exactly as before; an older Tetravox opens a
   scene with marks but does not show them.
-- **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's panel has a **Slab** row: pick MIP to follow
+- **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's **Slices** group has a **Thickness** row: pick MIP to follow
   vessels or electrode shafts through several millimetres, MinIP for dark veins and airways, or Mean to quiet
   noise, and set the thickness in mm, centred on the slice. The thickness runs from one voxel up to 63 voxels; the
   field shows that ceiling. The 3D view's slice planes show the same slab. The info panel still reads the voxel
@@ -65,6 +67,14 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   `--job` file's `set` patch (`"slab": { "mode": "max", "thicknessMm": 10 }`).
 
 ### Changed
+
+- **A scan's panel is three groups: Window, Slices and 3D.** **Window** is how values become grey or colour — the
+  colormap, the histogram, one **Presets** menu and the `W … L …` readout. **Slices** is for the 2D panes only —
+  **Thickness**, and under **More** the less-used Clear background, Sampling and Threshold. **3D** has three
+  plainly named switches — **Slice planes**, **Surface** and **Volume render** — and each shows its few settings
+  only while it is on. No two settings share a name any more: the surface has **Opacity**, the render has
+  **Density**. Label volumes keep Labels, Outline and the region list, and 4D volumes keep their frame stepper.
+  Nothing about the pictures or saved scenes changes.
 
 - **The viewing panes are black by default.** The area around an image used to be dark graphite; it is now black,
   as on a radiology workstation, in both the light and the dark theme, and the bundled sample scenes open that

@@ -18,9 +18,17 @@ import type {
   VolumeClearBackground,
   VolumeDataset,
   VolumeLayer,
+  VolumeRaycast,
   VolumeSlab,
 } from '@tetravox/engine';
-import { backgroundLevel, isColormapName, sampleColormap, slabRangeMm } from '@tetravox/engine';
+import {
+  backgroundLevel,
+  isColormapName,
+  raycastOpacity,
+  raycastScale,
+  sampleColormap,
+  slabRangeMm,
+} from '@tetravox/engine';
 import type { ValueWindow } from '../../histogram/presets';
 import { normalizeWindow } from '../../histogram/presets';
 
@@ -128,6 +136,93 @@ export function patchSlab(
   const want = patch.thicknessMm ?? layer.slab?.thicknessMm ?? SLAB_DEFAULT_MM;
   const t = Number.isFinite(want) ? want : SLAB_DEFAULT_MM;
   return { slab: { mode, thicknessMm: Math.min(max, Math.max(min, t)) } };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Volume render (§4.4's raycast)
+// ------------------------------------------------------------------------------------------------
+
+export type RaycastLookId = 'auto' | 'bone' | 'skin' | 'metal';
+
+/**
+ * A render "look": its own window plus its opacity ramp, in one click. The HU looks are absolute,
+ * like the CT window presets; `docs/DECISIONS.md` (2026-12-12) says where each number comes from.
+ */
+export const RAYCAST_LOOKS: readonly { id: RaycastLookId; label: string; title: string }[] = [
+  { id: 'auto', label: 'Auto', title: "From this volume's percentiles: the upper half shows" },
+  { id: 'bone', label: 'Bone (CT)', title: 'Opaque from 200 HU, fully at 1000 HU' },
+  { id: 'skin', label: 'Skin (CT)', title: 'The soft-tissue surface against air: −300 to −100 HU' },
+  { id: 'metal', label: 'Metal (CT)', title: 'Electrodes and implants: 2000 to 2500 HU' },
+];
+
+const HU_LOOKS: Record<
+  Exclude<RaycastLookId, 'auto'>,
+  { window: ValueWindow; opacity: { lo: number; hi: number; max: number } }
+> = {
+  bone: { window: { lo: 150, hi: 1500 }, opacity: { lo: 200, hi: 1000, max: 0.2 } },
+  skin: { window: { lo: -300, hi: 300 }, opacity: { lo: -300, hi: -100, max: 0.5 } },
+  metal: { window: { lo: 2000, hi: 3071 }, opacity: { lo: 2000, hi: 2500, max: 1 } },
+};
+
+/** The window and ramp a look sets; the mode is left alone. */
+export function raycastLook(
+  id: RaycastLookId,
+  stats: VolumeDataset['stats']
+): Required<Pick<VolumeRaycast, 'scale' | 'opacity'>> {
+  if (id === 'auto') {
+    const p = stats.percentiles;
+    return {
+      scale: withWindow({ lo: p['50'], hi: p['99.9'] }),
+      opacity: { lo: p['50'], hi: p['99'], max: 0.05 },
+    };
+  }
+  const look = HU_LOOKS[id];
+  return { scale: withWindow(look.window), opacity: { ...look.opacity } };
+}
+
+/** Which look the render already is, or `null` once a number was edited. */
+export function activeRaycastLook(
+  layer: VolumeLayer,
+  stats: VolumeDataset['stats']
+): RaycastLookId | null {
+  const r = layer.raycast;
+  if (r?.scale === undefined || r.opacity === undefined) return null;
+  const same = (a: object, b: object): boolean => JSON.stringify(a) === JSON.stringify(b);
+  for (const { id } of RAYCAST_LOOKS) {
+    const want = raycastLook(id, stats);
+    if (same(want.scale, r.scale) && same(want.opacity, r.opacity)) return id;
+  }
+  return null;
+}
+
+/**
+ * One edit of §4.4's `raycast`: `null` turns it off (the field absent), a mode or a look keeps the
+ * rest, and a number writes the whole ramp or window it belongs to, seeded from what is drawn now.
+ */
+export function patchRaycast(
+  layer: VolumeLayer,
+  stats: VolumeDataset['stats'],
+  edit:
+    | null
+    | { mode: VolumeRaycast['mode'] }
+    | { look: RaycastLookId }
+    | { opacity: Partial<{ lo: number; hi: number; max: number }> }
+    | { window: Partial<ValueWindow> }
+): Pick<VolumeLayer, 'raycast'> {
+  if (edit === null) return { raycast: undefined };
+  const base: VolumeRaycast = layer.raycast ?? { mode: 'mip' };
+  if ('mode' in edit) return { raycast: { ...base, mode: edit.mode } };
+  if ('look' in edit) return { raycast: { ...base, ...raycastLook(edit.look, stats) } };
+  if ('opacity' in edit) {
+    const o = { ...raycastOpacity(layer), ...edit.opacity };
+    return { raycast: { ...base, opacity: { ...o, max: Math.min(1, Math.max(0, o.max)) } } };
+  }
+  return {
+    raycast: {
+      ...base,
+      scale: withWindow({ ...scaleWindow(raycastScale(layer)), ...edit.window }),
+    },
+  };
 }
 
 /** The threshold window the histogram draws handles for. */

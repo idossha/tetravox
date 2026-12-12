@@ -17,15 +17,16 @@ interpretation, independent axis convention, direction-coloured ellipsoid slices
 FA filtering. Ordinary volume frames remain the default. See the 2026-09-19 decision and
 `tests/tensors.rs` / `tensor.spec.ts`.
 
-**Volume raycast (§7.3.1).** A scalar volume layer's **Render 3D: MIP** draws, in the 3D pane, the largest
+**Volume raycast (§7.3.1).** A scalar volume layer's **Volume render** (MIP) draws, in the 3D pane, the largest
 value along each ray through the volume's box that passes the layer's gate, in the layer's own LUT, on every
 §6.1 format row. **Composite** accumulates front to back through an opacity ramp of its own (per mm, so
 independent of the step), editable in the panel. Rays end at opaque geometry through a copy of the pane's
 depth. Translucent meshes in front are composited under the volume (§7.2's stated limit), and the raycast
-is not pickable. `volume-raycast.spec.ts`.
+is not pickable. The render may carry its own colour window (`raycast.scale`), set by the panel's looks
+(Auto, Bone, Skin, Metal). `volume-raycast.spec.ts`, `ct-one-layer.spec.ts`.
 
-**Volume controls (§8).** Grouped contrast/visibility with 1–99%, 50–99.9%, 95–99.9% presets (plus Hounsfield CT windows on a CT) and a `W L` readout; labels use
-region controls. Intent is recorded in `docs/DECISIONS.md`; verification is in
+**Volume controls (§8).** Three groups — Window, Slices, 3D — with one presets menu (percentiles and the Hounsfield CT
+windows, CT first on a volume with air) and a `W L` readout; labels use region controls. Intent is recorded in `docs/DECISIONS.md`; verification is in
 `packages/app/e2e/props-volume.spec.ts`.
 
 **Formats.** NIfTI-1/2 (`.nii`, `.nii.gz`, 4D, every dtype but complex and 64-bit ints), Gmsh `.msh` v2.2 and

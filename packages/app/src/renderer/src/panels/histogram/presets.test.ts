@@ -17,6 +17,7 @@ import {
   looksLikeCt,
   normalizeWindow,
   windowLevel,
+  windowPresetGroups,
 } from './presets';
 
 /** Distinct, irregular values so a wrong percentile can never coincide with the right one. */
@@ -127,5 +128,17 @@ describe('looksLikeCt', () => {
     expect(looksLikeCt({ ...STATS, min: -500 })).toBe(true);
     expect(looksLikeCt({ ...STATS, min: -499.9 })).toBe(false);
     expect(looksLikeCt(STATS)).toBe(false);
+  });
+});
+
+describe('windowPresetGroups', () => {
+  it('always offers the CT windows; air only puts them first', () => {
+    const ids = (stats: Stats): string[][] =>
+      windowPresetGroups(stats).map((g) => g.presets.map((p) => p.id));
+    const ct = CT_PRESETS.map((p) => p.id);
+    const scalar = SCALAR_PRESETS.map((p) => p.id);
+    expect(ids({ ...STATS, min: -1024 })).toEqual([ct, scalar]);
+    // A cropped CT: soft tissue only, no air, and the HU windows are still there.
+    expect(ids({ ...STATS, min: 20 })).toEqual([scalar, ct]);
   });
 });

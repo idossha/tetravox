@@ -1,7 +1,7 @@
 /**
  * The histogram widget — §8, in the volume **and** mesh-field property editors.
  *
- * Log-y toggle, draggable contrast and threshold handles, a colormap strip, and scalar presets.
+ * Log-y toggle, draggable contrast and threshold handles, a colormap strip, and one presets menu.
  *
  * The bins are `Stats.histogram` — 256 counts over `[histogramLo, histogramHi]`, computed exactly in
  * the worker (§6.1). This component never touches `VolumeDataset.data`, which is what keeps a handle
@@ -22,15 +22,15 @@ import type { Stats } from '@tetravox/engine';
 import { axisRange, barHeights, dragHandle, formatValue, handleAt, xForValue } from './geometry';
 import type { HandleId, HandleValues, PlotBox } from './geometry';
 import { SCALAR_PRESETS, activePreset, applyPreset } from './presets';
-import type { Preset, PresetId, ValueWindow } from './presets';
+import type { PresetGroup, PresetId, ValueWindow } from './presets';
 
 /** Logical units; the SVG is stretched to the panel by `preserveAspectRatio="none"`. */
 export const HISTOGRAM_BOX: PlotBox = { width: 256, height: 64 };
 
 export interface HistogramProps {
   stats: Stats;
-  /** Override the shared scalar preset choices when needed. */
-  presets?: readonly Preset[];
+  /** The presets menu, in order; defaults to the shared percentile presets. */
+  presetGroups?: readonly PresetGroup[];
   /** The window currently applied, in physical units. */
   window: ValueWindow;
   /** The threshold currently applied, or `null` when there is none. */
@@ -55,7 +55,7 @@ export interface HistogramProps {
 
 export function Histogram({
   stats,
-  presets = SCALAR_PRESETS,
+  presetGroups = [{ label: 'Percentiles', presets: SCALAR_PRESETS }],
   window,
   threshold,
   onWindow,
@@ -72,7 +72,12 @@ export function Histogram({
   const axis = axisRange(stats);
   const bars = useMemo(() => barHeights(stats.histogram, box, logY), [stats.histogram, box, logY]);
   const values: HandleValues = { window, threshold };
-  const preset = activePreset(window, stats, 1e-4, presets);
+  const preset = activePreset(
+    window,
+    stats,
+    1e-4,
+    presetGroups.flatMap((g) => g.presets)
+  );
   const span = axis.hi - axis.lo;
 
   /** Pointer client x → the logical x the geometry helpers speak. */
@@ -260,21 +265,27 @@ export function Histogram({
         <span data-testid={`${idPrefix}-axis-hi`}>{formatValue(axis.hi, span)}</span>
       </div>
 
-      <div className="flex flex-wrap gap-1">
-        {presets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            data-testid={`${idPrefix}-preset-${p.id}`}
-            aria-pressed={preset === p.id}
-            title={p.title}
-            className={'tvx-btn tvx-btn-sm' + (preset === p.id ? ' tvx-btn-on' : '')}
-            onClick={() => applyPresetId(p.id)}
-          >
-            {p.label}
-          </button>
+      <select
+        data-testid={`${idPrefix}-presets`}
+        data-active={preset ?? ''}
+        aria-label="Window preset"
+        value={preset ?? ''}
+        onChange={(e) => applyPresetId(e.currentTarget.value as PresetId)}
+        className="tvx-input min-w-0 px-1 py-0.5 text-[10px]"
+      >
+        <option value="" disabled>
+          Presets…
+        </option>
+        {presetGroups.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.presets.map((p) => (
+              <option key={p.id} value={p.id} title={p.title}>
+                {p.id.startsWith('ct-') ? p.title : p.label}
+              </option>
+            ))}
+          </optgroup>
         ))}
-      </div>
+      </select>
     </div>
   );
 }
