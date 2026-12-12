@@ -38,15 +38,17 @@ const CT_WINDOWS: Record<CtPresetId, { width: number; level: number }> = {
   'ct-bone': { width: 2800, level: 600 },
 };
 
-export const CT_PRESETS: readonly Preset[] = [
+const CT_LABELS: readonly (readonly [CtPresetId, string])[] = [
   ['ct-brain', 'Brain'],
   ['ct-subdural', 'Subdural'],
   ['ct-stroke', 'Stroke'],
   ['ct-soft-tissue', 'Soft tissue'],
   ['ct-bone', 'Bone'],
-].map(([id, label]) => {
-  const { width, level } = CT_WINDOWS[id as CtPresetId];
-  return { id: id as CtPresetId, label, title: `${label} — W ${width} L ${level} HU` };
+];
+
+export const CT_PRESETS: readonly Preset[] = CT_LABELS.map(([id, label]) => {
+  const { width, level } = CT_WINDOWS[id];
+  return { id, label, title: `${label} — W ${width} L ${level} HU` };
 });
 
 /** A volume with air in it (data minimum <= -500 HU) is taken to be a CT. */
