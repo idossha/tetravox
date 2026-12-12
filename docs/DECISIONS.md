@@ -6271,3 +6271,14 @@ it; re-link snaps back; the crosshair's column is where the pane's own point pro
 (`paneCursor`, `setView` link/unlink, round trip, a malformed point opens linked, no `cursor` key when all
 linked); `packages/app/e2e/pane-link.spec.ts` (toggle, `k`, `Shift+K`, wheel, arrow, typed coordinate, a
 measurement on the pane's own plane `100 px · DPR · mmPerPx` long, Compare, a `--job`); `job.test.ts`.
+
+## 2026-12-12 — The pane clear colour is black, in both themes (§8)
+
+The maintainer's clinical users read images on black, and his own scenes were already saved with a black
+background; the graphite pane (`#0f1116`) was the app's look, not a viewing requirement. Decision: the app
+theme's pane colour (`CHROME.dark.background` in `theme/tokens.ts`, forwarded to `Scene.background` by
+`setTheme`) is `#000000`, and the bundled sample scenes carry it. This reverses the "black pane background
+(against the app's look)" rejection of 2026-11-02; `clearBackground` keeps its default because it is still what
+lets a layer underneath show through padding. The window chrome stays graphite (2026-09 theme decision), the
+engine's own `defaultScene` background is unchanged so no golden moves, and a saved scene still restores the
+background it names. Evidence: `tokens.test.ts` (chrome contrast on the pane), `theme.spec.ts`.

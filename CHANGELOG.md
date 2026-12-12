@@ -66,6 +66,10 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The viewing panes are black by default.** The area around an image used to be dark graphite; it is now black,
+  as on a radiology workstation, in both the light and the dark theme, and the bundled sample scenes open that
+  way too. A scene you saved earlier keeps the background it was saved with.
+
 - **Measure is now in the toolbar's Annotate menu.** The `Measure` button became **Annotate ▾**; pick
   **Distance / angle** to measure, exactly as before. While measuring, the button reads **Measure ▾**. The `m` key
   and `Esc` work as they did, and the toolbar is no taller.
