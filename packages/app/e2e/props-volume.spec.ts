@@ -468,7 +468,7 @@ test.describe('the §8 volume property editor', () => {
     expect((await layerState(page, fourD))['raycast']).toBeUndefined();
     await toggle.click();
     expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'mip' });
-    await expect(page.getByTestId(`volume-raycast-look-${fourD}`)).toHaveValue('');
+    await expect(page.getByTestId(`volume-raycast-look-${fourD}`)).toHaveValue('slice');
     await toggle.click();
     expect((await layerState(page, fourD))['raycast']).toBeUndefined();
     await expect(page.getByTestId(`volume-raycast-toggle-${labels}`)).toHaveCount(0);
@@ -522,6 +522,10 @@ test.describe('the §8 volume property editor', () => {
     expect((await layerState(page, fourD))['scale']).toEqual(before);
     await page.getByTestId(`volume-raycast-density-${fourD}`).fill('0.5');
     await expect(look).toHaveValue('');
+    // Slice window: the render follows the layer window again, ramp and all.
+    await look.selectOption('slice');
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'composite' });
+    await expect(look).toHaveValue('slice');
     await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
   });
 

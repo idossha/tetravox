@@ -197,7 +197,7 @@ export function activeRaycastLook(
 
 /**
  * One edit of §4.4's `raycast`: `null` turns it off (the field absent), a mode or a look keeps the
- * rest, and a number writes the whole ramp or window it belongs to, seeded from what is drawn now.
+ * rest (the `'slice'` look drops the render's own window and ramp), and a number writes the whole ramp or window it belongs to, seeded from what is drawn now.
  */
 export function patchRaycast(
   layer: VolumeLayer,
@@ -205,14 +205,19 @@ export function patchRaycast(
   edit:
     | null
     | { mode: VolumeRaycast['mode'] }
-    | { look: RaycastLookId }
+    | { look: RaycastLookId | 'slice' }
     | { opacity: Partial<{ lo: number; hi: number; max: number }> }
     | { window: Partial<ValueWindow> }
 ): Pick<VolumeLayer, 'raycast'> {
   if (edit === null) return { raycast: undefined };
   const base: VolumeRaycast = layer.raycast ?? { mode: 'mip' };
   if ('mode' in edit) return { raycast: { ...base, mode: edit.mode } };
-  if ('look' in edit) return { raycast: { ...base, ...raycastLook(edit.look, stats) } };
+  if ('look' in edit) {
+    if (edit.look !== 'slice') return { raycast: { ...base, ...raycastLook(edit.look, stats) } };
+    // Back to following the slice window: no own window, and the ramp derived from it again.
+    const { scale: _scale, opacity: _opacity, ...rest } = base;
+    return { raycast: rest };
+  }
   if ('opacity' in edit) {
     const o = { ...raycastOpacity(layer), ...edit.opacity };
     return { raycast: { ...base, opacity: { ...o, max: Math.min(1, Math.max(0, o.max)) } } };

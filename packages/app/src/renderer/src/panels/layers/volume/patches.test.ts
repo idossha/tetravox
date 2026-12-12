@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { backgroundLevel } from '@tetravox/engine';
+import { backgroundLevel, raycastOpacity, raycastScale } from '@tetravox/engine';
 import type {
   Capabilities,
   Scale,
@@ -338,6 +338,20 @@ describe('§4.4 raycast: the volume render', () => {
       expect(raycast).toEqual({ mode: 'composite', ...raycastLook(id, STATS) });
       expect(activeRaycastLook(volumeLayer({ raycast }), STATS)).toBe(id);
     }
+  });
+
+  it('Slice window drops the own window and ramp, so both follow the layer window again', () => {
+    const looked = volumeLayer({
+      raycast: { mode: 'composite', ...raycastLook('bone', STATS) },
+    });
+    const { raycast } = patchRaycast(looked, STATS, { look: 'slice' });
+    expect(raycast).toEqual({ mode: 'composite' });
+    const back = volumeLayer({ raycast });
+    expect(raycastScale(back)).toEqual(back.scale);
+    // §7.3.1's default ramp of the layer window: a quarter of the way up to its top, 0.1 per mm.
+    const w = scaleWindow(back.scale);
+    expect(raycastOpacity(back)).toEqual({ lo: w.lo + 0.25 * (w.hi - w.lo), hi: w.hi, max: 0.1 });
+    expect(activeRaycastLook(back, STATS)).toBeNull();
   });
 
   it('Auto reads the percentiles: window p50..p99.9, ramp p50..p99', () => {

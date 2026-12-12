@@ -574,12 +574,15 @@ function VolumeRenderControls({
           data-testid={`volume-raycast-look-${layer.id}`}
           aria-label="Volume render look"
           title="Sets the render's own window and density ramp; the slices keep theirs"
-          value={look ?? ''}
-          onChange={(e) => edit({ look: e.currentTarget.value as RaycastLookId })}
+          value={layer.raycast?.scale === undefined ? 'slice' : (look ?? '')}
+          onChange={(e) => edit({ look: e.currentTarget.value as RaycastLookId | 'slice' })}
           className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
         >
+          <option value="slice" title="Colour through the slice window, which re-windowing changes">
+            Slice window
+          </option>
           <option value="" disabled>
-            {layer.raycast?.scale === undefined ? 'Slice window' : 'Custom'}
+            Custom
           </option>
           {RAYCAST_LOOKS.map((l) => (
             <option key={l.id} value={l.id} title={l.title}>
