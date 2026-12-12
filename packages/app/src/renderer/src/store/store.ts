@@ -26,6 +26,7 @@ import type {
   Layer,
   LayerId,
   LayoutKind,
+  AnnotationRef,
   Mark,
   Measurement,
   ProbeResult,
@@ -146,6 +147,14 @@ export interface UiState {
   /** `Scene.marks` (2026-12-12), from the `marks` event; the armed mark tool, a projection like `measureMode`. */
   marks: Mark[];
   markTool: Mark['kind'] | null;
+  /**
+   * 2026-12-12: the tool `e` re-arms — the last one armed by any route; `measure` until then.
+   * `annotationsHidden` mirrors `Scene.annotations.marks === false`; `annotationSelection` the
+   * engine's selected mark or measurement.
+   */
+  lastAnnotationTool: Mark['kind'] | 'measure';
+  annotationsHidden: boolean;
+  annotationSelection: AnnotationRef | null;
   /** The arrow waiting for its label, from the `arrowLabel` event: where the text field goes. */
   arrowLabel: EngineEvents['arrowLabel'];
   /**
@@ -495,6 +504,9 @@ export const INITIAL_UI: UiState = {
   measurements: [],
   marks: [],
   markTool: null,
+  lastAnnotationTool: 'measure',
+  annotationsHidden: false,
+  annotationSelection: null,
   arrowLabel: null,
   scaleBar: true,
   orientationCube: true,

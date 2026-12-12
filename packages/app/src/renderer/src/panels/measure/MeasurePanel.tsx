@@ -22,6 +22,7 @@ import { useController, useUi } from '../../ui/context';
 export function MeasurePanel(): React.JSX.Element | null {
   const controller = useController();
   const measurements = useUi((s) => s.measurements);
+  const selected = useUi((s) => s.annotationSelection);
   const measureMode = useUi((s) => s.measureMode);
 
   if (measurements.length === 0 && !measureMode) return null;
@@ -61,37 +62,55 @@ export function MeasurePanel(): React.JSX.Element | null {
         </p>
       ) : (
         <ul className="flex flex-col gap-0.5">
-          {measurements.map((m) => (
-            <li
-              key={m.id}
-              data-testid={`measure-row-${m.id}`}
-              data-measure-kind={m.kind}
-              className="flex items-center gap-1.5 text-[11px]"
-            >
-              <span className="w-8 shrink-0 truncate text-tvx-dim">{m.name}</span>
-              <span data-testid={`measure-value-${m.id}`} className="flex-1 tabular-nums">
-                {formatMeasurementHtml(m)}
-              </span>
-              <button
-                type="button"
-                data-testid={`measure-jump-${m.id}`}
-                className="tvx-btn"
-                title="Put the cursor on this measurement, so every pane slices through it"
-                onClick={() => controller.jumpToMeasurement(m.id)}
+          {measurements.map((m) => {
+            const on = selected?.kind === 'measurement' && selected.id === m.id;
+            return (
+              <li
+                key={m.id}
+                data-testid={`measure-row-${m.id}`}
+                data-measure-kind={m.kind}
+                data-selected={on ? 'true' : undefined}
+                className={
+                  'flex items-center gap-1.5 rounded text-[11px] ' +
+                  (on ? 'bg-tvx-accent-surface' : '')
+                }
               >
-                Go
-              </button>
-              <button
-                type="button"
-                data-testid={`measure-delete-${m.id}`}
-                className="tvx-btn"
-                aria-label={`Delete ${m.name}`}
-                onClick={() => controller.removeMeasurement(m.id)}
-              >
-                ✕
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  data-testid={`measure-select-${m.id}`}
+                  aria-pressed={on}
+                  title="Select it (Delete removes it)"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  onClick={() =>
+                    controller.selectAnnotation(on ? null : { kind: 'measurement', id: m.id })
+                  }
+                >
+                  <span className="w-8 shrink-0 truncate text-tvx-dim">{m.name}</span>
+                  <span data-testid={`measure-value-${m.id}`} className="flex-1 tabular-nums">
+                    {formatMeasurementHtml(m)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`measure-jump-${m.id}`}
+                  className="tvx-btn"
+                  title="Put the cursor on this measurement, so every pane slices through it"
+                  onClick={() => controller.jumpToMeasurement(m.id)}
+                >
+                  Go
+                </button>
+                <button
+                  type="button"
+                  data-testid={`measure-delete-${m.id}`}
+                  className="tvx-btn"
+                  aria-label={`Delete ${m.name}`}
+                  onClick={() => controller.removeMeasurement(m.id)}
+                >
+                  ✕
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

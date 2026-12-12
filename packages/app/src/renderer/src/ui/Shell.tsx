@@ -423,6 +423,8 @@ export function Shell({ store = uiStore }: ShellProps): React.JSX.Element {
         shiftKey: event.shiftKey,
         altKey: event.altKey,
         editable: isEditableTarget(event.target),
+        compare: store.getState().layoutKind === 'compare',
+        annotationSelected: store.getState().annotationSelection !== null,
       });
       if (command === null) {
         // §13.5: the core map declined it, so the active module — if there is one — is offered the

@@ -47,6 +47,7 @@ export function Toolbar(): React.JSX.Element {
   const rightPanelWidth = useUi(rightPanelWidthNow);
   const measureMode = useUi((s) => s.measureMode);
   const markTool = useUi((s) => s.markTool);
+  const annotationsHidden = useUi((s) => s.annotationsHidden);
   const annotationCount = useUi((s) => s.marks.length + s.measurements.length);
   const scaleBar = useUi((s) => s.scaleBar);
   const orientationCube = useUi((s) => s.orientationCube);
@@ -282,6 +283,10 @@ export function Toolbar(): React.JSX.Element {
           clearAll={{
             disabled: annotationCount === 0,
             onSelect: () => void controller.clearAnnotations(),
+          }}
+          hidden={{
+            on: annotationsHidden,
+            onToggle: () => controller.toggleAnnotationsHidden(),
           }}
         />
 

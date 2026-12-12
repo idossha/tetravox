@@ -23,21 +23,25 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 - **Compare two things side by side.** The toolbar's new **Compare** layout shows two slice panes, each with its
   own orientation (pick sagittal, coronal or axial in the pane's corner) and its own layers — for example a
-  sagittal CT on the left and a coronal MRI on the right. A strip above the panes shows a small picture of every
-  open layer; drag one onto a pane to show that layer alone there, or hold **Shift** while dropping to add it on
-  top (CT plus electrodes). From the keyboard, focus a picture and press **1** or **2** for the left or right pane,
-  **Shift+1** / **Shift+2** to add. Pictures of layers a pane shows are highlighted with that pane's number. Zoom
-  and pan stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you
+  sagittal CT on the left and a coronal MRI on the right. A strip above the panes shows one picture of every
+  open layer, all the same size, each framed on what the layer shows — a scan's anatomy, an electrode net's
+  points. Drag one onto a pane to show that layer alone there: the pane zooms to fit it and keeps its
+  orientation. Hold **Shift** while dropping to add it on top (CT plus electrodes) without moving the view; an
+  added scan gets its own opacity slider in that pane's header. While you drag, the pane says **Replace** or,
+  with Shift, **Add**. From the keyboard, focus a picture and press **1** or **2** for the left or right pane,
+  **Shift+1** / **Shift+2** to add. Each pane is numbered, the active one is outlined, and pictures of layers a
+  pane shows carry that pane's number. Dropping a layer you had hidden shows it again, and a layer you open later
+  stays out of a pane until you put it there. Zoom and pan stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you
   already had are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
   Jobs can drive it with `layout: "compare"` and a pane's `mode` and `show`.
-- **Ready-made looks in Compare: one CT as Bone on the left and Soft tissue on the right.** Beside each scan's
-  picture in the Compare strip sit a few smaller pictures of the same scan already set up — for a CT **Brain**,
-  **Soft tissue**, **Bone** and **Bone MIP** (electrode shafts read as lines), for an MRI or a map **Contrast**
-  and **Hot spots** — each showing the scan centred in that look, named in a word, no numbers. Drag one onto a
-  pane (or focus it and press **1** / **2**) and that pane shows the scan that way, while the other pane and the
-  layer itself stay as they were. **CT ›** / **Auto ›** beside the pictures switches between the CT and the other
-  looks, so a CT cropped to the head still gets the CT ones. The pane's header says which look it shows; its **×**,
-  or dropping the scan's own picture, goes back. A right-drag in that pane fine-tunes the look; the layer panel
+- **Ready-made looks in Compare: one CT as Bone on the left and Soft tissue on the right.** Hover a scan's
+  picture in the Compare strip, or click its **Looks ▾**, to see the same scan already set up — **CT windows**
+  (**Brain**, **Soft tissue**, **Bone** and **Bone MIP**, where electrode shafts read as lines) and **Auto
+  windows** (**Contrast** and **Hot spots**), the row that suits the scan first, so a CT cropped to the head still
+  gets the CT ones. Drag one onto a pane (or focus it and press **1** / **2**) and that pane shows the scan that
+  way, while the other pane and the layer itself stay as they were. Each pane also has a **Look** menu in its
+  corner, and in Compare the number keys pick from the active pane's menu (**0** is the scan's own look). The
+  pane's header says which look it shows; its **×**, or dropping the scan's own picture, goes back. A right-drag in that pane fine-tunes the look; the layer panel
   keeps editing the scan's own window and says when a pane shows another. Saved with the scene (an older Tetravox
   shows every pane in the scan's own look); jobs can ask for a look with `show: [{ "layer": …, "look": "bone" }]`.
   Job window captures in Compare now wait for the strip's pictures instead of showing empty boxes.
@@ -69,7 +73,11 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   asks for a label (Enter keeps it, Esc drops the arrow), and a lasso shows the area it encloses in mm². Marks show
   on the slice they were drawn on and always in the 3D view, appear in screenshots, are listed under **Marks** in the
   right panel with a delete button each, and are saved with the scene. **Annotate ▸ Clear all…** deletes every mark
-  and measurement after asking. Scenes without marks open and save exactly as before; an older Tetravox opens a
+  and measurement after asking. Press **e** to turn drawing on or off with the tool you used last — the
+  **Annotate** button fills in and shows the tool while it is on — and **h** to hide or show every mark and
+  measurement (hidden ones also stay out of screenshots, and the button shows a crossed-out eye). With no tool on,
+  click a mark or measurement, or its row in the right panel, to select it, and **Delete** removes it;
+  **Shift+Delete** removes the newest one, mark or measurement. Scenes without marks open and save exactly as before; an older Tetravox opens a
   scene with marks but does not show them.
 - **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's **2D** part has a **Thickness** row: pick MIP to follow
   vessels or electrode shafts through several millimetres, MinIP for dark veins and airways, or Mean to quiet

@@ -3609,9 +3609,17 @@ Input (Freeview-like):
   progress, in the engine's keydown beside measure mode's. The tool stays armed after each stroke. Arming
   one displaces measure mode and the point tool (`cleared` reason `'mark'`), and `setMarkTool(null)` disarms
   only a mark tool.
-* Keys: `r` reset view, `1..6` presets, `c` toggle crosshair, `x` cycle layout, `o` orthographic, `k` link /
-  unlink the active slice pane (`Shift+K` link all, 2026-12-12), `m`
-  measure, `w`/`b`/`l` arrow/pen/lasso, `Esc` cancel a measurement or a mark, `[`/`]` cycle the active layer, `v` toggle its visibility,
+* **Selecting and hiding annotations** (2026-12-12). With no tool armed, a plain left press in a pane also asks
+  `Engine.annotationAt` for the mark or measurement drawn within 6 CSS px of it (segments, polylines, a closed
+  lasso; nearest wins) and selects it, or clears the selection on a miss; the press still moves the cursor. The
+  selection is drawn in `OverlayTheme.select` and is not scene state. `Annotations.marks: false` (§4.5) hides
+  every mark and measurement in every pane and in screenshots, deletes nothing and is saved with the scene;
+  hit-testing finds nothing while they are hidden, and arming any annotation tool shows them again.
+* Keys: `r` reset view, `1..6` presets (in Compare, the active pane's look, `0` its own — §8), `c` toggle
+  crosshair, `x` cycle layout, `o` orthographic, `k` link / unlink the active slice pane (`Shift+K` link all,
+  2026-12-12), `m` measure, `w`/`b`/`l` arrow/pen/lasso, `e` drawing on/off with the last of those four tools,
+  `h` hide/show every annotation, `Delete`/`Backspace` delete the selected annotation (only while one is
+  selected), `Shift+Delete`/`Shift+Backspace` delete the newest mark or measurement, `Esc` cancel a measurement or a mark, `[`/`]` cycle the active layer, `v` toggle its visibility,
   `Shift+drag` its opacity, `Ctrl+↑/↓` reorder it, `,`/`.` step the active volume layer's 4D index (each step
   is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`).
 * Cut plane: sliders (normal preset + free normal + offset) and a draggable gizmo.
@@ -3683,32 +3691,50 @@ on and names it (`Measure ▾`); `Esc` behaves as the tool defines. The centre c
 pins the row count idle and armed at both sizes.
 
 **Compare** (2026-12-12). The toolbar's `Compare` layout (§4.5, §7.5) adds a **layer strip** above the view grid
-— in Compare only, so the other layouts keep their height — with one thumbnail per layer, top layer first: a
-96×64 CSS px `Engine.layerThumbnail` and the layer's name. **Dragging a thumbnail onto a pane shows that layer
-alone there; Shift while dropping adds it to what the pane shows.** The keyboard path is the same action: focus a
-thumbnail, `1` / `2` send it to the left / right pane, `Shift+1` / `Shift+2` add it; the strip consumes those
-keys, so §7.5's `1..6` presets never see them. Both set the pane's `layerVisibility` — alone means every other
-layer `false` — and nothing else, so the canonical panes and the layer panel's eye are untouched. A thumbnail is
-marked (accent border, a `1`/`2` badge) for each pane that shows its layer; a pane with no `layerVisibility`
-shows every layer. Each pane carries a small header, the one clickable overlay on the grid: an orientation
-picker (sagittal, coronal, axial) and the names of the layers it shows. Thumbnails are **not live**: the app
+— in Compare only, so the other layouts keep their height — with one card per layer, top layer first, every card
+the same 96×64 CSS px `Engine.layerThumbnail` (framed on what the layer shows, no `RAD`/`NEU` badge — §4.7; the
+badge is a pane's, and a card is not a pane) with the layer's name under it, in one horizontally scrolling row.
+**A plain drop replaces**: the pane shows that layer alone (every other layer `false` in its
+`layerVisibility`), every look it held is cleared, and `Engine.frameLayer` frames it — the pane's orientation is
+kept, and its point moves to the scan's centre only when it lies outside the scan (a linked pane moves the
+shared cursor, an unlinked one only its own point), so a drop never shows a blank or a corner. **Shift while
+dropping adds** the layer on top of what the pane shows and leaves the view alone; each volume above the first
+in a pane gets an opacity slider in the header, written to that pane's `layerDisplay[id].opacity` (§4.5), never
+to the layer. A drop of a layer whose eye is off turns the eye on, because a pane header must not name a layer
+that draws nothing. A layer that appears after a pane was given its layers (an open, a module, a derived layer)
+is `false` in that pane, so a pane asked for one scan keeps showing one scan; a scene load restores each pane's
+own map instead. The keyboard path is the same action: focus a card, `1` / `2` send it to the left / right pane,
+`Shift+1` / `Shift+2` add it; the strip consumes those keys, so neither §7.5's presets nor the pane-look digits
+see them. A card is marked (accent border, a `1`/`2` chip) for each pane that shows its layer; a pane with no
+`layerVisibility` shows every layer. While a card is dragged over a pane the pane is outlined and says
+`Replace pane n` or, with Shift held, `Add to pane n`. Each pane carries a header, the one clickable overlay on the
+grid: its number (`1`/`2`, filled while it is the active pane, which also has a 2 px accent border), an
+orientation picker (sagittal, coronal, axial), the link toggle, the names of the layers it shows, and — for its
+**base volume**, the lowest shown layer that takes looks — a **Look menu** listing the layer's own look (`0`) and
+its looks numbered `1`… in the strip's order. In Compare, `0`–`6` pick from the **active** pane's Look menu:
+Compare has no 3D pane, so §7.5's camera presets on the same digits have nothing to act on there, and a focused
+strip card keeps `1`/`2` for itself. Thumbnails are **not live**: the app
 asks for one per layer when Compare is entered and again when that layer's object changes (every `updateLayer`
 replaces it, so any display change redraws it), one at a time, and asks for none outside Compare. The 3D view is
 not offered as a Compare pane: there is one `View3D`, and a second needs a second camera the model does not
-have. Proved by `packages/app/e2e/compare.spec.ts` (drag, Shift-drag, keys, header, refresh, a `--job`) and
+have. Proved by `packages/app/e2e/compare.spec.ts` (drag, Shift-drag, keys, header, refresh, a `--job`; the drop
+audit — same-size cards, a points-only net's card counted in the DOM image, the Replace/Add hint, a replace that
+clears looks and frames, an add with its opacity, a hidden layer, a later layer, A-B-A, the 2×2 untouched; the
+Look menu and the digits) and
 `packages/engine/test/e2e/compare.spec.ts` (each pane's pixels from first principles, per-pane pick, thumbnail
 pixels including a point set's and an isosurface's, scene round trip, golden `compare-two-panes`).
 
-**Compare looks** (2026-12-12, §4.5's `layerDisplay`). Beside a scalar volume's plain card the strip shows smaller
-cards (64×43 CSS px, caption in one or two words, no numbers), each the engine's thumbnail of the volume **in that
-look**, from `lib/looks.ts`: the **CT** set — Brain, Soft tissue, Bone (the CT window presets' HU numbers, gray) and
-Bone MIP (Bone plus a 6 mm `max` slab, clamped to the volume's slab range) — and the **Auto** set — Contrast
-(p50–p99.9) and Hot spots (p95–p99.9 in `hot`). `looksLikeCt` picks the set shown first; a `CT ›` / `Auto ›` chip
-switches it, so a cropped CT without air still reaches the CT looks. A look that would draw what the layer already
-draws is not offered. Label, tensor and RGB volumes and every non-volume kind keep their one card. A layer's cards
-sit in one bordered group, the strip stays one horizontally scrolling row. **Dropping a look card** (or `1` / `2`
-on it, Shift adds) writes that pane's `layerDisplay` for the layer and nothing else; **dropping the plain card
-clears it**. A card is marked for each pane showing the layer in exactly its look. The pane header names each
+**Compare looks** (2026-12-12, §4.5's `layerDisplay`). A scalar volume's card has a `Looks ▾` button; it, or
+hovering the card, opens a flyout under the card with the volume's looks as cards (80×54 CSS px, caption in one or
+two words, no numbers), each the engine's thumbnail of the volume **in that look**, from `lib/looks.ts`, in two
+labelled rows: the **CT windows** — Brain, Soft tissue, Bone (the CT window presets' HU numbers, gray) and Bone MIP
+(Bone plus a 6 mm `max` slab, clamped to the volume's slab range) — and the **Auto windows** — Contrast (p50–p99.9)
+and Hot spots (p95–p99.9 in `hot`). `looksLikeCt` only decides which row comes first, so a cropped CT without air
+still reaches the CT looks. Opened by the button (`Enter` from the keyboard, which moves focus to the first look)
+the flyout stays until `Esc`, the button, a press elsewhere or a drop; opened by hover it closes when the pointer
+leaves. A look that would draw what the layer already draws is not offered. Label, tensor and RGB volumes and
+every non-volume kind have no looks. **Dropping a look card** (or `1` / `2` on it, Shift adds) writes that pane's
+`layerDisplay` for the layer; **dropping the plain card clears it**. A card is marked for each pane showing the layer in exactly its look. The pane header names each
 shown layer and, when the pane has its own look of it, a badge `· Bone` (`Own look` once a right-drag changed its
 numbers) with a × back to the layer's look. While a Compare pane holds a look of the active layer, the volume
 editor's 2D part says so in one line, and keeps editing the layer's own look. Every card is drawn once per
@@ -3731,8 +3757,13 @@ unlinked and the linked pane after a shared move, a click and PgUp in the unlink
 at the pane's own point) and `packages/app/e2e/pane-link.spec.ts` (toggle, `k`, wheel, arrow, typed coordinate,
 a measurement on the pane's own plane, Compare, a `--job`).
 
-Since 2026-12-12 the menu holds four tools — `Distance / angle` (`M`), `Arrow + label` (`W`), `Pen` (`B`),
-`Lasso` (`L`) — and a last row, **Clear all…**, which asks through the app's confirm dialog and then deletes
+While a tool is armed the trigger is filled with the accent and shows the tool's 12 px icon and name; while
+annotations are hidden (`h`) it carries a struck-through eye — both inside the button's text line, so the toolbar
+keeps its height and gains no control. `e` re-arms the last tool armed by any route (`Distance / angle` until
+then) or disarms the armed one. A row in the Marks or Measurements panel selects its annotation (and a second
+click deselects); the selected row is tinted. Since 2026-12-12 the menu holds four tools — `Distance / angle`
+(`M`), `Arrow + label` (`W`), `Pen` (`B`), `Lasso` (`L`) — a **Hide all** row (`H`), and a last row,
+**Clear all…**, which asks through the app's confirm dialog and then deletes
 every mark and measurement (disabled when there are none). There is no undo for a mark: the app has no core
 undo stack (only extensions keep one), so a mark is removed by its row's ✕.
 
@@ -4728,7 +4759,9 @@ An extension ships with all of these or it does not ship:
 ### 13.5 Keys
 
 **The pool** is `a s d f g n p t z Delete Backspace`, unmodified or with Shift, and nothing else. Every one of
-them is a key `resolveKey` returns `null` for, and none is Space, `Esc`, `+`, `=`, `-`, `_` or `r` — the keys
+them is a key `resolveKey` returns `null` for — except plain `Delete` / `Backspace` **while a core mark or
+measurement is selected** (2026-12-12), when the core deletes it; with no annotation selected they reach the
+extension as before, and selecting an annotation is always an explicit click, and none is Space, `Esc`, `+`, `=`, `-`, `_` or `r` — the keys
 the **engine** binds on the canvas, which no resolver probe would reveal. `modules.test.ts` proves both halves
 against the live resolver rather than against this paragraph.
 

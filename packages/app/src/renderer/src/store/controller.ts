@@ -27,6 +27,7 @@ import type {
   LayerId,
   LayoutKind,
   LoadProgress,
+  AnnotationRef,
   Mark,
   MeshDataset,
   MeshLayer,
@@ -47,7 +48,7 @@ import type {
   VolumeLayer,
 } from '@tetravox/engine';
 import { tractFieldScale } from '@tetravox/engine';
-import { allLooks, thumbKey } from '../lib/looks';
+import { allLooks, orderedLooks, paneBase, pickLook, thumbKey } from '../lib/looks';
 import type { LookId } from '../lib/looks';
 import {
   measurementFocus,
@@ -315,6 +316,7 @@ export class ShellController {
         this.markDirty();
       }),
       engine.on('layers', () => {
+        this.hideNewLayersInCompare();
         this.syncLayers();
         this.refreshThumbnails();
         this.markDirty();
@@ -380,9 +382,17 @@ export class ShellController {
       engine.on('quality', (quality) => store.setState({ quality: quality.name })),
       // Directed task 11: the measurement list. Its own event, so a click in measure mode does not
       // rebuild the layer panel (see `EngineEvents.measurements`).
-      engine.on('measurements', (measurements) => store.setState({ measurements })),
+      engine.on('measurements', (measurements) => {
+        this.notePlaced(measurements);
+        store.setState({ measurements });
+        this.dropStaleSelection();
+      }),
       // 2026-12-12: the marks and the arrow waiting for its label, like `measurements`.
-      engine.on('marks', (marks) => store.setState({ marks })),
+      engine.on('marks', (marks) => {
+        this.notePlaced(marks);
+        store.setState({ marks });
+        this.dropStaleSelection();
+      }),
       engine.on('arrowLabel', (arrowLabel) => store.setState({ arrowLabel })),
       engine.on('error', (error) => this.onEngineError(error)),
       // Modules (2026-08-30, §13.1), appended: §7.5's point tool, forwarded to the module in the
@@ -1497,7 +1507,12 @@ export class ShellController {
 
   setMeasureMode(on: boolean): void {
     this.engine.setMeasureMode(on);
-    this.store.setState({ measureMode: on, markTool: this.engine.markTool() });
+    this.store.setState({
+      measureMode: on,
+      markTool: this.engine.markTool(),
+      ...(on && { lastAnnotationTool: 'measure' as const }),
+    });
+    if (on) this.setAnnotationsHidden(false);
     this.engine.requestRender();
   }
 
@@ -1513,17 +1528,87 @@ export class ShellController {
   }
 
   /**
-   * `Shift+Backspace` / `Shift+Delete`: delete the newest measurement — the last click, undone.
-   *
-   * "Newest" is the store's order, which is the engine's (`Scene.measurements` is newest-last and
-   * the event copies it verbatim), so no timestamp is needed. A measurement still being extended
-   * into an angle is already in the list, so this drops it too — the engine forgets its draft when
-   * the id goes.
+   * `Shift+Backspace` / `Shift+Delete`: delete the newest mark or measurement — the last click,
+   * undone. Each list is newest-last; which of the two tails is newer is the order their ids first
+   * arrived in (`notePlaced`). A measurement still being extended into an angle is already in its
+   * list, so this drops it too.
    */
-  removeLastMeasurement(): void {
-    const last = this.store.getState().measurements.at(-1);
-    if (last !== undefined) this.engine.removeMeasurement(last.id);
+  removeLastAnnotation(): void {
+    const { measurements, marks } = this.store.getState();
+    const m = measurements.at(-1);
+    const k = marks.at(-1);
+    const seq = (id: string | undefined): number =>
+      id === undefined ? -1 : (this.placedAt.get(id) ?? 0);
+    if (m === undefined && k === undefined) return;
+    if (seq(m?.id) >= seq(k?.id)) this.engine.removeMeasurement(m!.id);
+    else this.engine.removeMark(k!.id);
   }
+
+  /** Plain `Delete` / `Backspace` with a selection: the selected mark or measurement goes. */
+  removeSelectedAnnotation(): void {
+    const ref = this.store.getState().annotationSelection;
+    if (ref === null) return;
+    if (ref.kind === 'mark') this.engine.removeMark(ref.id);
+    else this.engine.removeMeasurement(ref.id);
+  }
+
+  /** A click on an annotation, or a Marks / Measure panel row: select it (`null` clears). */
+  selectAnnotation(ref: AnnotationRef | null): void {
+    const current = this.store.getState().annotationSelection;
+    if (current?.id === ref?.id && current?.kind === ref?.kind) return;
+    this.engine.setAnnotationSelection(ref);
+    this.store.setState({ annotationSelection: ref });
+    this.engine.requestRender();
+  }
+
+  /**
+   * A left press on a pane with no tool armed: select the annotation under it, if any, and say
+   * whether one was hit. The press still moves the cursor; a miss clears the selection.
+   */
+  selectAnnotationAt(x: number, y: number): boolean {
+    const { annotationsHidden } = this.store.getState();
+    const ref = annotationsHidden ? null : this.engine.annotationAt(x, y);
+    this.selectAnnotation(ref);
+    return ref !== null;
+  }
+
+  /** `h`: every mark and measurement hidden or shown, in every pane and in captures. */
+  toggleAnnotationsHidden(): void {
+    this.setAnnotationsHidden(!this.store.getState().annotationsHidden);
+  }
+
+  setAnnotationsHidden(hidden: boolean): void {
+    if (hidden === this.store.getState().annotationsHidden) return;
+    this.engine.setAnnotations({ marks: !hidden });
+    this.store.setState({ annotationsHidden: hidden });
+    if (hidden) this.selectAnnotation(null);
+    this.markDirty();
+    this.engine.requestRender();
+  }
+
+  /** `e`: disarm whatever tool is armed, or re-arm the last one (showing annotations again). */
+  toggleDrawing(): void {
+    const { markTool, measureMode, lastAnnotationTool } = this.store.getState();
+    if (markTool !== null) return this.toggleMarkTool(markTool);
+    if (measureMode) return this.setMeasureMode(false);
+    if (lastAnnotationTool === 'measure') this.setMeasureMode(true);
+    else this.toggleMarkTool(lastAnnotationTool);
+  }
+
+  /** First-arrival order of every mark and measurement id, for `removeLastAnnotation`. */
+  private notePlaced(items: readonly { id: string }[]): void {
+    for (const { id } of items) if (!this.placedAt.has(id)) this.placedAt.set(id, ++this.placedSeq);
+  }
+
+  private dropStaleSelection(): void {
+    const { annotationSelection: ref, marks, measurements } = this.store.getState();
+    if (ref === null) return;
+    const list: readonly { id: string }[] = ref.kind === 'mark' ? marks : measurements;
+    if (!list.some((a) => a.id === ref.id)) this.selectAnnotation(null);
+  }
+
+  private placedAt = new Map<string, number>();
+  private placedSeq = 0;
 
   /**
    * §8's panel "Clear all" — and what "New scene" does to measurements.
@@ -1540,12 +1625,16 @@ export class ShellController {
 
   /** `w` / `b` / `l` and their Annotate rows: arm that tool, or disarm it when it is armed. */
   toggleMarkTool(kind: Mark['kind']): void {
-    this.engine.setMarkTool(this.engine.markTool() === kind ? null : kind);
+    const arm = this.engine.markTool() !== kind;
+    this.engine.setMarkTool(arm ? kind : null);
     // Arming displaces measure mode in the engine (§7.5's one armed tool); the projection follows.
     this.store.setState({
       markTool: this.engine.markTool(),
       measureMode: this.engine.measureMode(),
+      ...(arm && { lastAnnotationTool: kind }),
     });
+    // Drawing into a hidden layer would place marks nobody can see.
+    if (arm) this.setAnnotationsHidden(false);
   }
 
   removeMark(id: string): void {
@@ -1947,8 +2036,14 @@ export class ShellController {
         return this.toggleMeasureMode();
       case 'cancelMeasurement':
         return this.cancelMeasurement();
-      case 'removeLastMeasurement':
-        return this.removeLastMeasurement();
+      case 'removeLastAnnotation':
+        return this.removeLastAnnotation();
+      case 'removeSelectedAnnotation':
+        return this.removeSelectedAnnotation();
+      case 'toggleDrawing':
+        return this.toggleDrawing();
+      case 'toggleAnnotationsHidden':
+        return this.toggleAnnotationsHidden();
       case 'toggleMarkTool':
         return this.toggleMarkTool(command.tool);
       case 'resetAll':
@@ -1957,6 +2052,8 @@ export class ShellController {
         return this.togglePaneLink();
       case 'linkAllPanes':
         return this.linkAllPanes();
+      case 'paneLook':
+        return this.applyPaneLook(command.index);
     }
   }
 
@@ -2328,6 +2425,7 @@ export class ShellController {
     this.clearMarks();
     this.engine.setMarkTool(null);
     this.store.setState({ markTool: null });
+    this.setAnnotationsHidden(false);
     // §13.2: an empty scene carries no module blocks, and the slot empties with it. This is also
     // what `applyScene` relies on to start from nothing before it adopts the file's own blocks.
     this.clearModules();
@@ -2546,6 +2644,19 @@ export class ShellController {
     scenePath: string | null,
     resolved: Record<string, string>
   ): Promise<boolean> {
+    this.restoringScene += 1;
+    try {
+      return await this.restoreScene(spec, scenePath, resolved);
+    } finally {
+      this.restoringScene -= 1;
+    }
+  }
+
+  private async restoreScene(
+    spec: ViewSpec,
+    scenePath: string | null,
+    resolved: Record<string, string>
+  ): Promise<boolean> {
     this.newScene();
     const load = new AbortController();
     this.sceneLoad = load;
@@ -2653,6 +2764,7 @@ export class ShellController {
       colorbars: engine.scene.annotations.colorbars,
       scaleBar: engine.scene.annotations.scaleBar,
       orientationCube: engine.scene.annotations.orientationCube,
+      annotationsHidden: engine.scene.annotations.marks === false,
       cursor: engine.scene.cursor,
       layoutKind: engine.scene.layout.kind,
       cells: [...engine.scene.layout.cells],
@@ -4022,39 +4134,125 @@ export class ShellController {
   }
 
   /**
-   * §8's drop on a Compare pane, and its keyboard twin: pane `index` shows `layerId` alone, or with
-   * `add` on top of what it already shows.
+   * §8's drop on a Compare pane, and its keyboard twin. A plain drop **replaces**: pane `index` shows
+   * `layerId` alone, every other look it held is cleared, and the pane is framed on the layer
+   * (`Engine.frameLayer`). `add` (Shift) puts it on top of what the pane shows, view untouched. A
+   * layer hidden in the layer panel is shown again: the drop asked to see it.
    */
   sendLayerToPane(layerId: LayerId, index: number, add = false, look?: LookId): void {
     const id = COMPARE_PANES[index];
     const pane = this.engine.scene.compare?.find((p) => p.id === id);
-    if (id === undefined || pane === undefined) return;
-    const layerVisibility = add
-      ? { ...pane.layerVisibility, [layerId]: true }
-      : Object.fromEntries(this.engine.scene.layers.map((l) => [l.id, l.id === layerId]));
-    // §4.5: a look card writes the pane's own look of that layer; the plain card clears it.
     const layer = this.engine.scene.layers.find((l) => l.id === layerId);
-    const ds = layer && this.engine.scene.datasets.get(layer.datasetId);
-    const display =
-      look === undefined || layer === undefined
-        ? undefined
-        : allLooks(layer, ds).find((l) => l.id === look)?.display;
+    if (id === undefined || pane === undefined || layer === undefined) return;
+    const ds = this.engine.scene.datasets.get(layer.datasetId);
+    // §4.5: a look card writes the pane's own look of that layer; the plain card clears it.
+    const display = pickLook(
+      add ? pane.layerDisplay?.[layerId] : undefined,
+      look === undefined ? undefined : allLooks(layer, ds).find((l) => l.id === look)
+    );
     this.markDirty();
-    this.engine.setView(id, {
-      layerVisibility,
-      layerDisplay: withLook(pane.layerDisplay, layerId, display),
+    if (!layer.visible) this.engine.updateLayer(layerId, { visible: true });
+    if (add) {
+      this.engine.setView(id, {
+        layerVisibility: { ...pane.layerVisibility, [layerId]: true },
+        layerDisplay: withLook(pane.layerDisplay, layerId, display),
+      });
+    } else {
+      this.engine.setView(id, {
+        layerVisibility: Object.fromEntries(
+          this.engine.scene.layers.map((l) => [l.id, l.id === layerId])
+        ),
+        layerDisplay: display === undefined ? undefined : { [layerId]: display },
+      });
+      this.engine.frameLayer(id, layerId);
+    }
+    this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
+  }
+
+  /** §8: a Compare pane's badge × — back to the layer's own look in that pane, opacity kept. */
+  clearPaneLook(viewId: ViewId, layerId: LayerId): void {
+    this.setPaneLook(viewId, layerId, null);
+  }
+
+  /** §8: a Compare pane's Look menu — that layer in `look` there, or `null` for its own look. */
+  setPaneLook(viewId: ViewId, layerId: LayerId, look: LookId | null): void {
+    const pane = this.engine.scene.compare?.find((p) => p.id === viewId);
+    const layer = this.engine.scene.layers.find((l) => l.id === layerId);
+    if (pane === undefined || layer === undefined) return;
+    const ds = this.engine.scene.datasets.get(layer.datasetId);
+    const own = pane.layerDisplay?.[layerId];
+    const next = pickLook(
+      own,
+      look === null ? undefined : orderedLooks(layer, ds).find((l) => l.id === look)
+    );
+    this.markDirty();
+    this.engine.setView(viewId, { layerDisplay: withLook(pane.layerDisplay, layerId, next) });
+    this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
+  }
+
+  /**
+   * §8's digits in Compare: `0` the active pane's base volume in its own look, `n` its `n`-th look in
+   * the Look menu's order. Nothing outside Compare or past the list.
+   */
+  applyPaneLook(n: number): void {
+    const { layoutKind, activeViewId, layers, datasets } = this.store.getState();
+    const pane = this.engine.scene.compare?.find((p) => p.id === activeViewId);
+    if (layoutKind !== 'compare' || pane === undefined) return;
+    const base = paneBase(pane, layers, datasets);
+    if (base === undefined) return;
+    const look =
+      n === 0
+        ? null
+        : orderedLooks(
+            base,
+            datasets.find((d) => d.id === base.datasetId)
+          )[n - 1]?.id;
+    if (look !== undefined) this.setPaneLook(pane.id, base.id, look);
+  }
+
+  /** §8: an added layer's opacity slider in a Compare pane header (§4.5's per-pane `opacity`). */
+  setPaneOpacity(viewId: ViewId, layerId: LayerId, opacity: number): void {
+    const pane = this.engine.scene.compare?.find((p) => p.id === viewId);
+    if (pane === undefined) return;
+    const own = pane.layerDisplay?.[layerId];
+    this.markDirty();
+    this.engine.setView(viewId, {
+      layerDisplay: withLook(pane.layerDisplay, layerId, {
+        ...own,
+        opacity: Math.max(0, Math.min(1, opacity)),
+      }),
     });
     this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
   }
 
-  /** §8: a Compare pane's badge × — back to the layer's own look in that pane. */
-  clearPaneLook(viewId: ViewId, layerId: LayerId): void {
-    const pane = this.engine.scene.compare?.find((p) => p.id === viewId);
-    if (pane?.layerDisplay?.[layerId] === undefined) return;
-    this.markDirty();
-    this.engine.setView(viewId, { layerDisplay: withLook(pane.layerDisplay, layerId, undefined) });
+  /**
+   * §8: a layer that appears after a Compare pane was given its layers (an open, a module, a
+   * derived layer) is hidden there — a pane that was asked for one scan keeps showing one scan.
+   * Not during a scene load, which restores each pane's own `layerVisibility`.
+   */
+  private hideNewLayersInCompare(): void {
+    const ids = this.engine.scene.layers.map((l) => l.id);
+    const known = this.knownLayerIds;
+    this.knownLayerIds = new Set(ids);
+    if (this.restoringScene > 0) return;
+    const fresh = ids.filter((id) => !known.has(id));
+    if (fresh.length === 0) return;
+    for (const pane of this.engine.scene.compare ?? []) {
+      if (pane.layerVisibility === undefined) continue;
+      const missing = fresh.filter((id) => !(id in pane.layerVisibility!));
+      if (missing.length === 0) continue;
+      this.engine.setView(pane.id, {
+        layerVisibility: {
+          ...pane.layerVisibility,
+          ...Object.fromEntries(missing.map((id) => [id, false])),
+        },
+      });
+    }
     this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
   }
+
+  private knownLayerIds = new Set<LayerId>();
+  private restoringScene = 0;
 
   /** Settles when the Compare strip has every thumbnail it is drawing; a window capture waits on it. */
   async thumbnailsSettled(): Promise<void> {
@@ -4103,8 +4301,8 @@ export class ShellController {
           const cards = [undefined, ...allLooks(layer, ds)];
           for (const look of cards) {
             const blob = await this.engine.layerThumbnail(layer.id, {
-              width: (look === undefined ? 96 : 64) * dpr,
-              height: (look === undefined ? 64 : 43) * dpr,
+              width: (look === undefined ? 96 : 80) * dpr,
+              height: (look === undefined ? 64 : 54) * dpr,
               ...(look !== undefined && { display: look.display }),
             });
             if (blob === null) continue;

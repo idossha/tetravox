@@ -461,6 +461,81 @@ describe('automatic update notices open the Software Update dialog (§12.4)', ()
   });
 });
 
+describe('annotation keys (2026-12-12): e, h, Delete with a selection, Shift+⌫ across kinds', () => {
+  const mark = (engine: NoGlEngine): string =>
+    engine.addMark({
+      kind: 'pen',
+      points: [
+        [0, 0, 0],
+        [1, 1, 0],
+      ],
+      normal: [0, 0, 1],
+    }).id;
+  const measure = (engine: NoGlEngine): string =>
+    engine.addMeasurement({
+      kind: 'distance',
+      points: [
+        [0, 0, 0],
+        [3, 0, 0],
+      ],
+    }).id;
+
+  it('Shift+⌫ removes whichever kind was placed last', () => {
+    const { engine, store, controller } = harness();
+    const m1 = measure(engine);
+    const k1 = mark(engine);
+    const m2 = measure(engine);
+    controller.runCommand({ kind: 'removeLastAnnotation' });
+    expect(store.getState().measurements.map((m) => m.id)).toEqual([m1]);
+    controller.runCommand({ kind: 'removeLastAnnotation' });
+    expect(store.getState().marks).toEqual([]);
+    expect(store.getState().measurements.map((m) => m.id)).toEqual([m1]);
+    void k1;
+    void m2;
+  });
+
+  it('Delete removes the selection and only the selection; removing it clears the selection', () => {
+    const { engine, store, controller } = harness();
+    const k = mark(engine);
+    const m = measure(engine);
+    controller.runCommand({ kind: 'removeSelectedAnnotation' });
+    expect(store.getState().marks).toHaveLength(1);
+    expect(store.getState().measurements).toHaveLength(1);
+    controller.selectAnnotation({ kind: 'mark', id: k });
+    controller.runCommand({ kind: 'removeSelectedAnnotation' });
+    expect(store.getState().marks).toEqual([]);
+    expect(store.getState().measurements.map((x) => x.id)).toEqual([m]);
+    expect(store.getState().annotationSelection).toBeNull();
+  });
+
+  it('h hides every annotation in the scene and clears the selection; arming a tool shows them', () => {
+    const { engine, store, controller } = harness();
+    const k = mark(engine);
+    controller.selectAnnotation({ kind: 'mark', id: k });
+    controller.runCommand({ kind: 'toggleAnnotationsHidden' });
+    expect(engine.scene.annotations.marks).toBe(false);
+    expect(store.getState().annotationsHidden).toBe(true);
+    expect(store.getState().annotationSelection).toBeNull();
+    controller.runCommand({ kind: 'toggleMarkTool', tool: 'lasso' });
+    expect(engine.scene.annotations.marks).toBe(true);
+    expect(store.getState().annotationsHidden).toBe(false);
+  });
+
+  it('e re-arms the last tool armed by any route, and disarms whatever is armed', () => {
+    const { store, controller } = harness();
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().measureMode).toBe(true);
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().measureMode).toBe(false);
+    controller.runCommand({ kind: 'toggleMarkTool', tool: 'pen' });
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().markTool).toBeNull();
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().markTool).toBe('pen');
+    expect(store.getState().measureMode).toBe(false);
+  });
+});
+
 describe('deleting measurements (§8 panel, §7.5 Shift+⌫)', () => {
   const place = (engine: NoGlEngine, x: number): string =>
     engine.addMeasurement({
@@ -477,13 +552,13 @@ describe('deleting measurements (§8 panel, §7.5 Shift+⌫)', () => {
     const second = place(engine, 2);
     expect(store.getState().measurements.map((m) => m.id)).toEqual([first, second]);
 
-    controller.runCommand({ kind: 'removeLastMeasurement' });
+    controller.runCommand({ kind: 'removeLastAnnotation' });
     // Newest-last is the engine's order, so "last" is the second one placed, never the first.
     expect(store.getState().measurements.map((m) => m.id)).toEqual([first]);
-    controller.runCommand({ kind: 'removeLastMeasurement' });
+    controller.runCommand({ kind: 'removeLastAnnotation' });
     expect(store.getState().measurements).toEqual([]);
     // Nothing left: the key must not throw — a keyboard user leans on it.
-    expect(() => controller.runCommand({ kind: 'removeLastMeasurement' })).not.toThrow();
+    expect(() => controller.runCommand({ kind: 'removeLastAnnotation' })).not.toThrow();
   });
 
   it('Clear all empties the list, the engine, and what `serialize()` writes (§4.6)', () => {

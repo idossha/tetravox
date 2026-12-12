@@ -213,6 +213,98 @@ test.describe('the Annotate menu’s mark tools (real engine)', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('e re-arms the last tool and lights the trigger; h hides everything and marks the trigger', async () => {
+    const trigger = page.locator('[data-testid="annotate-menu"]');
+    await page.locator('[data-testid="shell"]').click({ position: { x: 5, y: 400 } });
+    await page.keyboard.press('b');
+    await page.keyboard.press('b');
+    await expect(trigger).toHaveText('Annotate ▾');
+    await page.keyboard.press('e');
+    await expect(trigger).toHaveText('Pen ▾');
+    await expect(trigger).toHaveAttribute('data-armed', 'pen');
+    await expect(trigger).toHaveClass(/tvx-btn-drawing/);
+    // Caps Lock: `E` is the same key, not a second binding.
+    await page.keyboard.press('Shift+E');
+    await expect(trigger).toHaveText('Annotate ▾');
+
+    await page.keyboard.press('h');
+    await expect(trigger).toHaveAttribute('data-hidden', 'true');
+    await expect(page.locator('[data-testid="annotate-hidden"]')).toBeVisible();
+    expect(await page.evaluate(() => window.__tetravox?.engine?.scene.annotations.marks)).toBe(
+      false
+    );
+    // Arming a tool shows them again: nobody draws into a hidden layer.
+    await page.keyboard.press('e');
+    await expect(trigger).not.toHaveAttribute('data-hidden', 'true');
+    await page.keyboard.press('e');
+    await page.locator('[data-testid="annotate-menu"]').click();
+    await page.locator('[data-testid="annotate-menu-hide"]').click();
+    await expect(trigger).toHaveAttribute('data-hidden', 'true');
+    await page.keyboard.press('H');
+    await expect(trigger).not.toHaveAttribute('data-hidden', 'true');
+  });
+
+  test('a click with no tool armed selects a stroke; Delete removes it; ⇧⌫ takes the newest of either kind', async () => {
+    const selection = () =>
+      page.evaluate(() => window.__tetravox?.store.getState().annotationSelection ?? null);
+    await page.keyboard.press('b');
+    await drag(page, [
+      [0.25, 0.4],
+      [0.5, 0.45],
+      [0.6, 0.6],
+    ]);
+    await expect.poll(async () => (await marks(page)).length).toBe(1);
+    const pen = (await marks(page))[0]!;
+    await page.keyboard.press('b');
+
+    // Plain Delete with nothing selected is not core's: nothing is removed.
+    await page.keyboard.press('Delete');
+    expect(await marks(page)).toHaveLength(1);
+
+    const box = (await page.locator('[data-testid="engine-canvas"]').boundingBox())!;
+    await page.mouse.click(box.x + (box.width / 2) * 0.5, box.y + (box.height / 2) * 0.45);
+    await expect.poll(selection).toEqual({ kind: 'mark', id: pen.id });
+    await expect(page.locator(`[data-testid="mark-row-${pen.id}"]`)).toHaveAttribute(
+      'data-selected',
+      'true'
+    );
+    // A press away from it clears the selection.
+    await page.mouse.click(box.x + (box.width / 2) * 0.9, box.y + (box.height / 2) * 0.1);
+    await expect.poll(selection).toBeNull();
+    // The panel row selects it too; Backspace removes it.
+    await page.click(`[data-testid="mark-select-${pen.id}"]`);
+    await expect.poll(selection).toEqual({ kind: 'mark', id: pen.id });
+    await page.keyboard.press('Backspace');
+    await expect.poll(async () => (await marks(page)).length).toBe(0);
+    await expect.poll(selection).toBeNull();
+
+    // ⇧⌫: a pen stroke, then a measurement — the measurement goes first, then the stroke.
+    await page.keyboard.press('b');
+    await drag(page, [
+      [0.25, 0.4],
+      [0.5, 0.45],
+    ]);
+    await expect.poll(async () => (await marks(page)).length).toBe(1);
+    await page.keyboard.press('b');
+    await page.evaluate(() =>
+      window.__tetravox?.engine?.addMeasurement({
+        kind: 'distance',
+        points: [
+          [0, 0, 0],
+          [3, 4, 0],
+        ],
+      })
+    );
+    const measurements = () =>
+      page.evaluate(() => window.__tetravox?.store.getState().measurements.length ?? -1);
+    await expect.poll(measurements).toBe(1);
+    await page.keyboard.press('Shift+Backspace');
+    await expect.poll(measurements).toBe(0);
+    expect(await marks(page)).toHaveLength(1);
+    await page.keyboard.press('Shift+Backspace');
+    await expect.poll(async () => (await marks(page)).length).toBe(0);
+  });
+
   test('a mark tool armed does not grow the toolbar', async () => {
     const rows = (): Promise<number> =>
       page.evaluate(() => {
@@ -233,6 +325,14 @@ test.describe('the Annotate menu’s mark tools (real engine)', () => {
       await expect.poll(rows, `${width}×${height}`).toBe(expected);
       await pickRow(page, 'lasso');
       expect(await rows(), `${width}×${height}, lasso armed`).toBe(expected);
+      // Lit and marked hidden at once: still the same rows, and the trigger keeps its height.
+      const before = (await page.locator('[data-testid="annotate-menu"]').boundingBox())!.height;
+      await page.keyboard.press('h');
+      expect(await rows(), `${width}×${height}, lasso armed, hidden`).toBe(expected);
+      expect((await page.locator('[data-testid="annotate-menu"]').boundingBox())!.height).toBe(
+        before
+      );
+      await page.keyboard.press('h');
       await pickRow(page, 'lasso');
     }
   });

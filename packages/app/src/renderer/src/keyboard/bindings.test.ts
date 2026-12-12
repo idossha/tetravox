@@ -53,17 +53,22 @@ function reachableCommandKinds(): Set<Command['kind']> {
   ];
   const printable = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
   const kinds = new Set<Command['kind']>();
+  // Every app state a chord can depend on (2026-12-12), so a context-only command is reachable.
+  const contexts = [{}, { compare: true }, { annotationSelected: true }];
   for (const key of [...printable, ...named]) {
     for (const modifier of ['none', 'ctrl', 'meta', 'shift', 'alt'] as const) {
-      const command = resolveKey({
-        key,
-        ctrlKey: modifier === 'ctrl',
-        metaKey: modifier === 'meta',
-        shiftKey: modifier === 'shift',
-        altKey: modifier === 'alt',
-        editable: false,
-      });
-      if (command !== null) kinds.add(command.kind);
+      for (const context of contexts) {
+        const command = resolveKey({
+          key,
+          ctrlKey: modifier === 'ctrl',
+          metaKey: modifier === 'meta',
+          shiftKey: modifier === 'shift',
+          altKey: modifier === 'alt',
+          editable: false,
+          ...context,
+        });
+        if (command !== null) kinds.add(command.kind);
+      }
     }
   }
   return kinds;
@@ -96,6 +101,46 @@ describe('the generated key sheet', () => {
     const presets = keyBindingSections().find((s) => s.title === 'Camera presets');
     expect(presets?.bindings).toHaveLength(Object.keys(PRESET_KEYS).length);
     expect(presets?.bindings.every((b) => b.kind === 'cameraPreset')).toBe(true);
+  });
+
+  it('gives the digits to the active pane’s look in Compare, and to the camera elsewhere', () => {
+    const at = (key: string, compare: boolean) =>
+      resolveKey({
+        key,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        editable: false,
+        compare,
+      });
+    expect(at('2', false)).toEqual({ kind: 'cameraPreset', preset: 'P' });
+    expect(at('2', true)).toEqual({ kind: 'paneLook', index: 2 });
+    expect(at('0', true)).toEqual({ kind: 'paneLook', index: 0 });
+    expect(at('0', false)).toBeNull();
+    expect(at('7', true)).toBeNull();
+  });
+
+  it('gives plain Delete / Backspace to the core only while an annotation is selected (§13.5)', () => {
+    const at = (key: string, annotationSelected: boolean, shiftKey = false) =>
+      resolveKey({
+        key,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey,
+        altKey: false,
+        editable: false,
+        annotationSelected,
+      });
+    for (const key of ['Delete', 'Backspace']) {
+      expect(at(key, false)).toBeNull();
+      expect(at(key, true)).toEqual({ kind: 'removeSelectedAnnotation' });
+      expect(at(key, false, true)).toEqual({ kind: 'removeLastAnnotation' });
+    }
+    // Caps Lock sends `E` / `H` without Shift: the same command, not a second binding.
+    for (const key of ['e', 'E']) expect(at(key, false)).toEqual({ kind: 'toggleDrawing' });
+    for (const key of ['h', 'H'])
+      expect(at(key, false)).toEqual({ kind: 'toggleAnnotationsHidden' });
   });
 
   it('separates the two arrow meanings §7.5 lists separately', () => {

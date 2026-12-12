@@ -20,6 +20,7 @@ export function MarksPanel(): React.JSX.Element | null {
   const controller = useController();
   const marks = useUi((s) => s.marks);
   const markTool = useUi((s) => s.markTool);
+  const selected = useUi((s) => s.annotationSelection);
 
   if (marks.length === 0 && markTool === null) return null;
 
@@ -37,28 +38,49 @@ export function MarksPanel(): React.JSX.Element | null {
         </p>
       ) : (
         <ul className="flex flex-col gap-0.5">
-          {marks.map((m) => (
-            <li
-              key={m.id}
-              data-testid={`mark-row-${m.id}`}
-              data-mark-kind={m.kind}
-              className="flex items-center gap-1.5 text-[11px]"
-            >
-              <span className="w-10 shrink-0 text-tvx-dim">{KIND[m.kind]}</span>
-              <span data-testid={`mark-detail-${m.id}`} className="flex-1 truncate tabular-nums">
-                {detail(m)}
-              </span>
-              <button
-                type="button"
-                data-testid={`mark-delete-${m.id}`}
-                className="tvx-btn"
-                aria-label={`Delete ${KIND[m.kind].toLowerCase()}`}
-                onClick={() => controller.removeMark(m.id)}
+          {marks.map((m) => {
+            const on = selected?.kind === 'mark' && selected.id === m.id;
+            return (
+              <li
+                key={m.id}
+                data-testid={`mark-row-${m.id}`}
+                data-mark-kind={m.kind}
+                data-selected={on ? 'true' : undefined}
+                className={
+                  'flex items-center gap-1.5 rounded text-[11px] ' +
+                  (on ? 'bg-tvx-accent-surface' : '')
+                }
               >
-                ✕
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  data-testid={`mark-select-${m.id}`}
+                  aria-pressed={on}
+                  title="Select it (Delete removes it)"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  onClick={() =>
+                    controller.selectAnnotation(on ? null : { kind: 'mark', id: m.id })
+                  }
+                >
+                  <span className="w-10 shrink-0 text-tvx-dim">{KIND[m.kind]}</span>
+                  <span
+                    data-testid={`mark-detail-${m.id}`}
+                    className="flex-1 truncate tabular-nums"
+                  >
+                    {detail(m)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`mark-delete-${m.id}`}
+                  className="tvx-btn"
+                  aria-label={`Delete ${KIND[m.kind].toLowerCase()}`}
+                  onClick={() => controller.removeMark(m.id)}
+                >
+                  ✕
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

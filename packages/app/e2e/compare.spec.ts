@@ -188,14 +188,20 @@ test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by
           .scale,
       id
     );
+    const camera3d = await page.evaluate(() => window.__tetravox!.engine!.scene.view3d.camera);
     await page.getByTestId('layout-compare').click();
     const look = (name: string) => page.getByTestId(`compare-look-${id}-${name}`);
 
-    // `ct_shafts.nii.gz` has no air (every voxel ≥ 0), so the percentile looks come first and the
-    // CT ones are one click away — a cropped CT still reaches them.
-    await expect(look('contrast')).toBeVisible();
-    await expect(look('bone')).toHaveCount(0);
+    // One card per layer; its looks open under it, as two labelled rows. `ct_shafts.nii.gz` has no
+    // air (every voxel ≥ 0), so the Auto row comes first — and a cropped CT still has the CT row.
+    await expect(look('contrast')).toHaveCount(0);
     await page.getByTestId(`compare-looks-${id}`).click();
+    const rows = page.locator(`[data-testid^="compare-lookset-${id}-"]`);
+    expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).toEqual([
+      `compare-lookset-${id}-auto`,
+      `compare-lookset-${id}-ct`,
+    ]);
+    await expect(look('contrast')).toBeVisible();
     for (const name of ['brain', 'soft-tissue', 'bone', 'bone-mip']) {
       await expect(look(name)).toBeVisible();
       // Each card is the engine's thumbnail in that look.
@@ -208,12 +214,14 @@ test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by
         )
         .toBe(true);
     }
-    await expect(look('contrast')).toHaveCount(0);
 
     const grid = page.getByTestId('view-grid');
     const box = (await grid.boundingBox())!;
     await look('bone').dragTo(grid, { targetPosition: { x: box.width * 0.25, y: box.height / 2 } });
     expect(await paneLook(page, 'compare-a', id)).toEqual({ scale: BONE, colormap: 'gray' });
+    // A drop closes the flyout; its button opens it again.
+    await expect(look('bone')).toHaveCount(0);
+    await page.getByTestId(`compare-looks-${id}`).click();
     await look('soft-tissue').focus();
     await page.keyboard.press('Digit2');
     expect(await paneLook(page, 'compare-b', id)).toEqual({ scale: SOFT, colormap: 'gray' });
@@ -246,6 +254,9 @@ test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by
     await expect(page.getByTestId(`compare-look-badge-compare-a-${id}`)).toHaveText('· Bone MIP');
 
     // Back to the layer's own look: the badge's ×, and the plain card.
+    // Esc closes the looks flyout from inside it, uncovering the pane headers.
+    await page.keyboard.press('Escape');
+    await expect(look('bone')).toHaveCount(0);
     await page.getByTestId(`compare-look-clear-compare-a-${id}`).click();
     expect(await paneLook(page, 'compare-a', id)).toBeUndefined();
     await expect(page.getByTestId(`compare-look-badge-compare-a-${id}`)).toHaveCount(0);
@@ -253,9 +264,257 @@ test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by
     await page.keyboard.press('Digit2');
     expect(await paneLook(page, 'compare-b', id)).toBeUndefined();
     await expect(page.getByTestId(`volume-look-note-${id}`)).toHaveCount(0);
+
+    // The pane's Look menu, and the digits on the active pane: Auto's two, then the CT four.
+    const menu = page.getByTestId('compare-pane-look-compare-b');
+    await expect(menu).toHaveValue('');
+    await menu.selectOption('bone');
+    expect(await paneLook(page, 'compare-b', id)).toEqual({ scale: BONE, colormap: 'gray' });
+    await page.evaluate(() => window.__tetravox!.controller!.setActiveView('compare-a'));
+    await page.locator('[data-testid="shell"]').click({ position: { x: 5, y: 400 } });
+    await page.keyboard.press('4');
+    expect(await paneLook(page, 'compare-a', id)).toEqual({ scale: SOFT, colormap: 'gray' });
+    await expect(page.getByTestId('compare-pane-look-compare-a')).toHaveValue('soft-tissue');
+    // …and they never reach the 3D camera presets they mean elsewhere.
+    expect(await page.evaluate(() => window.__tetravox!.engine!.scene.view3d.camera)).toEqual(
+      camera3d
+    );
+    await page.keyboard.press('0');
+    expect(await paneLook(page, 'compare-a', id)).toBeUndefined();
+    expect(await paneLook(page, 'compare-b', id)).toEqual({ scale: BONE, colormap: 'gray' });
     expect(errors).toEqual([]);
   } finally {
     await app.close();
+  }
+});
+
+/** A Compare pane's view state, read straight off the engine. */
+async function pane(page: Page, viewId: string) {
+  return page.evaluate((v) => {
+    const p = window.__tetravox!.engine!.views.find((x) => x.id === v) as {
+      mode: string;
+      camera: { center: number[]; mmPerPx: number };
+      layerVisibility?: Record<string, boolean>;
+      layerDisplay?: Record<string, { opacity?: number }>;
+    };
+    return JSON.parse(JSON.stringify(p)) as typeof p;
+  }, viewId);
+}
+
+/**
+ * The drop audit (2026-12-12): every way a scan reaches a Compare pane, against what the pane then
+ * draws. A plain drop replaces what the pane held and frames the scan; Shift adds it, view kept;
+ * the layer's eye and the layers opened later cannot make a pane draw something other than what
+ * its header names; and the 2×2 views are untouched by any of it.
+ */
+test('Compare drops: replace frames, Shift adds with its own opacity, nothing leaks in', async () => {
+  const target = test.info().project.name as LaunchTarget;
+  const unavailable = target === 'packaged' ? packagedUnavailable() : null;
+  test.skip(unavailable !== null, unavailable ?? '');
+  // A points-only electrode net (a Gmsh parsed view, SP primitives only): its dataset has no
+  // triangles, which is what once left its thumbnail black.
+  const dir = mkdtempSync(join(tmpdir(), 'tetravox-compare-geo-'));
+  const geo = join(dir, 'scalp.geo');
+  const sp = Array.from({ length: 16 }, (_, i) => {
+    const a = (2 * Math.PI * i) / 16;
+    return `SP(${(80 * Math.cos(a)).toFixed(2)}, ${(80 * Math.sin(a)).toFixed(2)}, ${40 + (i % 4) * 10}){0};`;
+  });
+  writeFileSync(geo, `View "net" {\n${sp.join('\n')}\n};\n`);
+  const app = await launchApp(target, { search: 'engine=real', args: [RAMP, WHITE, geo] });
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      () => (window.__tetravox?.store.getState().layers.length ?? 0) === 3
+    );
+    const ids = await page.evaluate(() =>
+      Object.fromEntries(
+        window.__tetravox!.store.getState().layers.map((l) => [l.name, l.id] as const)
+      )
+    );
+    const RAMP_ID = ids['vol_i16.nii.gz']!;
+    const WHITE_ID = ids['vol_f32.nii.gz']!;
+    const NET_ID = ids['scalp.geo']!;
+    expect(NET_ID).toBeDefined();
+    await page.getByTestId('layout-compare').click();
+
+    // The strip: one same-size card per layer, in one row.
+    const cards = page.locator('[data-testid^="compare-thumb-"]');
+    await expect(cards).toHaveCount(3);
+    const boxes = await cards.evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return [Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+      })
+    );
+    expect(new Set(boxes.map((b) => b.join(','))).size).toBe(1);
+    expect(boxes[0]!.slice(1)).toEqual([96, 64]);
+    // No RAD/NEU badge, no pane chrome on a card: §4.7's thumbnails are the layer alone.
+
+    // The net's card shows its points, counted in the image the card actually shows. Framed on the
+    // points (176 mm with the 4 mm radius) over 94 % of 64 px, a 4 mm radius is ≥ 1.37 px: each of
+    // the 16 spheres has a lit core of at least half that radius, π · 0.68² ≈ 1.5 px — 24 in all.
+    const netImg = page.getByTestId(`compare-thumb-${NET_ID}`).locator('img');
+    await expect(netImg).toHaveJSProperty('complete', true);
+    const yellow = await netImg.evaluate((img: HTMLImageElement) => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i]! > 120 && d[i + 1]! > 90 && d[i + 2]! < 90 && d[i]! > d[i + 2]! + 60) n += 1;
+      }
+      return n;
+    });
+    expect(yellow, 'point-colour pixels in the net’s card').toBeGreaterThanOrEqual(24);
+
+    const card = (id: string) => page.getByTestId(`compare-thumb-${id}`);
+    const grid = page.getByTestId('view-grid');
+    const gbox = (await grid.boundingBox())!;
+    const left = { x: gbox.width * 0.25, y: gbox.height / 2 };
+
+    // The drop target says what a drop would do, and Shift turns Replace into Add.
+    const dt = await page.evaluateHandle((id) => {
+      const t = new DataTransfer();
+      t.setData('application/x-tetravox-layer', id);
+      return t;
+    }, WHITE_ID);
+    const at = { clientX: gbox.x + gbox.width * 0.75, clientY: gbox.y + gbox.height / 2 };
+    await grid.dispatchEvent('dragover', { dataTransfer: dt, ...at });
+    await expect(page.getByTestId('compare-drop-compare-b')).toHaveAttribute(
+      'data-drop',
+      'replace'
+    );
+    await expect(page.getByTestId('compare-drop-compare-b')).toContainText('Replace pane 2');
+    await grid.dispatchEvent('dragover', { dataTransfer: dt, shiftKey: true, ...at });
+    await expect(page.getByTestId('compare-drop-compare-b')).toHaveAttribute('data-drop', 'add');
+    await grid.dispatchEvent('dragleave', { dataTransfer: dt, relatedTarget: null });
+    await expect(page.getByTestId('compare-drop-compare-b')).toHaveCount(0);
+
+    // A pane zoomed far in on empty space, with a look on the ramp and an orientation of its own.
+    await page.getByTestId('compare-mode-compare-a').selectOption('axial');
+    const lost = { center: [900, 900], mmPerPx: 0.02 };
+    await page.evaluate(
+      ([rampId, camera]) => {
+        const engine = window.__tetravox!.engine!;
+        engine.setView('compare-a', {
+          camera: camera as never,
+          layerDisplay: { [rampId as string]: { colormap: 'hot' } },
+        });
+      },
+      [RAMP_ID, lost] as const
+    );
+
+    // Plain drop: the white volume alone, the ramp's look gone, framed, the orientation kept.
+    await card(WHITE_ID).dragTo(grid, { targetPosition: left });
+    let a = await pane(page, 'compare-a');
+    expect(a.layerVisibility).toEqual({ [RAMP_ID]: false, [WHITE_ID]: true, [NET_ID]: false });
+    expect(a.layerDisplay).toBeUndefined();
+    expect(a.mode).toBe('axial');
+    // Framed: the white volume's axial extent spans the pane's limiting side, to within the header
+    // and the 94 % fill (`docs/ARCHITECTURE.md` §4.7), wherever the pane had been.
+    const fit = await page.evaluate((id) => {
+      const engine = window.__tetravox!.engine!;
+      const ds = engine.scene.datasets.get(
+        engine.scene.layers.find((l) => l.id === id)!.datasetId
+      )!;
+      const [dx, dy] = [0, 1].map((i) => ds.bounds.max[i]! - ds.bounds.min[i]!);
+      const cell = document.querySelector('[data-testid="view-cell-compare-a"]')!;
+      const r = cell.getBoundingClientRect();
+      const px = window.devicePixelRatio;
+      return Math.max(dx! / (r.width * px), dy! / (r.height * px));
+    }, WHITE_ID);
+    expect(a.camera.mmPerPx / fit).toBeGreaterThan(1);
+    expect(a.camera.mmPerPx / fit).toBeLessThan(1.15);
+    expect(a.camera.center).not.toEqual(lost.center);
+    const framed = a.camera;
+
+    // Shift-drop: the ramp on top, view untouched, and one opacity slider for the upper volume.
+    await page.keyboard.down('Shift');
+    await card(RAMP_ID).dragTo(grid, { targetPosition: left });
+    await page.keyboard.up('Shift');
+    a = await pane(page, 'compare-a');
+    expect(a.layerVisibility).toEqual({ [RAMP_ID]: true, [WHITE_ID]: true, [NET_ID]: false });
+    expect(a.camera).toEqual(framed);
+    const sliders = page.locator('[data-testid^="compare-opacity-compare-a-"]');
+    await expect(sliders).toHaveCount(1);
+    const upper = (await sliders.getAttribute('data-testid'))!.replace(
+      'compare-opacity-compare-a-',
+      ''
+    );
+    await sliders.fill('0.3');
+    a = await pane(page, 'compare-a');
+    expect(a.layerDisplay?.[upper]?.opacity).toBeCloseTo(0.3, 5);
+    // The layer's own opacity is not the pane's.
+    expect(
+      await page.evaluate(
+        (id) => window.__tetravox!.engine!.scene.layers.find((l) => l.id === id)!.opacity,
+        upper
+      )
+    ).toBe(1);
+
+    // A layer hidden in the layer panel and then dropped is shown: the drop asked to see it.
+    await page.evaluate((id) => window.__tetravox!.controller!.toggleVisible(id), WHITE_ID);
+    await card(WHITE_ID).focus();
+    await page.keyboard.press('Digit2');
+    expect(
+      await page.evaluate(
+        (id) => window.__tetravox!.engine!.scene.layers.find((l) => l.id === id)!.visible,
+        WHITE_ID
+      )
+    ).toBe(true);
+    expect((await pane(page, 'compare-b')).layerVisibility?.[WHITE_ID]).toBe(true);
+
+    // A layer that appears later stays out of both panes.
+    const extra = await page.evaluate((id) => {
+      const engine = window.__tetravox!.engine!;
+      const ds = engine.scene.layers.find((l) => l.id === id)!.datasetId;
+      return engine.addLayer({ datasetId: ds, kind: 'volume' } as never).id;
+    }, RAMP_ID);
+    expect((await pane(page, 'compare-a')).layerVisibility?.[extra]).toBe(false);
+    expect((await pane(page, 'compare-b')).layerVisibility?.[extra]).toBe(false);
+
+    // A, B, A on one pane: the last one alone, nothing left over from the others.
+    for (const id of [RAMP_ID, WHITE_ID, RAMP_ID]) {
+      await card(id).focus();
+      await page.keyboard.press('Digit1');
+    }
+    a = await pane(page, 'compare-a');
+    expect(Object.entries(a.layerVisibility!).filter(([, on]) => on)).toEqual([[RAMP_ID, true]]);
+    expect(a.layerDisplay).toBeUndefined();
+
+    // A point set alone: no Look menu, since it has no looks; its card is marked 2.
+    await card(NET_ID).focus();
+    await page.keyboard.press('Digit2');
+    await expect(page.getByTestId('compare-pane-look-compare-b')).toHaveCount(0);
+    await expect(card(NET_ID)).toHaveAttribute('data-shown', '2');
+    await expect(page.getByTestId('compare-layers-compare-b')).toHaveText('scalp.geo');
+
+    // Pane identity: the numbers on the headers, the active one filled.
+    await expect(page.getByTestId('compare-pane-number-compare-a')).toHaveText('1');
+    await page.evaluate(() => window.__tetravox!.controller!.setActiveView('compare-b'));
+    await expect(page.getByTestId('compare-pane-number-compare-b')).toHaveAttribute(
+      'title',
+      'Pane 2 (active)'
+    );
+
+    // The 2×2 views carry no pane visibility: every layer still draws there.
+    await page.getByTestId('layout-2x2').click();
+    expect(
+      await page.evaluate(() =>
+        window
+          .__tetravox!.engine!.views.filter((v) => !v.id.startsWith('compare-'))
+          .every((v) => (v as { layerVisibility?: unknown }).layerVisibility === undefined)
+      )
+    ).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

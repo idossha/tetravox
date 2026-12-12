@@ -115,6 +115,10 @@ body {
   .tvx-btn-on {
     @apply border-tvx-accent bg-tvx-accent-surface text-tvx-text;
   }
+  /** The Annotate trigger while drawing (2026-12-12): the accent itself, so it reads from afar. */
+  .tvx-btn-drawing {
+    @apply border-tvx-accent bg-tvx-accent text-tvx-bg hover:text-tvx-bg;
+  }
   /**
    * A one-line strip whose height never depends on its content.
    *

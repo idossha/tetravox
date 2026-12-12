@@ -44,7 +44,8 @@ export interface KeySection {
 /** A `KeyEventLike` with no modifiers and no editable target. */
 function chordEvent(
   key: string,
-  modifier?: 'ctrl' | 'shift' | 'alt'
+  modifier?: 'ctrl' | 'shift' | 'alt',
+  context: Context = {}
 ): Parameters<typeof resolveKey>[0] {
   return {
     key,
@@ -53,13 +54,18 @@ function chordEvent(
     shiftKey: modifier === 'shift',
     altKey: modifier === 'alt',
     editable: false,
+    ...context,
   };
 }
+
+/** The app state a chord only means something in (2026-12-12). */
+type Context = Pick<Parameters<typeof resolveKey>[0], 'compare' | 'annotationSelected'>;
 
 /** Every chord §7.5 names, in the order the sheet reads best. `label` is what the user sees. */
 const CANDIDATES: readonly {
   key: string;
   modifier?: 'ctrl' | 'shift' | 'alt';
+  context?: Context;
   label: string;
   section: string;
   description: string;
@@ -113,14 +119,35 @@ const CANDIDATES: readonly {
     modifier: 'shift' as const,
     label: '⇧⌫',
     section: 'Measure',
-    description: 'Delete the most recently placed measurement (Clear all is in the panel)',
+    description:
+      'Delete the most recently placed mark or measurement (Clear all is in the Annotate menu)',
   },
   {
     key: 'Delete',
     modifier: 'shift' as const,
     label: '⇧Del',
     section: 'Measure',
-    description: 'Delete the most recently placed measurement',
+    description: 'Delete the most recently placed mark or measurement',
+  },
+  {
+    key: 'Backspace',
+    context: { annotationSelected: true },
+    label: '⌫ · Del',
+    section: 'Measure',
+    description:
+      'Delete the selected mark or measurement (click one with no tool armed, or its row in the panel)',
+  },
+  {
+    key: 'e',
+    label: 'e',
+    section: 'Measure',
+    description: 'Drawing on or off, with the last tool used (arrow, pen, lasso or distance/angle)',
+  },
+  {
+    key: 'h',
+    label: 'h',
+    section: 'Measure',
+    description: 'Hide or show every mark and measurement, in every pane and in screenshots',
   },
   // The Annotate menu's mark tools (2026-12-12)
   {
@@ -143,6 +170,21 @@ const CANDIDATES: readonly {
     section: 'Camera presets',
     description: `3D camera preset ${preset}`,
   })),
+  // Compare (2026-12-12): the digits pick the active pane's look instead
+  {
+    key: '0',
+    context: { compare: true },
+    label: '0',
+    section: 'Compare',
+    description: 'The active pane shows its scan in the layer’s own look',
+  },
+  {
+    key: '1',
+    context: { compare: true },
+    label: '1–6',
+    section: 'Compare',
+    description: 'The active pane shows its scan in that look, as numbered in the pane’s Look menu',
+  },
   // Layers
   { key: '[', label: '[', section: 'Layers', description: 'Previous layer becomes active' },
   { key: ']', label: ']', section: 'Layers', description: 'Next layer becomes active' },
@@ -257,7 +299,7 @@ export const POINTER_GESTURES: readonly { title: string; gestures: PointerGestur
 export function keyBindingSections(): KeySection[] {
   const sections = new Map<string, KeyBinding[]>();
   for (const candidate of CANDIDATES) {
-    const command = resolveKey(chordEvent(candidate.key, candidate.modifier));
+    const command = resolveKey(chordEvent(candidate.key, candidate.modifier, candidate.context));
     if (command === null) continue;
     const rows = sections.get(candidate.section) ?? [];
     rows.push({ chord: candidate.label, description: candidate.description, kind: command.kind });

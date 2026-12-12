@@ -5,11 +5,18 @@
  * card and the Presets menu can never disagree.
  */
 
-import type { Dataset, Layer, VolumeDataset, VolumeDisplayOverride } from '@tetravox/engine';
+import type {
+  Dataset,
+  Layer,
+  SliceView,
+  VolumeDataset,
+  VolumeDisplayOverride,
+} from '@tetravox/engine';
 import { slabRangeMm } from '@tetravox/engine';
 import type { CtPresetId, PresetId } from '../panels/histogram/presets';
 import { applyPreset, looksLikeCt } from '../panels/histogram/presets';
 import { withWindow } from '../panels/layers/volume/patches';
+import { paneShows } from './layout';
 
 export type LookId = 'brain' | 'soft-tissue' | 'bone' | 'bone-mip' | 'contrast' | 'hot';
 
@@ -120,15 +127,56 @@ function drawsAsLayer(display: VolumeDisplayOverride, layer: Layer): boolean {
   );
 }
 
-/** The name of a pane's look of a layer, from either set; `Own look` once its numbers were edited. */
+/** A pane's look without its opacity, which is the pane's fusion setting and not part of a look. */
+function lookPart(display: VolumeDisplayOverride | undefined): VolumeDisplayOverride | undefined {
+  if (display === undefined) return undefined;
+  const { opacity, ...rest } = display;
+  void opacity;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
+/**
+ * The name of a pane's look of a layer, from either set; `Own look` once its numbers were edited;
+ * `undefined` when the pane overrides nothing but its opacity.
+ */
 export function lookName(
   layer: Layer,
   ds: Dataset | undefined,
-  display: VolumeDisplayOverride
-): string {
+  display: VolumeDisplayOverride | undefined
+): string | undefined {
+  const part = lookPart(display);
+  if (part === undefined) return undefined;
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
   const all = [...catalogue(layer, ds, 'ct'), ...catalogue(layer, ds, 'auto')];
-  return all.find((look) => same(look.display, display))?.label ?? 'Own look';
+  return all.find((look) => same(look.display, part))?.label ?? 'Own look';
+}
+
+/** Whether a pane shows a layer in exactly this look (`undefined`: the layer's own look). */
+export function showsLook(own: VolumeDisplayOverride | undefined, look: Look | undefined): boolean {
+  const part = lookPart(own);
+  return look === undefined
+    ? part === undefined
+    : JSON.stringify(part) === JSON.stringify(look.display);
+}
+
+/**
+ * A volume's looks in the order the pane's Look menu lists them and digits `1`… pick them: the set
+ * `looksLikeCt` puts first, then the other (§8).
+ */
+export function orderedLooks(layer: Layer, ds: Dataset | undefined): Look[] {
+  if (!takesLooks(layer, ds)) return [];
+  const first = defaultLookSet(ds);
+  return [...looksFor(layer, ds, first), ...looksFor(layer, ds, first === 'ct' ? 'auto' : 'ct')];
+}
+
+/** The pane look that results from picking `look` (`undefined`: own look), keeping the pane's opacity. */
+export function pickLook(
+  own: VolumeDisplayOverride | undefined,
+  look: Look | undefined
+): VolumeDisplayOverride | undefined {
+  const opacity = own?.opacity;
+  if (look === undefined) return opacity === undefined ? undefined : { opacity };
+  return { ...look.display, ...(opacity !== undefined && { opacity }) };
 }
 
 /** Every look of a layer, both sets: what the strip draws thumbnails for. */
@@ -139,4 +187,21 @@ export function allLooks(layer: Layer, ds: Dataset | undefined): Look[] {
 /** The store key of a card's thumbnail: the layer id for the plain card, `id|look` for a look. */
 export function thumbKey(layerId: string, look?: LookId): string {
   return look === undefined ? layerId : `${layerId}|${look}`;
+}
+
+/** The volume a Compare pane's Look menu and digits act on: the lowest shown layer that takes looks. */
+export function paneBase(
+  pane: Pick<SliceView, 'layerVisibility'>,
+  layers: readonly Layer[],
+  datasets: readonly Dataset[]
+): Layer | undefined {
+  return layers.find(
+    (l) =>
+      l.visible &&
+      paneShows(pane, l.id) &&
+      takesLooks(
+        l,
+        datasets.find((d) => d.id === l.datasetId)
+      )
+  );
 }

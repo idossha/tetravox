@@ -61,14 +61,28 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 
 `x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
 
-**Looks in Compare.** In the Compare layout each scan in the strip above the panes has, beside its own picture, a few
-smaller cards showing it in a ready-made look — for a CT, **Brain**, **Soft tissue**, **Bone** and **Bone MIP**
-(the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines); for other scans,
-**Contrast** and **Hot spots**. The small **CT ›** / **Auto ›** button beside them switches between the two sets,
-so a CT cropped to the head still reaches the CT looks. Drag a card onto a pane (or focus it and press **1** / **2**)
-to show the scan in that look in that pane only — the same CT as Bone on the left and Soft tissue on the right.
-The pane's header names the look; its **×**, or dropping the scan's own picture, goes back to the scan's own
-window. A right-drag in that pane adjusts the look; the layer panel keeps editing the scan's own window.
+**Compare.** The toolbar's **Compare** layout shows two slice panes side by side, numbered **1** and **2**, with a
+strip above them holding one picture of every open layer, all the same size. Drag a picture onto a pane to show
+that layer there **instead of** what the pane showed: the pane zooms to fit it, keeps its orientation, and moves
+its slice to the middle of the scan only if the crosshair was outside it. Hold **Shift** while dropping to **add**
+the layer on top without moving the view; an added scan gets an opacity slider in that pane's header. While you
+drag, the pane says **Replace pane n** or, with Shift, **Add to pane n**. From the keyboard, focus a picture
+(Tab) and press **1** / **2**, or **Shift+1** / **Shift+2** to add. The active pane has a thicker outline and a
+filled number; pictures carry the numbers of the panes that show them. Dropping a layer you had hidden in the
+layer panel shows it again; a layer you open afterwards stays out of both panes until you put it there.
+
+**Looks in Compare.** Hover a scan's picture in the strip, or click its **Looks ▾** (Enter from the keyboard), and
+its ready-made looks open underneath in two rows: **CT windows** — **Brain**, **Soft tissue**, **Bone** and **Bone
+MIP** (the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines) — and **Auto
+windows** — **Contrast** and **Hot spots**. The row that suits the scan comes first; a CT cropped to the head still
+reaches the CT row. Drag a look onto a pane (or focus it and press **1** / **2**) to show the scan in that look in
+that pane only — the same CT as Bone on the left and Soft tissue on the right. `Esc` closes the looks. Each pane
+also has a **Look** menu in its top-right corner for the scan it shows, numbered: in Compare the number keys
+**1**–**6** pick from the active pane's menu and **0** goes back to the scan's own look (the camera presets those
+keys mean elsewhere do nothing in Compare, which has no 3D pane). The pane's header names the look; its **×**, or
+dropping the scan's own picture, goes back to the scan's own window. A right-drag in that pane adjusts the look;
+the layer panel keeps editing the scan's own window. The pictures in the strip carry no `RAD`/`NEU` badge — the
+panes do.
 
 **Unlinking a pane.** The chain-link button in a slice pane's top-left corner (in Compare, beside the pane's
 orientation picker), or `k` for the active pane, unlinks it: it keeps its own position, and clicks, the wheel,
@@ -387,6 +401,17 @@ Press `m` or the toolbar's measure button. Then:
 3. click a third — the same measurement becomes an **angle** about the second point.
 
 A fourth click starts a new one. `Esc` drops whatever is half-placed and leaves what is finished.
+
+**Drawing.** The toolbar's **Annotate ▾** menu also has **Arrow + label** (`w`), **Pen** (`b`) and **Lasso**
+(`l`): drag in a slice pane to draw. `e` turns drawing on or off with whichever of the four tools you used last;
+while one is on the **Annotate** button is filled and shows the tool. `h` (or **Annotate ▸ Hide all**) hides every
+mark and measurement in every pane and in screenshots without deleting anything — the button then shows a
+crossed-out eye, and turning a tool on shows them again. Hidden or shown is saved with the scene.
+
+**Selecting and deleting.** With no tool on, click a mark or measurement in a pane, or its row in the right
+panel, to select it: it turns the selection colour and its row is tinted. `Delete` or `Backspace` removes it.
+`Shift+Delete` / `Shift+Backspace` removes the newest mark or measurement, whichever came last, selected or not;
+**Annotate ▸ Clear all…** removes everything after asking.
 
 Lengths are world millimetres, so they are the same number at any zoom and in either convention. Each
 measurement is drawn in every pane that actually contains its points, listed in the measurements panel with
@@ -760,7 +785,7 @@ the app, grouped in tabs by what each binding acts on.
 | Key | Action |
 |---|---|
 | `r` | Reset the active view |
-| `1`–`6` | Camera preset A / P / L / R / S / I |
+| `1`–`6` | Camera preset A / P / L / R / S / I (in Compare: the active pane's look, `0` its own) |
 | `x` | Cycle the pane layout |
 | `o` | Toggle orthographic projection (3D pane) |
 | `c` | Toggle the crosshair |
@@ -783,7 +808,12 @@ the app, grouped in tabs by what each binding acts on.
 | Key | Action |
 |---|---|
 | `m` | Toggle measure mode |
-| `Esc` | Cancel the measurement being placed |
+| `w` / `b` / `l` | Arrow + label / pen / lasso |
+| `e` | Drawing on or off, with the last tool used |
+| `h` | Hide or show every mark and measurement |
+| `Delete` / `Backspace` | Delete the selected mark or measurement (only while one is selected) |
+| `Shift+Delete` / `Shift+Backspace` | Delete the newest mark or measurement |
+| `Esc` | Cancel the measurement or mark being placed |
 
 **Pointer gestures** (not keys, but part of the same map)
 
@@ -805,7 +835,8 @@ Drag the gizmo ring handles to rotate the plane; drag its stem to slide it along
 takes the next three clicks in any 2D pane. A camera preset puts the pane back on axial / coronal / sagittal.
 
 **Extension keys** are not in this table, and that is deliberate: `a s d f g n p t z Delete Backspace` are
-lent to whichever [extension](#extensions) is open and mean nothing when none is. They are resolved
+lent to whichever [extension](#extensions) is open and mean nothing when none is — except that plain `Delete` /
+`Backspace` delete a selected mark or measurement first. They are resolved
 **after** everything above, so no extension can change what any key on this page does, and `Esc` is
 never one of them. The `?` sheet grows an **Extensions** tab listing the active extension's own
 chords. The [sEEG contacts]({{ site.baseurl }}/guide/seeg-contacts.html) extension binds these:
