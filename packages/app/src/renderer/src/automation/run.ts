@@ -24,6 +24,8 @@ import type {
   vec3,
 } from '@tetravox/engine';
 import type { ShellController } from '../store/controller';
+import { allLooks } from '../lib/looks';
+import type { LookId } from '../lib/looks';
 import type { UiStore } from '../store/store';
 import { bridge } from '../bridge';
 import type { JobSpec } from '../bridge';
@@ -138,9 +140,13 @@ function isWindowCapture(action: Bag): boolean {
 async function captureFrame(
   engine: Engine,
   action: Bag,
-  options: ScreenshotOptions
+  options: ScreenshotOptions,
+  controller: ShellController
 ): Promise<Uint8Array> {
   if (!isWindowCapture(action)) return pngBytes(engine, options);
+  // The Compare strip draws its cards after the panes; a window shot taken before they land shows
+  // empty cards — the 3D ones (point sets, surfaces) last of all.
+  await controller.thumbnailsSettled();
   const width = typeof action['width'] === 'number' ? action['width'] : undefined;
   const height = typeof action['height'] === 'number' ? action['height'] : undefined;
   const bytes = await bridge().jobCapture(width, height);
@@ -360,7 +366,12 @@ export class JobRunner {
         const bytes =
           action['view'] === 'figure'
             ? await this.captureFigure(action, fullScreenshotOptions(action))
-            : await captureFrame(this.env.engine, action, fullScreenshotOptions(action));
+            : await captureFrame(
+                this.env.engine,
+                action,
+                fullScreenshotOptions(action),
+                this.env.controller
+              );
         const written = await bridge().jobWrite(name, bytes);
         if (!written.ok) throw new Error(`writing ${name}: ${written.error ?? 'unknown error'}`);
         this.record(index, type, [name], started);
@@ -553,11 +564,23 @@ export class JobRunner {
       if (!engine.views.some((v) => v.id === view)) {
         this.warnings.push(`set: ${String(view)} does not exist until layout "compare" is set`);
       }
-      show.forEach((selector, i) => {
+      show.forEach((entry: unknown, i) => {
+        const bag = typeof entry === 'object' && entry !== null ? (entry as Bag) : null;
+        const selector = bag === null ? entry : bag['layer'];
+        const look = bag?.['look'] as LookId | undefined;
         const id = this.resolveLayer(selector);
-        if (id === null)
+        if (id === null) {
           this.warnings.push(`set: no layer matched show ${JSON.stringify(selector)}`);
-        else controller.sendLayerToPane(id, index, i > 0);
+          return;
+        }
+        const layer = engine.scene.layers.find((l) => l.id === id)!;
+        if (
+          look !== undefined &&
+          !allLooks(layer, engine.scene.datasets.get(layer.datasetId)).some((l) => l.id === look)
+        ) {
+          this.warnings.push(`set: ${layer.name} has no look "${look}"; shown in its own look`);
+          controller.sendLayerToPane(id, index, i > 0);
+        } else controller.sendLayerToPane(id, index, i > 0, look);
       });
     }
     // §4.5's pane link, after `cursor` so `linked: false` unlinks at the cursor this action set.
@@ -811,7 +834,7 @@ export class JobRunner {
       }
       engine.requestRender();
       await engine.whenSettled();
-      frames.push(await captureFrame(engine, action, options));
+      frames.push(await captureFrame(engine, action, options, this.env.controller));
     }
     this.log(`tween ${String(action['out'])}: ${frames.length} frames`);
     await this.writeFrames(index, 'tween', action, frames, started);

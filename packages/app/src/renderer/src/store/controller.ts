@@ -43,9 +43,12 @@ import type {
   View,
   ViewId,
   ViewSpec,
+  VolumeDisplayOverride,
   VolumeLayer,
 } from '@tetravox/engine';
 import { tractFieldScale } from '@tetravox/engine';
+import { allLooks, thumbKey } from '../lib/looks';
+import type { LookId } from '../lib/looks';
 import {
   measurementFocus,
   parseTextAffine,
@@ -367,6 +370,12 @@ export class ShellController {
         // app already receives for "the user is moving a camera", which is a scene change like any
         // other (directed task 13).
         if (frame.quality === 'interacting') this.markDirty();
+        // A right-drag re-windows a pane's own look in the engine (§4.5); the pane badge follows.
+        const looks = JSON.stringify(engine.scene.compare?.map((p) => p.layerDisplay) ?? null);
+        if (looks !== this.paneLooks) {
+          this.paneLooks = looks;
+          store.setState({ comparePanes: [...(engine.scene.compare ?? [])] });
+        }
       }),
       engine.on('quality', (quality) => store.setState({ quality: quality.name })),
       // Directed task 11: the measurement list. Its own event, so a click in measure mode does not
@@ -4016,17 +4025,44 @@ export class ShellController {
    * §8's drop on a Compare pane, and its keyboard twin: pane `index` shows `layerId` alone, or with
    * `add` on top of what it already shows.
    */
-  sendLayerToPane(layerId: LayerId, index: number, add = false): void {
+  sendLayerToPane(layerId: LayerId, index: number, add = false, look?: LookId): void {
     const id = COMPARE_PANES[index];
     const pane = this.engine.scene.compare?.find((p) => p.id === id);
     if (id === undefined || pane === undefined) return;
     const layerVisibility = add
       ? { ...pane.layerVisibility, [layerId]: true }
       : Object.fromEntries(this.engine.scene.layers.map((l) => [l.id, l.id === layerId]));
+    // §4.5: a look card writes the pane's own look of that layer; the plain card clears it.
+    const layer = this.engine.scene.layers.find((l) => l.id === layerId);
+    const ds = layer && this.engine.scene.datasets.get(layer.datasetId);
+    const display =
+      look === undefined || layer === undefined
+        ? undefined
+        : allLooks(layer, ds).find((l) => l.id === look)?.display;
     this.markDirty();
-    this.engine.setView(id, { layerVisibility });
+    this.engine.setView(id, {
+      layerVisibility,
+      layerDisplay: withLook(pane.layerDisplay, layerId, display),
+    });
     this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
   }
+
+  /** §8: a Compare pane's badge × — back to the layer's own look in that pane. */
+  clearPaneLook(viewId: ViewId, layerId: LayerId): void {
+    const pane = this.engine.scene.compare?.find((p) => p.id === viewId);
+    if (pane?.layerDisplay?.[layerId] === undefined) return;
+    this.markDirty();
+    this.engine.setView(viewId, { layerDisplay: withLook(pane.layerDisplay, layerId, undefined) });
+    this.store.setState({ comparePanes: [...(this.engine.scene.compare ?? [])] });
+  }
+
+  /** Settles when the Compare strip has every thumbnail it is drawing; a window capture waits on it. */
+  async thumbnailsSettled(): Promise<void> {
+    while (this.thumbnailRun !== null) await this.thumbnailRun;
+  }
+
+  /** The Compare panes' looks the store last saw, so the frame handler only writes on a change. */
+  private paneLooks = 'null';
 
   /** The layer object each thumbnail was drawn from: a new object is a display change (§4.4). */
   private readonly thumbnailOf = new Map<LayerId, Layer>();
@@ -4048,29 +4084,37 @@ export class ShellController {
       do {
         this.thumbnailAgain = false;
         const layers = this.engine.scene.layers;
-        for (const [id, url] of Object.entries(this.store.getState().thumbnails)) {
+        for (const [key, url] of Object.entries(this.store.getState().thumbnails)) {
+          const id = key.split('|')[0]!;
           if (layers.some((l) => l.id === id)) continue;
           URL.revokeObjectURL(url);
           this.thumbnailOf.delete(id);
           this.store.setState((st) => {
             const next = { ...st.thumbnails };
-            delete next[id];
+            delete next[key];
             return { thumbnails: next };
           });
         }
         for (const layer of layers) {
           if (this.store.getState().layoutKind !== 'compare') return;
           if (this.thumbnailOf.get(layer.id) === layer) continue;
-          const blob = await this.engine.layerThumbnail(layer.id, {
-            width: 96 * dpr,
-            height: 64 * dpr,
-          });
-          if (blob === null) continue;
+          // The plain card, then one per look (§8), each drawn in the look it applies.
+          const ds = this.engine.scene.datasets.get(layer.datasetId);
+          const cards = [undefined, ...allLooks(layer, ds)];
+          for (const look of cards) {
+            const blob = await this.engine.layerThumbnail(layer.id, {
+              width: (look === undefined ? 96 : 64) * dpr,
+              height: (look === undefined ? 64 : 43) * dpr,
+              ...(look !== undefined && { display: look.display }),
+            });
+            if (blob === null) continue;
+            const key = thumbKey(layer.id, look?.id);
+            const url = URL.createObjectURL(blob);
+            const old = this.store.getState().thumbnails[key];
+            if (old !== undefined) URL.revokeObjectURL(old);
+            this.store.setState((st) => ({ thumbnails: { ...st.thumbnails, [key]: url } }));
+          }
           this.thumbnailOf.set(layer.id, layer);
-          const url = URL.createObjectURL(blob);
-          const old = this.store.getState().thumbnails[layer.id];
-          if (old !== undefined) URL.revokeObjectURL(old);
-          this.store.setState((st) => ({ thumbnails: { ...st.thumbnails, [layer.id]: url } }));
         }
       } while (this.thumbnailAgain);
     })()
@@ -4079,6 +4123,18 @@ export class ShellController {
         this.thumbnailRun = null;
       });
   }
+}
+
+/** A pane's looks with `layerId`'s set to `display`, or removed; `undefined` once none is left. */
+function withLook(
+  looks: Readonly<Record<LayerId, VolumeDisplayOverride>> | undefined,
+  layerId: LayerId,
+  display: VolumeDisplayOverride | undefined
+): Record<LayerId, VolumeDisplayOverride> | undefined {
+  const next = { ...looks };
+  if (display === undefined) delete next[layerId];
+  else next[layerId] = display;
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 /** A filename-safe ISO timestamp: `:` and `.` are illegal or awkward on at least one platform. */

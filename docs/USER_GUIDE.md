@@ -61,6 +61,15 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 
 `x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
 
+**Looks in Compare.** In the Compare layout each scan in the strip above the panes has, beside its own picture, a few
+smaller cards showing it in a ready-made look — for a CT, **Brain**, **Soft tissue**, **Bone** and **Bone MIP**
+(the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines); for other scans,
+**Contrast** and **Hot spots**. The small **CT ›** / **Auto ›** button beside them switches between the two sets,
+so a CT cropped to the head still reaches the CT looks. Drag a card onto a pane (or focus it and press **1** / **2**)
+to show the scan in that look in that pane only — the same CT as Bone on the left and Soft tissue on the right.
+The pane's header names the look; its **×**, or dropping the scan's own picture, goes back to the scan's own
+window. A right-drag in that pane adjusts the look; the layer panel keeps editing the scan's own window.
+
 **Unlinking a pane.** The chain-link button in a slice pane's top-left corner (in Compare, beside the pane's
 orientation picker), or `k` for the active pane, unlinks it: it keeps its own position, and clicks, the wheel,
 the arrows and a typed coordinate in that pane move only it, while moving the crosshair anywhere else — another

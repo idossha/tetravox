@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CoordSpaceRef, Engine, MeshDataset, MeshLayer } from '@tetravox/engine';
 import { NoGlEngine } from '../engine/mockEngine';
+import { allLooks } from '../lib/looks';
 import { ShellController } from './controller';
 import { activeLayer, createUiStore } from './store';
 import type { UiStore } from './store';
@@ -689,7 +690,33 @@ describe('the Compare layout (§4.5, §8, 2026-12-12)', () => {
     await settled(h.store);
     expect(calls).toEqual([]);
     h.controller.setLayout('compare');
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(calls).toEqual([h.store.getState().layers[0]?.id]);
+    await h.controller.thumbnailsSettled();
+    // The plain card, then one per look of the scalar volume (§8), each drawn by the engine.
+    const layer = h.engine.scene.layers[0]!;
+    const looks = allLooks(layer, h.engine.scene.datasets.get(layer.datasetId));
+    expect(looks.length).toBeGreaterThan(0);
+    expect(calls).toEqual(Array(looks.length + 1).fill(layer.id));
+  });
+
+  it('a look card writes that pane’s own look of the layer, and the plain card or the × clears it', async () => {
+    const { engine, store, controller } = await inCompare();
+    const [t1, ct] = store.getState().layers.map((l) => l.id) as [string, string];
+    const layer = engine.scene.layers.find((l) => l.id === ct)!;
+    const bone = allLooks(layer, engine.scene.datasets.get(layer.datasetId)).find(
+      (l) => l.id === 'bone'
+    )!;
+    controller.sendLayerToPane(ct, 0, false, 'bone');
+    expect(store.getState().comparePanes[0]?.layerDisplay).toEqual({ [ct]: bone.display });
+    expect(store.getState().comparePanes[1]?.layerDisplay).toBeUndefined();
+    // Shift adds another layer without touching the look already there.
+    controller.sendLayerToPane(t1, 0, true);
+    expect(store.getState().comparePanes[0]?.layerDisplay).toEqual({ [ct]: bone.display });
+    controller.sendLayerToPane(ct, 0, true);
+    expect('layerDisplay' in store.getState().comparePanes[0]!).toBe(false);
+    controller.sendLayerToPane(ct, 1, false, 'bone');
+    controller.clearPaneLook('compare-b', ct);
+    expect('layerDisplay' in store.getState().comparePanes[1]!).toBe(false);
+    // The layer itself never changed.
+    expect(engine.scene.layers.find((l) => l.id === ct)).toBe(layer);
   });
 });

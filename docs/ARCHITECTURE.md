@@ -3640,7 +3640,27 @@ replaces it, so any display change redraws it), one at a time, and asks for none
 not offered as a Compare pane: there is one `View3D`, and a second needs a second camera the model does not
 have. Proved by `packages/app/e2e/compare.spec.ts` (drag, Shift-drag, keys, header, refresh, a `--job`) and
 `packages/engine/test/e2e/compare.spec.ts` (each pane's pixels from first principles, per-pane pick, thumbnail
-pixels, scene round trip, golden `compare-two-panes`).
+pixels including a point set's and an isosurface's, scene round trip, golden `compare-two-panes`).
+
+**Compare looks** (2026-12-12, §4.5's `layerDisplay`). Beside a scalar volume's plain card the strip shows smaller
+cards (64×43 CSS px, caption in one or two words, no numbers), each the engine's thumbnail of the volume **in that
+look**, from `lib/looks.ts`: the **CT** set — Brain, Soft tissue, Bone (the CT window presets' HU numbers, gray) and
+Bone MIP (Bone plus a 6 mm `max` slab, clamped to the volume's slab range) — and the **Auto** set — Contrast
+(p50–p99.9) and Hot spots (p95–p99.9 in `hot`). `looksLikeCt` picks the set shown first; a `CT ›` / `Auto ›` chip
+switches it, so a cropped CT without air still reaches the CT looks. A look that would draw what the layer already
+draws is not offered. Label, tensor and RGB volumes and every non-volume kind keep their one card. A layer's cards
+sit in one bordered group, the strip stays one horizontally scrolling row. **Dropping a look card** (or `1` / `2`
+on it, Shift adds) writes that pane's `layerDisplay` for the layer and nothing else; **dropping the plain card
+clears it**. A card is marked for each pane showing the layer in exactly its look. The pane header names each
+shown layer and, when the pane has its own look of it, a badge `· Bone` (`Own look` once a right-drag changed its
+numbers) with a × back to the layer's look. While a Compare pane holds a look of the active layer, the volume
+editor's Window group says so in one line, and keeps editing the layer's own look. Every card is drawn once per
+layer object, like the plain one; a `view: "window"` job capture waits for the strip's cards
+(`ShellController.thumbnailsSettled`), because a capture taken while they are drawing photographed empty cards.
+A job sets a look with `show: [{ layer, look }]`. Proved by `packages/app/e2e/compare.spec.ts` (a cropped CT
+reaches the CT set; Bone left by drag, Soft tissue right by key; badges, card marks, the editor's note, Bone MIP's
+slab, the ×, the plain card; a `--job` look saved with the scene), `lib/looks.test.ts`, `store/controller.test.ts`
+and `packages/engine/test/e2e/pane-look.spec.ts`.
 
 **Pane link** (2026-12-12, §4.5, §7.5). Every slice pane carries a small chain-link button in its top-left corner
 — in Compare, inside the pane header beside the orientation picker — a DOM overlay like that header, never a

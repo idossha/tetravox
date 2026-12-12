@@ -30,6 +30,17 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   and pan stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you
   already had are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
   Jobs can drive it with `layout: "compare"` and a pane's `mode` and `show`.
+- **Ready-made looks in Compare: one CT as Bone on the left and Soft tissue on the right.** Beside each scan's
+  picture in the Compare strip sit a few smaller pictures of the same scan already set up — for a CT **Brain**,
+  **Soft tissue**, **Bone** and **Bone MIP** (electrode shafts read as lines), for an MRI or a map **Contrast**
+  and **Hot spots** — each showing the scan centred in that look, named in a word, no numbers. Drag one onto a
+  pane (or focus it and press **1** / **2**) and that pane shows the scan that way, while the other pane and the
+  layer itself stay as they were. **CT ›** / **Auto ›** beside the pictures switches between the CT and the other
+  looks, so a CT cropped to the head still gets the CT ones. The pane's header says which look it shows; its **×**,
+  or dropping the scan's own picture, goes back. A right-drag in that pane fine-tunes the look; the layer panel
+  keeps editing the scan's own window and says when a pane shows another. Saved with the scene (an older Tetravox
+  shows every pane in the scan's own look); jobs can ask for a look with `show: [{ "layer": …, "look": "bone" }]`.
+  Job window captures in Compare now wait for the strip's pictures instead of showing empty boxes.
 - **See a volume as a volume in the 3D view.** A scan's **3D** group now has **Volume render**. Its **MIP** mode
   shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels, bone
   and contrast; **Translucent** builds the volume up like fog through a **Density** of its own. Pick a **Look** —

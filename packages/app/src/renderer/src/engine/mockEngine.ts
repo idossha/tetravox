@@ -537,8 +537,14 @@ export class NoGlEngine implements Engine {
     if (id === this.state.view3d.id) {
       this.state.view3d = { ...this.state.view3d, ...(patch as Partial<View3D>) };
     } else {
-      const apply = (s: SliceView): SliceView =>
-        s.id === id ? { ...s, ...(patch as Partial<SliceView>) } : s;
+      const apply = (s: SliceView): SliceView => {
+        if (s.id !== id) return s;
+        const next = { ...s, ...(patch as Partial<SliceView>) };
+        // As the engine's store: `undefined` removes the key (§4.5).
+        if (next.cursor === undefined) delete next.cursor;
+        if (next.layerDisplay === undefined) delete next.layerDisplay;
+        return next;
+      };
       this.state.slices = this.state.slices.map(apply);
       if (this.state.compare !== undefined) this.state.compare = this.state.compare.map(apply);
     }

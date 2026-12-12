@@ -158,7 +158,7 @@ never invents a lookalike.
 | `radiological` | Radiological convention on or off. |
 | `annotations` | `colorbar`, `crosshair`, `orientationLabels`, `cornerInfo`, `scaleBar` — the scene's chrome, as opposed to a single screenshot's `include`. |
 | `mode` | With `view: "compare-a"` or `"compare-b"` only: that pane's orientation, `sagittal`, `coronal` or `axial`. |
-| `show` | With `view: "compare-a"` or `"compare-b"` only: the layers that pane shows and no others, by the selectors `layer` takes — `["ct.nii.gz", "electrodes.tsv"]`. Set `layout: "compare"` first; the panes exist from then on. |
+| `show` | With `view: "compare-a"` or `"compare-b"` only: the layers that pane shows and no others, by the selectors `layer` takes — `["ct.nii.gz", "electrodes.tsv"]`. Set `layout: "compare"` first; the panes exist from then on. An entry `{ "layer": "ct.nii.gz", "look": "bone" }` shows that scalar volume in one of the Compare strip's looks in that pane only — `brain`, `soft-tissue`, `bone`, `bone-mip` (HU windows), `contrast` or `hot` (from the volume's percentiles); a look the layer cannot take is a warning and the layer is shown in its own look. |
 | `linked` | With a 2D `view`: `false` unlinks that pane from the shared cursor at the cursor's current point (after this action's `cursor`), so later `cursor` moves leave it where it is; `true` links it again. |
 | `viewCursor` | With a 2D `view`: `[x, y, z]` world RAS mm, the point that pane cuts through on its own. Unlinks it if it was linked. |
 

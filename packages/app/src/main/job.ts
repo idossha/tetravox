@@ -166,8 +166,12 @@ export interface SetAction {
   annotations?: IncludeSpec;
   /** A Compare pane's orientation (§4.5); `view` must be `compare-a` or `compare-b`. */
   mode?: (typeof SLICE_MODES)[number];
-  /** The layers a Compare pane shows, and no others; same selectors as `layer`, same `view` rule. */
-  show?: LayerSelector[];
+  /**
+   * The layers a Compare pane shows, and no others; same selectors as `layer`, same `view` rule. An
+   * entry `{ layer, look }` shows it in one of the strip's looks in that pane only (§4.5): `brain`,
+   * `soft-tissue`, `bone`, `bone-mip`, `contrast` or `hot`.
+   */
+  show?: (LayerSelector | { layer: LayerSelector; look?: string })[];
   /** §4.5: `false` unlinks the 2D `view` at the shared cursor, `true` links it again. */
   linked?: boolean;
   /** §4.5: an unlinked 2D `view`'s own point, world RAS mm; unlinks it if it was linked. */
@@ -908,11 +912,24 @@ function validateAction(
       errors.include(`${path}.annotations`, action['annotations']);
       errors.enum(`${path}.mode`, action['mode'], SLICE_MODES);
       const show = action['show'];
+      const selector = (s: unknown): boolean => typeof s === 'number' || typeof s === 'string';
       if (
         show !== undefined &&
-        (!Array.isArray(show) || show.some((s) => typeof s !== 'number' && typeof s !== 'string'))
+        (!Array.isArray(show) ||
+          show.some(
+            (s) =>
+              !selector(s) &&
+              !(
+                isBag(s) &&
+                selector(s['layer']) &&
+                (s['look'] === undefined || typeof s['look'] === 'string')
+              )
+          ))
       ) {
-        errors.push(`${path}.show`, 'must be an array of layer indices or names');
+        errors.push(
+          `${path}.show`,
+          'must be an array of layer indices or names, or { "layer": …, "look": "bone" }'
+        );
       }
       if (
         (action['mode'] !== undefined || show !== undefined) &&

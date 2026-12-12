@@ -148,6 +148,117 @@ test('Compare: drag and keys send layers to panes, Shift adds, the header picks 
   }
 });
 
+const CT = resolve(APP_ROOT, '../../testdata/ct_shafts.nii.gz');
+/**
+ * Hounsfield windows as width / level, `[authored]` in `docs/DECISIONS.md` (2026-12-12, CT window
+ * presets): Bone W 2800 L 600, Soft tissue W 400 L 40.
+ */
+const BONE = { kind: 'linear', lo: 600 - 1400, hi: 600 + 1400 };
+const SOFT = { kind: 'linear', lo: 40 - 200, hi: 40 + 200 };
+
+/** A Compare pane's look of `layerId` (§4.5), or `undefined`. */
+async function paneLook(page: Page, viewId: string, layerId: string): Promise<unknown> {
+  return page.evaluate(
+    ([v, id]) =>
+      (
+        window.__tetravox!.engine!.views.find((x) => x.id === v) as {
+          layerDisplay?: Record<string, unknown>;
+        }
+      ).layerDisplay?.[id as string],
+    [viewId, layerId] as const
+  );
+}
+
+test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by drag and by key', async () => {
+  const target = test.info().project.name as LaunchTarget;
+  const unavailable = target === 'packaged' ? packagedUnavailable() : null;
+  test.skip(unavailable !== null, unavailable ?? '');
+  const app = await launchApp(target, { search: 'engine=real', args: [CT] });
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      () => (window.__tetravox?.store.getState().layers.length ?? 0) === 1
+    );
+    const id = await page.evaluate(() => window.__tetravox!.store.getState().layers[0]!.id);
+    const scale = await page.evaluate(
+      (lid) =>
+        (window.__tetravox!.engine!.scene.layers.find((l) => l.id === lid) as { scale: unknown })
+          .scale,
+      id
+    );
+    await page.getByTestId('layout-compare').click();
+    const look = (name: string) => page.getByTestId(`compare-look-${id}-${name}`);
+
+    // `ct_shafts.nii.gz` has no air (every voxel ≥ 0), so the percentile looks come first and the
+    // CT ones are one click away — a cropped CT still reaches them.
+    await expect(look('contrast')).toBeVisible();
+    await expect(look('bone')).toHaveCount(0);
+    await page.getByTestId(`compare-looks-${id}`).click();
+    for (const name of ['brain', 'soft-tissue', 'bone', 'bone-mip']) {
+      await expect(look(name)).toBeVisible();
+      // Each card is the engine's thumbnail in that look.
+      await expect
+        .poll(() =>
+          look(name)
+            .locator('img')
+            .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+            .catch(() => false)
+        )
+        .toBe(true);
+    }
+    await expect(look('contrast')).toHaveCount(0);
+
+    const grid = page.getByTestId('view-grid');
+    const box = (await grid.boundingBox())!;
+    await look('bone').dragTo(grid, { targetPosition: { x: box.width * 0.25, y: box.height / 2 } });
+    expect(await paneLook(page, 'compare-a', id)).toEqual({ scale: BONE, colormap: 'gray' });
+    await look('soft-tissue').focus();
+    await page.keyboard.press('Digit2');
+    expect(await paneLook(page, 'compare-b', id)).toEqual({ scale: SOFT, colormap: 'gray' });
+    // The layer keeps its own window; each pane says what it shows, in words.
+    expect(
+      await page.evaluate(
+        (lid) =>
+          (window.__tetravox!.engine!.scene.layers.find((l) => l.id === lid) as { scale: unknown })
+            .scale,
+        id
+      )
+    ).toEqual(scale);
+    await expect(page.getByTestId(`compare-look-badge-compare-a-${id}`)).toHaveText('· Bone');
+    await expect(page.getByTestId(`compare-look-badge-compare-b-${id}`)).toHaveText(
+      '· Soft tissue'
+    );
+    await expect(look('bone')).toHaveAttribute('data-shown', '1');
+    await expect(look('soft-tissue')).toHaveAttribute('data-shown', '2');
+    await expect(page.getByTestId(`compare-thumb-${id}`)).toHaveAttribute('data-shown', '');
+    await expect(page.getByTestId(`volume-look-note-${id}`)).toContainText('Both Compare panes');
+
+    // Bone MIP: the bone window with a maximum over a few millimetres.
+    await look('bone-mip').focus();
+    await page.keyboard.press('Shift+Digit1');
+    expect(await paneLook(page, 'compare-a', id)).toEqual({
+      scale: BONE,
+      colormap: 'gray',
+      slab: { mode: 'max', thicknessMm: 6 },
+    });
+    await expect(page.getByTestId(`compare-look-badge-compare-a-${id}`)).toHaveText('· Bone MIP');
+
+    // Back to the layer's own look: the badge's ×, and the plain card.
+    await page.getByTestId(`compare-look-clear-compare-a-${id}`).click();
+    expect(await paneLook(page, 'compare-a', id)).toBeUndefined();
+    await expect(page.getByTestId(`compare-look-badge-compare-a-${id}`)).toHaveCount(0);
+    await page.getByTestId(`compare-thumb-${id}`).focus();
+    await page.keyboard.press('Digit2');
+    expect(await paneLook(page, 'compare-b', id)).toBeUndefined();
+    await expect(page.getByTestId(`volume-look-note-${id}`)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
 /**
  * The same layout from a `--job` (`docs/AUTOMATION.md`): `layout: "compare"`, then each pane's
  * `mode` and `show`, read back from the scene the job saved. A plain `spawn`, never shown —
@@ -167,6 +278,7 @@ test('Compare from a job: each pane takes its orientation and layers, and the sc
         { type: 'set', layout: 'compare' },
         { type: 'set', view: 'compare-a', mode: 'sagittal', show: ['vol_i16.nii.gz'] },
         { type: 'set', view: 'compare-b', mode: 'axial', show: ['vol_f32.nii.gz', 0] },
+        { type: 'set', view: 'compare-b', show: ['vol_f32.nii.gz', { layer: 0, look: 'bone' }] },
         { type: 'screenshot', out: 'right.png', view: 'compare-b', width: 200 },
         { type: 'save-scene', out: 'scene' },
       ],
@@ -206,7 +318,12 @@ test('Compare from a job: each pane takes its orientation and layers, and the sc
       layers: { id: string; name: string }[];
       compare?: {
         active: boolean;
-        panes: { id: string; mode: string; layerVisibility?: Record<string, boolean> }[];
+        panes: {
+          id: string;
+          mode: string;
+          layerVisibility?: Record<string, boolean>;
+          layerDisplay?: Record<string, unknown>;
+        }[];
       };
     };
     const name = (id: string): string => scene.layers.find((l) => l.id === id)?.name ?? id;
@@ -225,6 +342,11 @@ test('Compare from a job: each pane takes its orientation and layers, and the sc
     ).toEqual([
       { id: 'compare-a', mode: 'sagittal', shows: ['vol_i16.nii.gz'] },
       { id: 'compare-b', mode: 'axial', shows: ['vol_f32.nii.gz', 'vol_i16.nii.gz'] },
+    ]);
+    // `{ layer, look }`: that pane shows layer 0 in the Bone look, saved with the scene (§4.6).
+    const looks = scene.compare?.panes.find((p) => p.id === 'compare-b')?.layerDisplay ?? {};
+    expect(Object.entries(looks).map(([lid, d]) => [name(lid), d])).toEqual([
+      ['vol_i16.nii.gz', { scale: BONE, colormap: 'gray' }],
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

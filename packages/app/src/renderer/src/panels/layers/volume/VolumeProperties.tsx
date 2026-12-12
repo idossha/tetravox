@@ -15,6 +15,7 @@
 import type { Dataset, Layer, VolumeDataset, VolumeLayer } from '@tetravox/engine';
 import type { LayerPropertiesProps } from '../properties';
 import { useController, useUi } from '../../../ui/context';
+import { COMPARE_PANES } from '../../../lib/layout';
 import { ScalarDisplayControls, ThresholdControls } from '../../histogram/ScalarDisplayControls';
 import { TensorControls } from './TensorControls';
 import { RegionPanel } from '../../regions/RegionPanel';
@@ -82,6 +83,16 @@ export function VolumeProperties({
 }: LayerPropertiesProps): React.JSX.Element | null {
   const controller = useController();
   const caps = useUi((s) => s.caps);
+  // §4.5: the Compare panes that show this layer in a look of their own, which this editor does not set.
+  const lookPanes = useUi((s) =>
+    s.layoutKind !== 'compare'
+      ? ''
+      : COMPARE_PANES.flatMap((id, i) =>
+          s.comparePanes.find((p) => p.id === id)?.layerDisplay?.[layer.id] === undefined
+            ? []
+            : [i === 0 ? 'left' : 'right']
+        ).join(' and ')
+  );
   if (layer.kind !== 'volume' || dataset.kind !== 'volume') return null;
   const vl: VolumeLayer = layer;
   const ds: VolumeDataset = dataset;
@@ -153,6 +164,14 @@ export function VolumeProperties({
             onWindow={(lo, hi) => patch({ scale: withWindow({ lo, hi }) })}
             onThreshold={(next) => patch({ threshold: hideThreshold(vl, next) })}
           />
+          {lookPanes !== '' && (
+            <p data-testid={`volume-look-note-${vl.id}`} className="text-[10px] text-tvx-dim">
+              {lookPanes.includes(' and ')
+                ? 'Both Compare panes show this layer in looks of their own, named in each pane; '
+                : `The ${lookPanes} Compare pane shows this layer in a look of its own, named there; `}
+              this window is the layer&apos;s own.
+            </p>
+          )}
         </Section>
       )}
 

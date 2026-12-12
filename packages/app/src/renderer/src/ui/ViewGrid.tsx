@@ -15,6 +15,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { cellIndexAt, layoutCellStyle, layoutGrid, paneShows } from '../lib/layout';
 import { isEditableTarget } from '../keyboard/keymap';
 import { CompareStrip, LAYER_DRAG_TYPE } from './CompareStrip';
+import { lookName } from '../lib/looks';
+import type { LookId } from '../lib/looks';
 import { useController, useUi } from './context';
 import { ArrowLabelField } from './ArrowLabelField';
 
@@ -32,6 +34,7 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
   const comparePanes = useUi((s) => s.comparePanes);
   const paneCursors = useUi((s) => s.paneCursors);
   const layers = useUi((s) => s.layers);
+  const datasets = useUi((s) => s.datasets);
   const compare = layoutKind === 'compare';
 
   // Adopt the canvas, then keep its drawing buffer the size of the host in device pixels. The engine
@@ -112,7 +115,7 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
   // the host takes the drop and resolves the pane the way it resolves focus.
   const onDrop = useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
-      const layerId = event.dataTransfer.getData(LAYER_DRAG_TYPE);
+      const [layerId = '', look] = event.dataTransfer.getData(LAYER_DRAG_TYPE).split('|');
       const host = hostRef.current;
       if (!compare || layerId === '' || host === null) return;
       event.preventDefault();
@@ -124,7 +127,7 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
         event.clientX - rect.left,
         event.clientY - rect.top
       );
-      controller.sendLayerToPane(layerId, index, event.shiftKey);
+      controller.sendLayerToPane(layerId, index, event.shiftKey, look as LookId | undefined);
     },
     [cells.length, compare, controller, layoutKind]
   );
@@ -171,12 +174,13 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
                   index={index}
                   pane={comparePanes.find((p) => p.id === id)}
                   unlinked={paneCursors[id] !== undefined}
-                  names={layers
-                    .filter((l) => {
-                      const pane = comparePanes.find((p) => p.id === id);
-                      return pane !== undefined && paneShows(pane, l.id);
-                    })
-                    .map((l) => l.name)}
+                  shown={layers.flatMap((l) => {
+                    const pane = comparePanes.find((p) => p.id === id);
+                    if (pane === undefined || !paneShows(pane, l.id)) return [];
+                    const own = pane.layerDisplay?.[l.id];
+                    const ds = datasets.find((d) => d.id === l.datasetId);
+                    return [{ id: l.id, name: l.name, look: own && lookName(l, ds, own) }];
+                  })}
                 />
               ) : (
                 id !== VIEW3D_ID && (
@@ -255,17 +259,20 @@ function PaneLinkToggle({
   );
 }
 
-/** §8: a Compare pane's orientation picker, its link toggle and the layers it holds. */
+/**
+ * §8: a Compare pane's orientation picker, its link toggle and the layers it holds — each named with
+ * the pane's own look of it (§4.5), and a × back to the layer's own look.
+ */
 function ComparePaneHeader({
   index,
   pane,
   unlinked,
-  names,
+  shown,
 }: {
   index: number;
   pane: { id: string; mode: string } | undefined;
   unlinked: boolean;
-  names: string[];
+  shown: { id: string; name: string; look: string | undefined }[];
 }): React.JSX.Element | null {
   const controller = useController();
   if (pane === undefined) return null;
@@ -290,8 +297,36 @@ function ComparePaneHeader({
         {pane.mode === 'oblique' && <option value="oblique">Oblique</option>}
       </select>
       <PaneLinkToggle viewId={pane.id} unlinked={unlinked} />
-      <span data-testid={`compare-layers-${pane.id}`} className="truncate">
-        {names.length > 0 ? names.join(' + ') : 'nothing shown'}
+      <span data-testid={`compare-layers-${pane.id}`} className="flex min-w-0 items-center gap-1">
+        {shown.length === 0 && 'nothing shown'}
+        {shown.map((layer, i) => (
+          <span key={layer.id} className="flex min-w-0 items-center gap-0.5">
+            <span className="truncate">
+              {i > 0 && '+ '}
+              {layer.name}
+            </span>
+            {layer.look !== undefined && (
+              <span
+                data-testid={`compare-look-badge-${pane.id}-${layer.id}`}
+                className="flex shrink-0 items-center gap-0.5 rounded bg-tvx-accent px-1 text-white"
+              >
+                {`· ${layer.look}`}
+                <button
+                  type="button"
+                  data-testid={`compare-look-clear-${pane.id}-${layer.id}`}
+                  aria-label={`Show ${layer.name} in its own look in this pane`}
+                  title="Back to the layer's own look in this pane"
+                  className="leading-none hover:opacity-70"
+                  onClick={() => controller.clearPaneLook(pane.id, layer.id)}
+                >
+                  <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+                    <path d="M1 1l6 6M7 1 1 7" stroke="currentColor" strokeWidth="1.4" />
+                  </svg>
+                </button>
+              </span>
+            )}
+          </span>
+        ))}
       </span>
     </div>
   );

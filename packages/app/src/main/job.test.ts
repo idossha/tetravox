@@ -508,7 +508,18 @@ describe('the Compare layout (§4.5, 2026-12-12)', () => {
       jobWith({ type: 'set', view: 'compare-b', mode: 'oblique', show: [true] })
     ).errors;
     expect(bad.some((e) => e.startsWith('actions[0].mode:'))).toBe(true);
-    expect(bad).toContain('actions[0].show: must be an array of layer indices or names');
+    const message =
+      'actions[0].show: must be an array of layer indices or names, or { "layer": …, "look": "bone" }';
+    expect(bad).toContain(message);
+    for (const show of [[{ look: 'bone' }], [{ layer: 0, look: 3 }], [{ layer: true }]]) {
+      const errors = validateJob(jobWith({ type: 'set', view: 'compare-a', show })).errors;
+      expect(errors, JSON.stringify(show)).toContain(message);
+    }
+  });
+
+  it('takes a `{ layer, look }` entry in `show` (§4.5)', () => {
+    const show = ['ct.nii.gz', { layer: 'ct.nii.gz', look: 'bone' }, { layer: 1 }];
+    expect(validateJob(jobWith({ type: 'set', view: 'compare-a', show })).errors).toEqual([]);
   });
 });
 
