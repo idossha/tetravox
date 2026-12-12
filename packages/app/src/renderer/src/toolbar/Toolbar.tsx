@@ -31,6 +31,8 @@ import { useController, useUi } from '../ui/context';
 import { ModuleSwitcher } from '../modules/ModuleSwitcher';
 import { AppMenu } from './AppMenu';
 import type { AppMenuAction } from './AppMenu';
+import { AnnotateMenu } from './AnnotateMenu';
+import type { AnnotateTool } from './AnnotateMenu';
 
 export function Toolbar(): React.JSX.Element {
   const controller = useController();
@@ -102,6 +104,19 @@ export function Toolbar(): React.JSX.Element {
       label: 'Check for Updates…',
       title: 'Software Update — the same dialog as the native app menu (§12.4)',
       onSelect: () => controller.openUpdates(),
+    },
+  ];
+
+  // §7.5's measure mode (directed task 11): `armed` is the projection of `Engine.measureMode()`.
+  const annotateTools: AnnotateTool[] = [
+    {
+      id: 'measure',
+      label: 'Distance / angle',
+      name: 'Measure',
+      keyHint: 'M',
+      title: 'Two clicks in a pane give a length in mm, a third an angle. Esc cancels.',
+      armed: measureMode,
+      onSelect: () => controller.toggleMeasureMode(),
     },
   ];
 
@@ -231,18 +246,7 @@ export function Toolbar(): React.JSX.Element {
           Bars
         </button>
 
-        {/* §7.5's measure mode (directed task 11). A toolbar mode with a key, beside the two other
-        toggles it behaves like. `aria-pressed` is the projection of `Engine.measureMode()`. */}
-        <button
-          type="button"
-          data-testid="measure-toggle"
-          aria-pressed={measureMode}
-          className={measureMode ? 'tvx-btn tvx-btn-on' : 'tvx-btn'}
-          onClick={() => controller.toggleMeasureMode()}
-          title="Measure (m): two clicks in a pane give a length in mm, a third an angle. Esc cancels."
-        >
-          Measure
-        </button>
+        <AnnotateMenu tools={annotateTools} />
 
         {/* Directed task 10: the two §4.5 annotations that were named but never drawn. */}
         <button

@@ -228,6 +228,9 @@ import type {
 
 type Listener = (payload: never) => void;
 
+/** §7.5's click-consuming tools; `TetravoxEngine.#armed` holds at most one. */
+type ArmedTool = { kind: 'measure' } | { kind: 'point'; spec: PointToolSpec };
+
 /**
  * The gizmo's ring radius, as a fraction of the scene's bounding-box diagonal.
  *
@@ -411,9 +414,17 @@ export class TetravoxEngine implements Engine, PointerHost {
   #gizmoHot: 'none' | GizmoHandle = 'none';
   #planePoints: { viewId: ViewId; points: vec3[] } | null = null;
 
+  /**
+   * §7.5's one armed click-consuming tool, or `null`. Single-valued so arming one tool disarms the
+   * other in one place (`#arm`); a new tool is one more `kind` here and one teardown line there.
+   */
+  #armed: ArmedTool | null = null;
+
   // -- measurements (directed task 11, 2026-08-28) ---------------------------------------------
   /** §7.5's measure mode. Off until §8's toolbar turns it on. */
-  #measureMode = false;
+  get #measureMode(): boolean {
+    return this.#armed?.kind === 'measure';
+  }
   /**
    * The gesture in progress.
    *
@@ -437,8 +448,10 @@ export class TetravoxEngine implements Engine, PointerHost {
   #pointHot: { layerId: LayerId; index: number } | null = null;
 
   // -- §13's point tool (2026-08-30). §4.7's members; the grammar is §7.5's. --------------------
-  /** What is armed, or `null`. At most one click-consuming mode is (see `setMeasureMode`). */
-  #pointTool: PointToolSpec | null = null;
+  /** The armed point tool, or `null` — a view of `#armed`. */
+  get #pointTool(): PointToolSpec | null {
+    return this.#armed?.kind === 'point' ? this.#armed.spec : null;
+  }
   /**
    * The selection, **by id** — the one piece of tool state that outlives an edit.
    *
@@ -3008,12 +3021,22 @@ export class TetravoxEngine implements Engine, PointerHost {
    * the button being switched off would reappear on the next click in a mode the user had left.
    */
   setMeasureMode(on: boolean): void {
-    // §7.5's one-armed-mode invariant (2026-08-30): both modes take the left click away from the
-    // cursor, so arming one disarms the other. A user cannot be told which mode a click went to.
-    if (on && this.#pointTool !== null) this.#disarmPointTool('measure');
     if (this.#measureMode === on) return;
-    this.#measureMode = on;
-    if (!on) this.#measureDraft = null;
+    this.#arm(on ? { kind: 'measure' } : null);
+  }
+
+  /**
+   * §7.5's one-armed-tool invariant (2026-08-30): every tool takes the left click away from the
+   * cursor, so arming one disarms whatever else is armed — a user cannot be told which tool a
+   * click went to.
+   */
+  #arm(next: ArmedTool | null): void {
+    const prev = this.#armed;
+    // Only measure mode displaces the point tool today; a new tool needs its own §4.7 reason.
+    if (prev?.kind === 'point' && next?.kind !== 'point') this.#disarmPointTool('measure');
+    // Leaving measure mode abandons the gesture in progress (see `setMeasureMode`).
+    if (prev?.kind === 'measure' && next?.kind !== 'measure') this.#measureDraft = null;
+    this.#armed = next;
     this.requestRender();
   }
 
@@ -3215,13 +3238,12 @@ export class TetravoxEngine implements Engine, PointerHost {
       this.#disarmPointTool('host');
       return;
     }
-    if (this.#measureMode) this.setMeasureMode(false);
     const next: PointToolSpec = {
       layerId: spec.layerId,
       mode: spec.mode,
       ...(spec.template !== undefined ? { template: { ...spec.template } } : {}),
     };
-    this.#pointTool = next;
+    this.#arm({ kind: 'point', spec: next });
     this.#ensurePointIds(next.layerId);
     if (this.#pointSelectionId !== null && this.#pointSelectionId.layerId !== next.layerId) {
       this.setPointSelection(null);
@@ -3259,7 +3281,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     ) {
       this.endPointDrag();
     }
-    this.#pointTool = null;
+    this.#armed = null;
     this.#pointDrag = null;
     const layerId = this.#pointSelectionId?.layerId ?? tool.layerId;
     this.#pointSelectionId = null;

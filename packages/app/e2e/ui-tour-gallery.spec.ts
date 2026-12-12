@@ -258,7 +258,8 @@ test('the coordinate bar, with the template readout', async () => {
 
 test('a length and an angle drawn on a slice', async () => {
   await page.click('[data-testid="layout-2x2"]');
-  await page.locator('[data-testid="measure-toggle"]').click();
+  await page.locator('[data-testid="annotate-menu"]').click();
+  await page.locator('[data-testid="annotate-menu-measure"]').click();
   const canvas = page.locator('[data-testid="engine-canvas"]');
   const box = (await canvas.boundingBox())!;
   const w = box.width / 2;
@@ -280,7 +281,8 @@ test('a length and an angle drawn on a slice', async () => {
   // The panel, with its count and its Clear all.
   await expect(page.locator('[data-testid="measure-clear-all"]')).toBeVisible();
   await shot('ui-measure-panel', page.locator('[data-testid="measure-panel"]'));
-  await page.locator('[data-testid="measure-toggle"]').click();
+  await page.locator('[data-testid="annotate-menu"]').click();
+  await page.locator('[data-testid="annotate-menu-measure"]').click();
   await page.click('[data-testid="layout-1+3"]');
 });
 

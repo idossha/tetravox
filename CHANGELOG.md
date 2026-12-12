@@ -8,7 +8,11 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **Measure is now in the toolbar's Annotate menu.** The `Measure` button became **Annotate ▾**; pick
+  **Distance / angle** to measure, exactly as before. While measuring, the button reads **Measure ▾**. The `m` key
+  and `Esc` work as they did, and the toolbar is no taller.
 
 ## [0.8.2] - 2026-11-07
 

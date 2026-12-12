@@ -3078,7 +3078,7 @@ Input (Freeview-like):
   **[0.01, 20]**, one notch is a factor of 1.2, and the keys act on the pane **under the pointer**.
 * The pane a drag belongs to is **latched at `pointerdown`** and held by a pointer capture, so a drag that
   leaves the pane — or the window — keeps driving the pane it started in.
-* **Measure mode** (`m`, and §8's toolbar button). While it is on, a left-click **places a measurement
+* **Measure mode** (`m`, and §8's Annotate menu). While it is on, a left-click **places a measurement
   point** instead of setting the cursor — in a 2D pane the pointer ray ∩ that pane's derived plane, in the 3D
   pane the §7.2.3 `pick`, so a click on nothing in 3D places nothing rather than inventing a point on the
   near plane. The grammar is three clicks: the first starts the gesture and draws a lone marker, the second
@@ -3093,7 +3093,9 @@ Input (Freeview-like):
   before the gizmo** — the same argument that put measure mode ahead of the gizmo, so a contact in the 3D pane
   is not eaten by a handle the pointer happens to be over. **At most one click-consuming mode is armed**:
   arming the point tool disarms measure mode and `setMeasureMode(true)` disarms the point tool, because a user
-  cannot be told which mode a click went to.
+  cannot be told which mode a click went to. The engine holds this as **one** armed-tool value (2026-12-12),
+  not a flag per tool: arming displaces whatever is armed in one place, so a new tool is one more case there.
+  Disarming one tool never disarms another.
   * **The tool is only offered the presses §7.5 does not already bind** (`input/gestures.ts`'s
     `pointToolTakesPress`, 2026-08-30). A left press carrying `Shift`, `space` or a platform modifier
     (`⌘`/`Ctrl`), and **any** press that lands while a gesture is already in flight, never reaches the tool at
@@ -3248,10 +3250,16 @@ bottom the coordinate bar, the `.msh.opt` defaults chip (§7.6), measurements pa
 behind a disclosure (closed until opened, remembered with the panel prefs). With an extension docked the panel
 shows that extension's tabs, or Inspect while the toolbar's Inspect is on (§13.3). **Top**: toolbar — the `Tetravox` menu (Open…, Sample data…,
 New, Open scene…, Save, Save as…) and the scene's name in the left column; layout, radiological toggle,
-Reset, crosshair, colour bars, measure mode, scale bar, orientation cube and screenshot in the centre; the
+Reset, crosshair, colour bars, the **Annotate** menu, scale bar, orientation cube and screenshot in the centre; the
 **extension switcher**, Inspect while an extension is docked, the keyboard sheet (`?`) and settings (`⚙`) in the
 right column. **Status bar** along
 the bottom, with each active extension's cell **before** the per-dataset cells.
+
+**Annotation tools live behind one `Annotate ▾` menu** (2026-12-12), never a button each: a row per tool
+(today only `Distance / angle`, `M` — measure mode), with its key hint. While a tool is armed the trigger is
+on and names it (`Measure ▾`); `Esc` behaves as the tool defines. The centre cluster already fills its row at
+1440 px and wraps at the 960 px floor, so a control per tool would grow the header (§13.3); `measure.spec.ts`
+pins the row count idle and armed at both sizes.
 
 The theme is **not** a toolbar control: `system`/`light`/`dark` live in the settings dialog's Appearance tab
 (directed task: toolbar consolidation, 2026-08-28), so `⚙` is the single home for every standing preference

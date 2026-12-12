@@ -1431,7 +1431,7 @@ export class ShellController {
   // -- measurements (directed task 11, 2026-08-28) ----------------------------------------------
 
   /**
-   * §7.5's `m`, and the toolbar's Measure button — the same call from both.
+   * §7.5's `m`, and the toolbar's Annotate ▸ Distance / angle — the same call from both.
    *
    * The mode lives in the engine; the store's copy is a projection kept in step here rather than by
    * an event, because the engine has no `measureMode` event and does not need one: nothing but this
