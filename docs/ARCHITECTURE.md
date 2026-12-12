@@ -483,7 +483,7 @@ export interface VolumeSlab {
 
 export interface VolumeIso3d {
   enabled: boolean;                                     // the "3D surface" switch
-  iso: number;                                          // scalar volumes only; default = the volume's p95
+  iso: number;                                          // scalar volumes only; default = iso3dSuggestedLevel (below)
   color: vec4;                                          // scalar volumes only
   opacity: number;                                      // the surfaces', not the slice's
   smooth: boolean;
@@ -648,9 +648,14 @@ layer's id, and hands them to §7.2 through `DrawInput.ownedRuntimes`. They are 
 derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleLabels`, `selectedLabels` and
 `labelColors`, and drop with the layer. Only the `iso3d` block is persisted.
 
-* **Scalar volumes**: one surface at `iso`, in `color`. The default level is the volume's **p95** — a
-  `[min, max]` midpoint is an empty surface on a head volume, which is mostly background. The editor's
-  slider spans `Stats.histogramLo/Hi`.
+* **Scalar volumes**: one surface at `iso`, in `color`. The default level (2026-12-12; it was p95) is
+  `iso3dSuggestedLevel(stats)`, the object's outer boundary against its background, from `Stats` alone: on a CT
+  (minimum ≤ −500 HU) Otsu's split of the 256-bin histogram with bins centred below −1100 HU (scan-circle padding)
+  left out, at the middle of a run of tied splits; on anything else `p2 + 0.1·(p98 − p2)`, the robust-range
+  background threshold; on signed data (`p2 < −0.1·p98`) p95. On ernie's T1 it is 2034.68, a head surface of
+  5,073,460 triangles that spans the labelled head, where p95 (15991.17) was 3,012,296 triangles inside the white
+  matter `[MEAS]` (`tvx-geom` real-data test). A `[min, max]` midpoint is an empty surface on a head volume, which
+  is mostly background. A scene that names a level keeps it. The editor's slider spans `Stats.histogramLo/Hi`.
 * **Label volumes**: one surface **per visible-or-selected region** at `label − 0.5`, in that region's colour
   (`labelColors` first, then the dataset's `LabelTable`). Background id 0 never gets one; `iso` and `color`
   are unread. An empty `selectedLabels` is "no narrowing", not "nothing".
@@ -671,6 +676,13 @@ derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleL
   still the level asked for, keeps the last surface on screen, clears `pending`, and does not ask for that
   level again until the level changes. A runtime whose worker is gone asks it nothing, so the progress row
   cannot spin on a dead dataset.
+* **A volume's own surface is built coarser rather than refused** (2026-12-12). Its `marchingCubes` carries
+  `maxReduction: 8` (`ISO3D_MAX_REDUCTION`), so a level past §6.3's cap is built over the volume block-averaged
+  by the smallest factor that fits (`marching_cubes_fit`), in the same world space; at 8× a 512×512×282 CT has a
+  tenth of the cap's triangles at most, so an ordinary volume is never refused. `iso3dStatus` reports the factor
+  of the surface on screen as `reduction` and a refusal as `refused`; §8 shows both inline under the Surface's
+  controls, and an owned surface's refusal is **not** a toast. A standalone `IsosurfaceLayer` is not coarsened
+  and still refuses (a fallback with no editor to say so is a surface that silently means something else).
 
 **`VolumeLayer.raycast` — the volume itself in the 3D pane** (2026-12-12). Present, a 3D pane raycasts the
 volume's box (§7.3.1); absent, nothing is raycast, which is every scene written before the field. `mode: 'mip'`
@@ -1339,7 +1351,9 @@ export interface Engine {
                                                 //   Scene: a theme belongs to the window, so §4.6 never
                                                 //   serialises one. Defaults are DEFAULT_OVERLAY_THEME.
   heapBytes(id: DatasetId): number | undefined; // from that dataset's last Res (§6.5.2)
-  iso3dStatus(layerId: LayerId): { pending: number; total: number };   // {0,0} when the layer owns none
+  iso3dStatus(layerId: LayerId): Iso3dStatus;   // {pending, total}, {0,0} when the layer owns none; appended
+                                                //   2026-12-12: reduction? (the factor of a coarsened surface
+                                                //   on screen) and refused? (why the level has none), §4.4
 
   requestRender(viewId?: ViewId): void;
   renderNow(): void;                            // draw synchronously — §11 readback, screenshot path
@@ -3865,7 +3879,11 @@ segmented Off / MIP / MinIP / Mean with its mm field while on; a label volume's 
 Both) and **Outline**; and one collapsed **Advanced** holding Clear background, **Sampling** (segmented Smooth /
 Voxels, disabled with its reason when forced) and the Threshold. **3D** — three on/off switches, each with a one-line
 hint and its own controls inline only while on: **Slice planes** (`showIn3D`), **Surface** (`iso3d`: Level, Colour,
-Opacity; its hint says a click on it sets the crosshair) and **Volume render** (`raycast`: **Mode** as segmented MIP /
+Opacity; its hint says a click on it sets the crosshair; 2026-12-12: a surface built over a coarser grid says so in
+one quiet line, "Simplified N× — at full detail this level is too many triangles (image noise or fine texture).",
+and a level with no surface says "No surface at this level: it runs through image noise, too many triangles even
+simplified." in the warning colour with the summary reading `not built`; either offers **Use suggested level**,
+which sets §4.4's `iso3dSuggestedLevel`, unless the level is already that one) and **Volume render** (`raycast`: **Mode** as segmented MIP /
 Translucent, **Look**, Translucent's **Density**; its hint says the same); one collapsed **Advanced**, present while
 the render is on, holds the render's **Range** and **Ramp** numbers. A choice of at most four is a segmented control
 (`role="radiogroup"`, the group's `data-value` the current one, each option `<group testid>-<value>-<id>`), never a

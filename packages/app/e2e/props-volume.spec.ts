@@ -1035,7 +1035,7 @@ test.describe('the R5 Region panel', () => {
 // ------------------------------------------------------------------------------------------------
 
 test.describe('the 3D surface switch', () => {
-  test('is off until pressed, and opens a scalar volume at its p95', async () => {
+  test('is off until pressed, and opens a scalar volume at its background split', async () => {
     await expect(page.getByTestId(`volume-iso3d-${fourD}`)).toHaveAttribute(
       'data-enabled',
       'false'
@@ -1048,8 +1048,11 @@ test.describe('the 3D surface switch', () => {
     const stats = await datasetStats(page, fourD);
     const iso3d = (await layerState(page, fourD))['iso3d'] as Record<string, unknown>;
     expect(iso3d['enabled']).toBe(true);
-    // Derived from the dataset the stand-in produced, never transcribed.
-    expect(iso3d['iso']).toBeCloseTo(stats.percentiles['95'] as number, 6);
+    // Derived from the dataset the stand-in produced, never transcribed: §4.4's default for a
+    // volume that is not a CT, `p2 + 0.1·(p98 − p2)` (2026-12-12; p95 before).
+    const p2 = stats.percentiles['2'] as number;
+    const p98 = stats.percentiles['98'] as number;
+    expect(iso3d['iso']).toBeCloseTo(p2 + 0.1 * (p98 - p2), 6);
     await expect(page.getByTestId(`volume-iso3d-${fourD}`)).toHaveAttribute('data-enabled', 'true');
   });
 

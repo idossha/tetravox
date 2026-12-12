@@ -31,11 +31,13 @@ import {
 import { hexToVec4, vec4ToHex } from '../mesh/state';
 import {
   effectiveIso3d,
+  iso3dNote,
   iso3dRange,
   iso3dStep,
   iso3dSummary,
   patchIso3d,
   toggleIso3d,
+  suggestedIso3d,
 } from './iso3d';
 import { NumberField, Section } from '../mesh/controls';
 import {
@@ -572,6 +574,7 @@ function ThreeDPart({
   // §7.3.1's MIP is drawn over everything in front of opaque geometry, at full alpha, so a surface
   // inside the volume is hidden by it (DECISIONS 2026-12-12).
   const hiddenByMip = spec.enabled && raycast !== undefined && raycast.mode === 'mip';
+  const note = iso3dNote(dataset, spec, status);
 
   return (
     <Part testId={`volume-3d-${layer.id}`} icon={ICON_3D} title="3D" where="3D view">
@@ -605,7 +608,7 @@ function ThreeDPart({
               data-testid={`volume-iso3d-summary-${layer.id}`}
               className="ml-auto font-mono text-[10px] text-tvx-dim"
             >
-              {iso3dSummary(dataset, spec, regions)}
+              {iso3dSummary(dataset, spec, regions, status)}
             </span>
           }
         >
@@ -616,7 +619,7 @@ function ThreeDPart({
                   type="range"
                   data-testid={`volume-iso3d-level-${layer.id}`}
                   aria-label="3D surface iso level"
-                  title="Level of the surface, over the volume's histogram range; default p95"
+                  title="Level of the surface, over the volume's histogram range; default: the object's outer boundary"
                   min={range.lo}
                   max={range.hi}
                   step={step}
@@ -691,6 +694,26 @@ function ThreeDPart({
               >
                 Show both
               </button>
+            </p>
+          )}
+          {note !== null && (
+            <p
+              data-testid={`volume-iso3d-note-${layer.id}`}
+              data-kind={note.kind}
+              className={`flex items-center gap-1.5 text-[10px] ${note.kind === 'refused' ? 'text-tvx-warn' : 'text-tvx-dim'}`}
+            >
+              {note.text}
+              {note.suggest && (
+                <button
+                  type="button"
+                  data-testid={`volume-iso3d-suggested-${layer.id}`}
+                  title="Move the level to the object's outer boundary against its background"
+                  className="tvx-btn tvx-btn-sm ml-auto shrink-0"
+                  onClick={() => patch(suggestedIso3d(layer, dataset))}
+                >
+                  Use suggested level
+                </button>
+              )}
             </p>
           )}
           {status !== undefined && pending && (

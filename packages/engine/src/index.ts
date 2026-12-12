@@ -41,10 +41,16 @@ export {
 /**
  * §4.4's `VolumeLayer.iso3d` (directed task 2, 2026-08-28): the defaults the **3D surface** switch
  * turns on with, and the derivation the engine reconciles against. The app's editor needs the first
- * — a switch that has to invent a p95 itself would be §8's "no logic in React" broken — and the unit
+ * — a switch that has to invent a level itself would be §8's "no logic in React" broken — and the unit
  * tests need the second.
  */
-export { defaultIso3d, derivedIsoLayers, iso3dLabels, iso3dLayerId } from './layers/iso3d';
+export {
+  defaultIso3d,
+  derivedIsoLayers,
+  iso3dLabels,
+  iso3dLayerId,
+  iso3dSuggestedLevel,
+} from './layers/iso3d';
 /** §4.4's `clearBackground` default rule, so the app's stand-in engine seeds layers the same way. */
 export { backgroundLevel, hasBackgroundFill } from './scene/defaults';
 /** §7.3.1: whether a volume layer can be raycast, so the panel offers the control exactly then. */

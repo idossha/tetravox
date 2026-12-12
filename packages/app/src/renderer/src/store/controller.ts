@@ -23,6 +23,7 @@ import type {
   DatasetId,
   DatasetRef,
   Engine,
+  Iso3dStatus,
   Layer,
   LayerId,
   LayoutKind,
@@ -449,7 +450,7 @@ export class ShellController {
     // §4.4's `iso3d` progress travels on this event, because a derived surface is not a row in
     // `Scene.layers` and has no event of its own — the engine emits `layers` when one starts or
     // finishes building (directed task 2, 2026-08-28).
-    const iso3dPending: Record<LayerId, { pending: number; total: number }> = {};
+    const iso3dPending: Record<LayerId, Iso3dStatus> = {};
     for (const layer of layers) {
       if (layer.kind !== 'volume') continue;
       const status = engine.iso3dStatus(layer.id);

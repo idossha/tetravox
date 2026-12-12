@@ -622,7 +622,7 @@ export interface VolumeClearBackground {
 export interface VolumeIso3d {
   /** The **3D surface** switch. `false` keeps the settings without building anything. */
   enabled: boolean;
-  /** Scalar volumes only: the level, in physical units. Defaults to the volume's p95. */
+  /** Scalar volumes only: the level, in physical units. Defaults to `iso3dSuggestedLevel` (§4.4). */
   iso: number;
   /** Scalar volumes only: 0..1 RGBA, like every colour in §4.1. */
   color: vec4;

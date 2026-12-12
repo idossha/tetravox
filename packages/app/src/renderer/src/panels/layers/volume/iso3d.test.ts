@@ -11,8 +11,10 @@ import {
   effectiveIso3d,
   iso3dRange,
   iso3dStep,
+  iso3dNote,
   iso3dSummary,
   patchIso3d,
+  suggestedIso3d,
   toggleIso3d,
 } from './iso3d';
 
@@ -86,13 +88,16 @@ const LAYER: VolumeLayer = {
   precision: 'auto',
 };
 
+/** `p2 + 0.1·(p98 − p2)` over these stats: 0 + 0.1·2000 (engine `iso3dSuggestedLevel`). */
+const DEFAULT = 200;
+
 describe('iso3dRange — the slider spans the histogram', () => {
   it('is the histogram range, not [min, max]', () => {
     expect(iso3dRange(dataset())).toEqual({ lo: 0, hi: 2048 });
-    // p95 has to be *inside* the span, or the default level is off the end of the slider.
+    // The default level has to be *inside* the span, or it is off the end of the slider.
     const range = iso3dRange(dataset());
-    expect(1123.5).toBeGreaterThan(range.lo);
-    expect(1123.5).toBeLessThan(range.hi);
+    expect(DEFAULT).toBeGreaterThan(range.lo);
+    expect(DEFAULT).toBeLessThan(range.hi);
   });
 
   it('falls back to [min, max], then to [0, 1], rather than producing a dead slider', () => {
@@ -105,16 +110,16 @@ describe('iso3dRange — the slider spans the histogram', () => {
 });
 
 describe('the switch', () => {
-  it('turns on at p95 the first time, and keeps the user settings after that', () => {
+  it('turns on at the suggested level the first time, and keeps the user settings after that', () => {
     const on = toggleIso3d(LAYER, dataset(), true).iso3d!;
     expect(on.enabled).toBe(true);
-    expect(on.iso).toBe(1123.5);
+    expect(on.iso).toBe(DEFAULT);
 
     const edited: VolumeLayer = { ...LAYER, iso3d: { ...on, iso: 900, smooth: false } };
     // Off is not a delete…
     const off = toggleIso3d(edited, dataset(), false).iso3d!;
     expect(off).toEqual({ ...edited.iso3d, enabled: false, smooth: true, faceMode: 'both' });
-    // …so on again is the user's own level, not p95 a second time.
+    // …so on again is the user's own level, not the default a second time.
     const again = toggleIso3d({ ...edited, iso3d: off }, dataset(), true).iso3d!;
     expect(again.iso).toBe(900);
     expect(again.smooth).toBe(true);
@@ -124,21 +129,52 @@ describe('the switch', () => {
   it('shows the defaults it would turn on with, so flipping it moves no control', () => {
     const shown = effectiveIso3d(LAYER, dataset());
     expect(shown.enabled).toBe(false);
-    expect(shown.iso).toBe(1123.5);
+    expect(shown.iso).toBe(DEFAULT);
     expect(toggleIso3d(LAYER, dataset(), true).iso3d!.iso).toBe(shown.iso);
   });
 
   it('patches one field and carries the rest', () => {
     const patched = patchIso3d(LAYER, dataset(), { opacity: 0.4 }).iso3d!;
     expect(patched.opacity).toBe(0.4);
-    expect(patched.iso).toBe(1123.5);
+    expect(patched.iso).toBe(DEFAULT);
   });
 
   it('summarises the level for a scalar volume and the region count for a label one', () => {
     const spec = toggleIso3d(LAYER, dataset(), true).iso3d!;
-    expect(iso3dSummary(dataset(), spec, 0)).toBe('iso 1124');
+    expect(iso3dSummary(dataset(), spec, 0)).toBe('iso 200.0');
     expect(iso3dSummary(dataset({ isLabel: true }), spec, 3)).toBe('3 regions');
     expect(iso3dSummary(dataset({ isLabel: true }), spec, 1)).toBe('1 region');
     expect(iso3dSummary(dataset(), { ...spec, enabled: false }, 0)).toBe('off');
+  });
+});
+
+describe('the note under the Surface controls (§4.4, 2026-12-12)', () => {
+  const on = toggleIso3d(LAYER, dataset(), true).iso3d!;
+  const noisy = { ...on, iso: 5 };
+
+  it('says nothing for a full-resolution surface, or while the switch is off', () => {
+    expect(iso3dNote(dataset(), on, { pending: 0, total: 1 })).toBe(null);
+    expect(
+      iso3dNote(dataset(), { ...noisy, enabled: false }, { pending: 0, total: 1, reduction: 2 })
+    ).toBe(null);
+  });
+
+  it('names a reduced grid quietly and offers the suggested level', () => {
+    const note = iso3dNote(dataset(), noisy, { pending: 0, total: 1, reduction: 2 })!;
+    expect(note.kind).toBe('reduced');
+    expect(note.text).toMatch(/^Simplified 2× — /);
+    expect(note.suggest).toBe(true);
+    // Already at it: nothing to offer.
+    expect(iso3dNote(dataset(), on, { pending: 0, total: 1, reduction: 2 })!.suggest).toBe(false);
+  });
+
+  it('turns a refusal into words and a remedy, and the summary stops claiming a level', () => {
+    const status = { pending: 0, total: 1, refused: 'too many triangles' };
+    const note = iso3dNote(dataset(), noisy, status)!;
+    expect(note.kind).toBe('refused');
+    expect(note.suggest).toBe(true);
+    expect(iso3dSummary(dataset(), noisy, 0, status)).toBe('not built');
+    const layer: VolumeLayer = { ...LAYER, iso3d: noisy };
+    expect(suggestedIso3d(layer, dataset()).iso3d).toEqual({ ...noisy, iso: DEFAULT });
   });
 });

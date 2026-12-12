@@ -4,16 +4,12 @@
  *
  * The two files, and what each proves:
  *
- * * `m2m_ernie/T1.nii.gz` — the default level is the volume's **p95**, measured here as
- *   **15991.17** against a max of exactly 65535.0 and a *median of −0.78* `[DATA]`, because a head
- *   volume is mostly background: p95 is a percentile of the whole 256×256×208 grid, so it lands well
- *   up the tissue histogram rather than on the scalp rind. What that produces is a large, centred,
- *   head-shaped shell inside the volume's own bounding box, and that is what is asserted — a
- *   number, not a look. **The brief called this level "scalp-like"; on this volume it is not, and
- *   the honest test says what the level actually gives** rather than asserting a shape the data does
- *   not have. p95 stays the default because the directive fixes it and because it is the level that
- *   reliably finds *something* on an arbitrary scalar volume; a scalp preset would need the
- *   histogram's first tissue mode, which is its own change.
+ * * `m2m_ernie/T1.nii.gz` — the default level is the background split `p2 + 0.1·(p98 − p2)`
+ *   (§4.4, 2026-12-12; it was p95, 15991.17, a level in the white matter's texture), 2034.68 on this
+ *   volume against a max of exactly 65535.0. What that produces is a large, centred, head-shaped
+ *   shell inside the volume's own bounding box, and that is what is asserted — a number, not a look.
+ *   `tvx-geom`'s `the_default_surface_level_of_a_t1_builds_at_full_resolution` pins its cost and
+ *   that it spans the labelled head.
  * * `m2m_ernie/final_tissues.nii.gz` — 0 … 10, 10 unique `[DATA]`, with `final_tissues_LUT.txt`
  *   beside it. Each visible region becomes its own surface at `label − 0.5` **in its LUT colour**,
  *   so isolating compact bone (tag 7 in the SimNIBS tissue numbering `[DATA]`) must paint the pane
@@ -74,7 +70,9 @@ function scan(row: Uint8Array): { first: number; last: number; gaps: number } {
   return { first, last, gaps };
 }
 
-test('T1 at its default level (p95) is a head-shaped shell in the 3D pane', async ({ page }) => {
+test('T1 at its default level (the background split) is a head-shaped shell in the 3D pane', async ({
+  page,
+}) => {
   const errors = await openScene(page);
   const info = await page.evaluate(async (url) => {
     const engine = window.__tvxEngine!;
@@ -95,7 +93,8 @@ test('T1 at its default level (p95) is a head-shaped shell in the 3D pane', asyn
     engine.renderNow();
     return {
       iso: iso3d.iso,
-      p95: ds.stats.percentiles['95'],
+      p2: ds.stats.percentiles['2'],
+      p98: ds.stats.percentiles['98'],
       max: ds.stats.max,
       status: engine.iso3dStatus(layer.id),
       errors: window.__tvxErrors ?? [],
@@ -104,9 +103,9 @@ test('T1 at its default level (p95) is a head-shaped shell in the 3D pane', asyn
 
   expect(errors).toEqual([]);
   expect(info.errors).toEqual([]);
-  // The p95 default, and the trap it avoids: `T1.nii.gz`'s max is exactly 65535.0 `[DATA]`, so a
-  // midpoint default would be 32767.5 — an empty surface.
-  expect(info.iso).toBe(info.p95);
+  // The background split, and the trap it avoids: `T1.nii.gz`'s max is exactly 65535.0 `[DATA]`, so
+  // a midpoint default would be 32767.5 — an empty surface.
+  expect(info.iso).toBeCloseTo(info.p2 + 0.1 * (info.p98 - info.p2), 6);
   expect(info.max).toBeCloseTo(65535, 0);
   expect(info.iso).toBeLessThan(info.max / 4);
   expect(info.status).toEqual({ pending: 0, total: 1 });
@@ -221,7 +220,10 @@ test('golden: iso3d-t1-realdata', async ({ page }) => {
     if (ds.kind !== 'volume') throw new Error('not a volume');
     const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
     const { defaultIso3d } = window.__tvxEngineModule!;
-    engine.updateLayer(layer.id, { showIn3D: false, iso3d: defaultIso3d(ds) });
+    // p95, the default this golden was blessed at (2026-08-28); the default since 2026-12-12 is
+    // asserted analytically above, and the golden pins the rendering, not the level.
+    const iso3d = { ...defaultIso3d(ds), iso: ds.stats.percentiles['95'] };
+    engine.updateLayer(layer.id, { showIn3D: false, iso3d });
     engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
     engine.resetView('view3d');
     engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
@@ -277,7 +279,8 @@ test('T1: an iso drag coalesces and the released level is the one on screen @ang
     if (ds.kind !== 'volume') throw new Error('not a volume');
     const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
     const { defaultIso3d } = window.__tvxEngineModule!;
-    const base = defaultIso3d(ds);
+    // p95, the level DECISIONS 2026-12-11 measured this drag at, not the default (2026-12-12).
+    const base = { ...defaultIso3d(ds), iso: ds.stats.percentiles['95'] };
     engine.updateLayer(layer.id, { showIn3D: false, iso3d: base });
     engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
     engine.resetView('view3d');

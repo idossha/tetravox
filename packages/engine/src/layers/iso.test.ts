@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { IsoLayerRuntime, isoKey, isoKeyPrefix } from './iso';
+import { ISO3D_MAX_REDUCTION, IsoLayerRuntime, isoKey, isoKeyPrefix } from './iso';
 import type { LayerRuntimeContext } from './runtime';
 import type { GpuStore } from '../render/gpu';
 import type { ComputeClient } from '@tetravox/wasm';
@@ -18,6 +18,7 @@ import type { IsosurfaceLayer, View3D, VolumeDataset } from '../scene/types';
 interface Call {
   id: number;
   iso: number;
+  maxReduction?: number;
   resolve: (p: unknown) => void;
   reject: (e: unknown) => void;
 }
@@ -30,7 +31,7 @@ function harness() {
   let next = 1;
   const client = {
     alive: true,
-    start: (_key: string, _op: string, args: { iso: number }) => {
+    start: (_key: string, _op: string, args: { iso: number; maxReduction?: number }) => {
       const id = next++;
       let resolve!: (p: unknown) => void;
       let reject!: (e: unknown) => void;
@@ -38,7 +39,7 @@ function harness() {
         resolve = res;
         reject = rej;
       });
-      calls.push({ id, iso: args.iso, resolve, reject });
+      calls.push({ id, iso: args.iso, maxReduction: args.maxReduction, resolve, reject });
       return { id, promise };
     },
     cancel: (id: number) => cancelled.push(id),
@@ -197,6 +198,40 @@ describe('IsoLayerRuntime — a drag', () => {
     rt.applyPatch(layer(12));
     rt.drawItems(VIEW3D);
     expect(h.calls.length, 'a different level is asked for').toBe(3);
+  });
+
+  it('a volume’s own surface asks for a reduced grid, says which, and refuses inline (2026-12-12)', async () => {
+    const h = harness();
+    const plain = new IsoLayerRuntime(layer(10), DS, h.ctx);
+    plain.drawItems(VIEW3D);
+    expect(h.calls[0]!.maxReduction, 'a standalone iso layer is refused past the cap').toBe(
+      undefined
+    );
+    const rt = new IsoLayerRuntime(layer(10), DS, h.ctx, true);
+    rt.drawItems(VIEW3D);
+    expect(h.calls[1]!.maxReduction).toBe(ISO3D_MAX_REDUCTION);
+    expect(rt.reduction).toBe(1);
+    h.calls[1]!.resolve({ reduction: 3 });
+    await flush();
+    expect(rt.reduction).toBe(3);
+    rt.applyPatch(layer(-1000));
+    rt.drawItems(VIEW3D);
+    h.calls[2]!.reject(
+      Object.assign(new Error('marchingCubes: unsupported: too many'), {
+        code: 'unsupported',
+        op: 'marchingCubes',
+      })
+    );
+    await flush();
+    expect(h.errors, 'no toast: the editor shows it').toEqual([]);
+    expect(rt.refusal).toBe('too many');
+    expect(rt.reduction, 'still describes the surface on screen').toBe(3);
+    rt.applyPatch(layer(12));
+    expect(rt.refusal, 'a refusal belongs to its level').toBe(null);
+    rt.drawItems(VIEW3D);
+    h.calls[3]!.resolve({});
+    await flush();
+    expect(rt.reduction).toBe(1);
   });
 
   it('a refusal for a level the drag has left is not reported', async () => {

@@ -23,6 +23,7 @@ import type {
   DatasetId,
   DatasetRef,
   EngineEvents,
+  Iso3dStatus,
   Layer,
   LayerId,
   LayoutKind,
@@ -227,11 +228,11 @@ export interface UiState {
   meshPending: Record<LayerId, string[]>;
   /**
    * Per volume layer, its **3D surface** progress (§4.4's `iso3d`, directed task 2, 2026-08-28):
-   * `{pending, total}` straight from `Engine.iso3dStatus`, refreshed by the same `layers`
+   * `Engine.iso3dStatus` as it was (progress, a reduced grid, a refusal), refreshed by the same `layers`
    * subscription everything else here is refreshed by. Chrome, like `meshPending`: the engine owns
    * the fact, this is the last value React saw.
    */
-  iso3dPending: Record<LayerId, { pending: number; total: number }>;
+  iso3dPending: Record<LayerId, Iso3dStatus>;
 
   // -- Phase 2, A-SHELL (appended; §8's scene save/load, dialogs and header panel) ----------------
   /** The scene file this session is attached to, so `Save` can write without asking again (§4.6). */

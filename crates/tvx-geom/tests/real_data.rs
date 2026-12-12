@@ -14,9 +14,9 @@ use std::path::PathBuf;
 use tvx_core::{BitMask, NoProgress, Plane};
 use tvx_geom::{
     build_point_locator, build_tet_blocks, build_topology, extract_boundary, isolate,
-    label_centroids, locate_point, marching_cubes, marching_cubes_label, marching_tets,
-    morton_reorder, orient_surface, plane_cut, surface_contours, tag_surfaces, tet_centroids,
-    vertex_normals, IsolateCriteria, SurfaceVariant,
+    label_centroids, locate_point, marching_cubes, marching_cubes_fit, marching_cubes_label,
+    marching_tets, morton_reorder, orient_surface, plane_cut, surface_contours, tag_surfaces,
+    tet_centroids, vertex_normals, IsolateCriteria, SurfaceVariant,
 };
 use tvx_mesh_io::{read_msh, Mesh};
 
@@ -1297,6 +1297,88 @@ fn marching_cubes_answers_every_level_of_a_ct() {
     }
     eprintln!("[ct] {built} levels built, {refused} refused, range {lo}..{hi}");
     assert!(built > 0, "no level of a CT built at all");
+    // With a reduced grid allowed (§4.4's Surface, 2026-12-12), no level is refused.
+    for step in 0..=24 {
+        let iso = lo + (hi - lo) * step as f32 / 24.0;
+        let (s, f) = marching_cubes_fit(&vol, 0, iso, true, 8, &mut NoProgress)
+            .unwrap_or_else(|e| panic!("iso {iso}: {e}"));
+        assert!(
+            s.owner_elm.len() <= 1 << 24 && (1..=8).contains(&f),
+            "iso {iso}"
+        );
+        assert!(s.positions.iter().all(|x| x.is_finite()), "iso {iso}");
+    }
+}
+
+/// §4.4's default Surface level on `m2m_ernie/T1.nii.gz` (2026-12-12): `p2 + 0.1·(p98 − p2)` over
+/// the volume's own §6.1 stats — the engine's `iso3dSuggestedLevel`, restated — builds at full
+/// resolution, under half of §6.3's cap. The old default, p95, is printed beside it: a level in the
+/// white matter's texture, not the head. Whether the level is the head is `[MEAS]` in DECISIONS
+/// 2026-12-12 (a filled-mask Dice against `final_tissues`); this pins the cost.
+#[test]
+fn the_default_surface_level_of_a_t1_builds_at_full_resolution() {
+    let Some(root) = root() else {
+        eprintln!("skipping: TETRAVOX_TESTDATA is unset");
+        return;
+    };
+    let p = root.join("m2m_ernie/T1.nii.gz");
+    let Ok(bytes) = std::fs::read(&p) else {
+        eprintln!("skipping: {}", p.display());
+        return;
+    };
+    let vol = tvx_nifti::read_nifti(bytes, &mut NoProgress).expect("T1");
+    let st = vol.stats(0);
+    // tvx_core::PERCENTILES: 0.1, 1, 2, 5, 50, 95, 98, 99, 99.9.
+    let (p2, p95, p98) = (st.percentiles[2], st.percentiles[5], st.percentiles[6]);
+    let level = p2 + 0.1 * (p98 - p2);
+    for (name, iso) in [("p95 (old default)", p95), ("default", level)] {
+        let (s, f) = marching_cubes_fit(&vol, 0, iso, true, 8, &mut NoProgress).unwrap();
+        eprintln!(
+            "[t1] {name} {iso}: {} triangles, factor {f}",
+            s.owner_elm.len()
+        );
+        assert_eq!(f, 1, "{name}");
+    }
+    let (s, _) = marching_cubes_fit(&vol, 0, level, true, 8, &mut NoProgress).unwrap();
+    assert!(
+        s.owner_elm.len() < 1 << 23,
+        "{} triangles",
+        s.owner_elm.len()
+    );
+    // The level is the background split, so the surface spans the head: at least the extent of the
+    // tissue `final_tissues` labels, in every axis (its voxels are the T1's, 1 mm, same affine), to
+    // within 4 mm: the nose reaches the grid's anterior edge, where the T1 is 2.7 mm short of it.
+    let ft = std::fs::read(root.join("m2m_ernie/final_tissues.nii.gz")).expect("final_tissues");
+    let ft = tvx_nifti::read_nifti(ft, &mut NoProgress).expect("final_tissues");
+    let tvx_nifti::VolumeData::U16(lab) = &ft.data else {
+        panic!("AGENTS.md says uint16");
+    };
+    let [nx, ny, _] = ft.dims;
+    let (mut lo, mut hi) = ([usize::MAX; 3], [0usize; 3]);
+    for (n, _) in lab.iter().enumerate().filter(|(_, &v)| v > 0) {
+        let ijk = [n % nx, n / nx % ny, n / (nx * ny)];
+        for a in 0..3 {
+            lo[a] = lo[a].min(ijk[a]);
+            hi[a] = hi[a].max(ijk[a]);
+        }
+    }
+    let world = |ijk: [usize; 3]| {
+        let a = &ft.affine;
+        [0, 1, 2].map(|r| {
+            (a[r][0] * ijk[0] as f64 + a[r][1] * ijk[1] as f64 + a[r][2] * ijk[2] as f64 + a[r][3])
+                as f32
+        })
+    };
+    let (w0, w1) = (world(lo), world(hi));
+    for a in 0..3 {
+        let (min, max) = (w0[a].min(w1[a]), w0[a].max(w1[a]));
+        assert!(
+            s.bounds.min[a] <= min + 4.0 && s.bounds.max[a] >= max - 4.0,
+            "axis {a}: surface {:?}..{:?} against labelled tissue {min}..{max}",
+            s.bounds.min,
+            s.bounds.max
+        );
+    }
 }
 
 /// Physical samples of frame 0, for the range the test sweeps.

@@ -278,6 +278,14 @@ export interface ScreenshotOptions {
 export interface Iso3dStatus {
   pending: number;
   total: number;
+  /**
+   * Appended 2026-12-12 (§4.4): the block-average factor of the coarsest surface on screen, present
+   * when one was built over a reduced grid because its level would pass §6.3's triangle cap. Absent
+   * is full resolution.
+   */
+  reduction?: number;
+  /** Appended 2026-12-12 (§4.4): why the level asked for has no surface, when it was refused. */
+  refused?: string;
 }
 
 /**

@@ -1632,8 +1632,19 @@ export class TetravoxEngine implements Engine, PointerHost {
     const owned = this.#iso3d.get(layerId);
     if (owned === undefined) return { pending: 0, total: 0 };
     let pending = 0;
-    for (const rt of owned.values()) if (rt.loading) pending += 1;
-    return { pending, total: owned.size };
+    let reduction = 1;
+    let refused: string | undefined;
+    for (const rt of owned.values()) {
+      if (rt.loading) pending += 1;
+      reduction = Math.max(reduction, rt.reduction);
+      refused ??= rt.refusal ?? undefined;
+    }
+    return {
+      pending,
+      total: owned.size,
+      ...(reduction > 1 ? { reduction } : {}),
+      ...(refused !== undefined ? { refused } : {}),
+    };
   }
 
   // -----------------------------------------------------------------------------------------

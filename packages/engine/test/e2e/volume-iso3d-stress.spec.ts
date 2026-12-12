@@ -134,7 +134,7 @@ async function setup(page: Page): Promise<{ volume: string; label: string; idle:
 
 interface Measured {
   buffers: number;
-  status: { pending: number; total: number };
+  status: { pending: number; total: number; reduction?: number; refused?: string };
   expectedPx: number;
   marchingCubes: number;
   lastLayersEventPending: number | null;
@@ -425,8 +425,12 @@ test('while the next level builds, the last finished one stays on screen', async
  * The fixture is a sphere inside noise: the sample is the distance to the centre out to 40 voxels,
  * and `40 + noise(0..100)` beyond, so level `R` is the same clean sphere as above and level 90
  * crosses nearly every cell outside it, ~4 M of them on a 160³ grid — well past 2^24 triangles.
+ *
+ * Since 2026-12-12 the volume's own Surface builds that level over a block-averaged grid instead
+ * of refusing it (`volume-iso3d-reduce.spec.ts` asserts the reduced geometry); a standalone `iso`
+ * layer at the same level is still refused, once, and the dataset lives on.
  */
-test('a level past the triangle cap is refused, reported once, and the dataset lives on', async ({
+test('a level past the triangle cap is built coarser for the Surface, refused once for an iso layer, and the dataset lives on', async ({
   page,
 }) => {
   const errors = await openScene(page);
@@ -494,19 +498,27 @@ test('a level past the triangle cap is refused, reported once, and the dataset l
   expect(Math.abs((await width()) - sphere.expectedPx)).toBeLessThanOrEqual(voxelPx + 1);
 
   await level(90);
+  const reduced = await measure(page, volume);
+  expectClean(reduced, errors);
+  expect(reduced.status.pending, 'the progress row clears').toBe(0);
+  expect(reduced.status.reduction, 'built over a coarser grid').toBeGreaterThanOrEqual(2);
+  expect(reduced.status.refused).toBeUndefined();
+  expect(await width(), 'a surface is on screen').toBeGreaterThan(0);
+
+  // A standalone isosurface layer is not coarsened: the same level is refused, once, in words.
+  await page.evaluate((id) => {
+    const engine = window.__tvxEngine!;
+    const ds = engine.scene.layers.find((l) => l.id === id)!.datasetId;
+    engine.addLayer({ datasetId: ds, kind: 'iso', iso: 90, color: [0, 1, 0, 1] } as never);
+  }, volume);
   const refused = await measure(page, volume);
   expect(errors, 'no uncaught exception').toEqual([]);
   expect(refused.rejections).toEqual([]);
   expect(refused.lost).toBe(false);
   expect(refused.errors, 'one error, saying why, and not "the loader crashed"').toHaveLength(1);
-  expect(refused.errors[0]).toMatch(/^TENSOR: .*more than 16777216 triangles/);
-  expect(refused.status, 'the progress row clears').toEqual({ pending: 0, total: 1 });
-  expect(
-    Math.abs((await width()) - sphere.expectedPx),
-    'the last surface stays on screen'
-  ).toBeLessThanOrEqual(voxelPx + 1);
+  expect(refused.errors[0]).toMatch(/: .*more than 16777216 triangles/);
 
-  // The worker is alive: the next level builds, and nothing is reported twice.
+  // The worker is alive: the next level builds at full resolution, and nothing is reported twice.
   await level(R / 2);
   const after = await measure(page, volume);
   expectClean({ ...after, errors: [] }, errors);

@@ -51,6 +51,13 @@ export function isoKey(layer: IsosurfaceLayer): string {
   return `${isoKeyPrefix(layer.datasetId, layer.id)}|${layer.source.volumeIndex ?? 0}|${field}|${label}|${layer.iso}|${layer.smooth ? 1 : 0}`;
 }
 
+/**
+ * The coarsest block average §6.3's `marching_cubes_fit` may use for a volume's own surface. At 8×
+ * a 512×512×282 CT is 64×64×35 cells, whose most triangles (12 a cell) are a tenth of the cap, so no
+ * level of an ordinary volume is refused.
+ */
+export const ISO3D_MAX_REDUCTION = 8;
+
 /** Every key {@link isoKey} gives layer `id` starts with this; a volume's `iso3d` ids add `#…`. */
 export function isoKeyPrefix(datasetId: DatasetId, id: LayerId): string {
   return `${datasetId}|iso|${id}`;
@@ -78,12 +85,22 @@ export class IsoLayerRuntime implements LayerRuntime {
    * answer, and asking every frame kept the progress row at "building 0%" forever.
    */
   #failed: string | null = null;
+  /** Why `#failed` was refused, in the worker's words. */
+  #failedWhy = '';
+  /** The block-average factor of the surface on screen; 1 is full resolution. */
+  #shownReduction = 1;
+  /**
+   * A volume's own surface (§4.4's `iso3d`): a level past §6.3's cap is built coarser rather than
+   * refused, and a refusal is shown by the owner's editor instead of a toast.
+   */
+  readonly #owned: boolean;
   #disposed = false;
 
-  constructor(layer: IsosurfaceLayer, ds: Dataset, ctx: LayerRuntimeContext) {
+  constructor(layer: IsosurfaceLayer, ds: Dataset, ctx: LayerRuntimeContext, owned = false) {
     this.#layer = layer;
     this.#ds = ds;
     this.#ctx = ctx;
+    this.#owned = owned;
     this.id = layer.id;
     this.datasetId = layer.datasetId;
   }
@@ -101,6 +118,16 @@ export class IsoLayerRuntime implements LayerRuntime {
    */
   get loading(): boolean {
     return this.#inFlight !== null && this.#shown !== isoKey(this.#layer);
+  }
+
+  /** The block-average factor of the surface on screen (2026-12-12); 1 is full resolution. */
+  get reduction(): number {
+    return this.#shown === null ? 1 : this.#shownReduction;
+  }
+
+  /** The worker's reason, when the level asked for was refused; `null` otherwise. */
+  get refusal(): string | null {
+    return this.#failed !== null && this.#failed === isoKey(this.#layer) ? this.#failedWhy : null;
   }
 
   applyPatch(next: IsosurfaceLayer): void {
@@ -142,7 +169,7 @@ export class IsoLayerRuntime implements LayerRuntime {
     if (!visibleIn(this.#layer, view)) return null;
     const key = isoKey(this.#layer);
     if (this.#shown !== key && this.#failed !== key) {
-      if (this.#ctx.gpu.surface(key) !== undefined) this.#show(key);
+      if (this.#ctx.gpu.surface(key) !== undefined) this.#show(key, this.#shownReduction);
       else this.#request(key);
     }
     const geom = this.#shown === null ? undefined : this.#ctx.gpu.surface(this.#shown);
@@ -150,8 +177,9 @@ export class IsoLayerRuntime implements LayerRuntime {
   }
 
   /** Draw `key` from now on, and free every other level this layer holds. */
-  #show(key: string): void {
+  #show(key: string, reduction: number): void {
     this.#shown = key;
+    this.#shownReduction = reduction;
     this.#ctx.gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(this.datasetId, this.id)}|`, key);
   }
 
@@ -180,6 +208,7 @@ export class IsoLayerRuntime implements LayerRuntime {
               volumeIndex: layer.source.volumeIndex ?? 0,
               iso: layer.iso,
               smooth: layer.smooth,
+              ...(this.#owned ? { maxReduction: ISO3D_MAX_REDUCTION } : {}),
             })
         : field === undefined
           ? null
@@ -201,7 +230,7 @@ export class IsoLayerRuntime implements LayerRuntime {
         // drag unless the wanted level is on screen already (the drag came back to it).
         if (!this.#disposed && this.#shown !== isoKey(this.#layer)) {
           this.#ctx.gpu.uploadSurface(key, payload);
-          this.#show(key);
+          this.#show(key, payload.reduction ?? 1);
         }
         this.#ctx.requestRender();
       })
@@ -213,10 +242,12 @@ export class IsoLayerRuntime implements LayerRuntime {
         const { code, op, message } = error as { code?: string; op?: string; message?: string };
         if (code !== 'cancelled') {
           this.#failed = key;
-          if (!this.#disposed && key === isoKey(this.#layer)) {
-            // `ComputeError` reads `marchingCubes: unsupported: …`; the user wants the `…`.
-            const why = (message ?? String(error)).replace(`${op}: `, '').replace(`${code}: `, '');
-            this.#ctx.reportError?.(this.datasetId, `${this.#layer.name}: ${why}`);
+          // `ComputeError` reads `marchingCubes: unsupported: …`; the user wants the `…`.
+          this.#failedWhy = (message ?? String(error))
+            .replace(`${op}: `, '')
+            .replace(`${code}: `, '');
+          if (!this.#disposed && !this.#owned && key === isoKey(this.#layer)) {
+            this.#ctx.reportError?.(this.datasetId, `${this.#layer.name}: ${this.#failedWhy}`);
           }
         }
         this.#ctx.requestRender();

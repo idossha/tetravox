@@ -122,6 +122,14 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   triangles, the last surface stays, and the file keeps working. Surfaces on a large CT also build several times
   faster and with a third of the memory: the skin of a 512 × 512 × 282 CT takes about a second instead of ten or
   more. Surfaces look the same as before.
+- **Turning on a scan's Surface shows the head, and never just an error.** On a T1 MRI or a CT, **3D ▸ Surface**
+  now starts at the outer boundary of what was scanned — skin against air — instead of a level inside the brain,
+  so the first thing you see is the head you can click on. Where a level would need more triangles than can be
+  built (a fine 0.5 mm scan, or a level inside image noise), the surface is built at a coarser resolution instead
+  of failing, and a quiet line under the controls says **Simplified 2×** (or 3×, …). If a level still cannot be
+  built, that line says so in place of the old pop-up message, and **Use suggested level** puts the level back on
+  the scan's boundary in one click. A level you set yourself, or one saved in a scene, is kept. Standalone
+  isosurface layers behave as before.
 
 ## [0.8.2] - 2026-11-07
 
