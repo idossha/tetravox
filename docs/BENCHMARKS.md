@@ -152,3 +152,17 @@ holding 195,199 streamlines. `meshSample` on the CHN head: 0.89 s for 348,789 po
 After `buildTopology` the same two reach **846.1 MB** and **1,893.1 MB** resident — 21 % and 47 %
 of wasm32's 4,032 MiB usable ceiling. Linear memory grows and never shrinks, so the observable
 peak is the load path's resident total *plus* the topology arena, not the larger of the two.
+
+## Slab projection — §9.1 row 25
+
+`slice-slab.spec.ts`'s `@angle bench` on `[Metal]`, 2026-12-12: a synthetic 256³ int16 volume (R16), layout
+1x3 (axial, coronal, sagittal), each pane zoomed so the volume spans its short side, a MIP slab asking for
+1000 mm (clamped to the cap: 64 taps), 30 `stepCursor('axial', 1)` frames, each timed around `renderNow()`
+plus a 1-pixel `readPixels` so the GPU's work is inside the number.
+
+| Canvas | Plain median | Slab median | Slab p95 |
+|---|---|---|---|
+| 768 × 768, DPR 1 | 0.7 ms | 1.5 ms | 1.8 ms |
+| 2880 × 1620, DPR 2 | 0.7 ms | **2.3 ms** | 2.8 ms |
+
+The same bench with the cap at 128: 3.3 ms median at 2880 × 1620. Reference machine `B` was not measured.

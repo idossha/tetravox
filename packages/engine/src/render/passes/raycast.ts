@@ -67,7 +67,8 @@ export class RaycastPass implements FramePass {
     prog.vec4('uViewport', [rect.x, rect.y, rect.width, rect.height]);
     this.#vao.bind();
     for (const item of items) {
-      bindSliceSampling(gl, prog, item, input);
+      // The normal only feeds §7.3's slab uniforms, which the ray program does not have.
+      bindSliceSampling(gl, prog, item, input, [0, 0, 1]);
       prog.float('uStepMm', raycastStepMm(item.ds.spacing));
       prog.float('uOpacity', item.layer.opacity);
       const composite = item.layer.raycast?.mode === 'composite';

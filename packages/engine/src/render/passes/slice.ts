@@ -33,6 +33,7 @@ import type { DrawInput, FramePass, PassContext } from './pass';
 import { SLICE_FS, SLICE_VS } from '../../shaders';
 import { isSliceView } from '../../scene/store';
 import { backgroundLevel } from '../../scene/defaults';
+import { slabApplies, slabUniforms } from './slab';
 import { sliceBasis, sliceViewProj } from '../../view/geometry';
 import type { ViewportRect } from '../../view/layout';
 import type { VolumeDrawItem } from '../../layers/runtime';
@@ -199,7 +200,7 @@ export class SlicePass implements FramePass {
       if (onPlane.length === 0) continue;
       const basis = sliceBasis(plane, scene.radiological);
       this.#writeQuad(scene.cursor, basis.right, basis.up, half);
-      for (const item of onPlane) this.#draw(item, viewProj, input);
+      for (const item of onPlane) this.#draw(item, viewProj, input, plane.normal);
     }
     VertexArray.unbind(gl);
   }
@@ -223,7 +224,7 @@ export class SlicePass implements FramePass {
     const gl = this.#gl;
     this.#state.apply(GL_STATE.blend2d);
     this.#quadVao.bind();
-    this.#draw(item, ctx.viewProj, ctx.input);
+    if (isSliceView(ctx.view)) this.#draw(item, ctx.viewProj, ctx.input, ctx.view.normal);
     VertexArray.unbind(gl);
   }
 
@@ -233,15 +234,18 @@ export class SlicePass implements FramePass {
   }
 
   /** One draw per (layer, plane) — §7.3's "one draw per (layer, plane)", and the only one. */
-  #draw(item: VolumeDrawItem, viewProj: mat4, input: DrawInput): void {
+  #draw(item: VolumeDrawItem, viewProj: mat4, input: DrawInput, normal: vec3): void {
     const gl = this.#gl;
     const { layer, gpu } = item;
 
-    const prog = this.#program.get({ IS_LABEL: gpu.integer ? 1 : 0 });
+    const prog = this.#program.get({
+      IS_LABEL: gpu.integer ? 1 : 0,
+      SLAB: !gpu.integer && slabApplies(layer, item.ds),
+    });
     prog.use();
     prog.mat4('uViewProj', viewProj);
     prog.float('uOpacity', layer.opacity);
-    bindSliceSampling(gl, prog, item, input);
+    bindSliceSampling(gl, prog, item, input, normal);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
@@ -266,7 +270,8 @@ export function bindSliceSampling(
   gl: WebGL2RenderingContext,
   prog: Program,
   item: Pick<VolumeDrawItem, 'layer' | 'ds' | 'gpu' | 'labelStyle'>,
-  input: DrawInput
+  input: DrawInput,
+  normal: vec3
 ): void {
   const { layer, ds, gpu, labelStyle } = item;
   prog.mat4('uInvAffine', ds.inverseAffine);
@@ -326,6 +331,14 @@ export function bindSliceSampling(
   prog.int('uThresholdMode', t.mode === 'hide' ? 1 : 0);
   prog.int('uSymmetric', t.symmetric ? 1 : 0);
   prog.float('uClipMax', finiteOr(lut.clipMax, UNBOUNDED));
+
+  // §7.3's thick slab; the uniforms exist only in the `SLAB` variant, so this is a no-op without it.
+  if (slabApplies(layer, ds)) {
+    const slab = slabUniforms(layer, ds, normal);
+    prog.int('uSlabMode', slab.mode);
+    prog.int('uSlabTaps', slab.taps);
+    prog.vec3('uSlabStep', slab.step);
+  }
 }
 
 /** Half the diagonal of every dataset's bounds — §7.3's "scene bounding-sphere radius". */

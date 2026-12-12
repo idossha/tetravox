@@ -10,7 +10,7 @@
  * the `locate` op's.
  */
 
-import type { ProbeResult, ProbeRow } from '@tetravox/engine';
+import type { Layer, ProbeResult, ProbeRow } from '@tetravox/engine';
 import { formatNumber, formatTriple } from '../../lib/coords';
 import { useController, useUi } from '../../ui/context';
 import { FieldText } from '../../ui/FieldText';
@@ -54,6 +54,16 @@ function Line({
 
 const PENDING = '—';
 
+const SLAB_NAMES = { max: 'MIP', min: 'MinIP', mean: 'Mean' } as const;
+
+/** §4.4's `slab` on this row's layer, as the readout names it; the probe still reads the centre voxel. */
+function slabNote(layers: readonly Layer[], row: ProbeRow): string | null {
+  const l = layers.find((x) => x.id === row.layerId);
+  if (l?.kind !== 'volume' || l.slab === undefined || l.tensor !== undefined) return null;
+  if (row.labelId !== undefined) return null;
+  return `${SLAB_NAMES[l.slab.mode]} ${formatNumber(l.slab.thicknessMm)} mm · value is the centre voxel`;
+}
+
 function Row({ row }: { row: ProbeRow }): React.JSX.Element {
   // The slot set is a function of the layer *kind*, not of which answers happen to be present, so
   // the row's height is the same before and after an async mesh answer lands, and the same for a
@@ -61,6 +71,7 @@ function Row({ row }: { row: ProbeRow }): React.JSX.Element {
   // cursor is dragged: every move used to paint a short row, then a taller one a frame later.
   const isMesh = row.kind === 'mesh' || row.kind === 'iso' || row.kind === 'surface';
   const isVolume = row.kind === 'volume';
+  const slab = useUi((s) => (isVolume ? slabNote(s.layers, row) : null));
   return (
     <div
       data-testid={`probe-row-${row.layerId}`}
@@ -82,6 +93,11 @@ function Row({ row }: { row: ProbeRow }): React.JSX.Element {
         {(isVolume || row.value !== undefined) && (
           <Line label="value" testId="probe-value">
             {valueText(row.value)}
+          </Line>
+        )}
+        {slab !== null && (
+          <Line label="slab" testId="probe-slab">
+            {slab}
           </Line>
         )}
         {row.labelId !== undefined && (

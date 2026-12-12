@@ -450,6 +450,59 @@ test.describe('the §8 volume property editor', () => {
     expect((await layerState(page, fourD))['raycast']).toBeUndefined();
   });
 
+  test('Slab: a mode and a thickness in one patch each, clamped to the tap cap, named in the readout', async () => {
+    const mode = page.getByTestId(`volume-slab-mode-${fourD}`);
+    const thickness = page.getByTestId(`volume-slab-thickness-${fourD}`);
+    // §7.3's range, derived from the dataset: one smallest voxel up to 63 of them (64 taps).
+    const voxel = await page.evaluate((layerId) => {
+      const state = window.__tetravox?.store.getState();
+      const layer = state?.layers.find((l) => l.id === layerId);
+      const ds = state?.datasets.find((d) => d.id === layer?.datasetId);
+      if (ds === undefined || ds.kind !== 'volume') throw new Error('no volume dataset');
+      return Math.min(...ds.spacing);
+    }, fourD);
+    expect((await layerState(page, fourD))['slab']).toBeUndefined();
+    await expect(mode).toHaveValue('off');
+    await expect(thickness).toHaveCount(0);
+
+    await mode.selectOption('max');
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'max',
+      thicknessMm: Math.min(63 * voxel, Math.max(voxel, 10)),
+    });
+    await commitNumber(thickness, String(4 * voxel));
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'max',
+      thicknessMm: 4 * voxel,
+    });
+    await mode.selectOption('mean');
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'mean',
+      thicknessMm: 4 * voxel,
+    });
+    await commitNumber(thickness, '100000');
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'mean',
+      thicknessMm: 63 * voxel,
+    });
+
+    // The probe still reads the centre voxel, and the readout says so beside the value.
+    await page.evaluate(() => window.__tetravox?.engine?.emit?.('cursor', [0, 0, 0]));
+    const note = page.locator(
+      `[data-testid="info-cursor"] [data-testid="probe-row-${fourD}"] [data-testid="probe-slab"]`
+    );
+    await expect(note).toContainText('Mean');
+    await expect(note).toContainText('centre voxel');
+
+    await mode.selectOption('off');
+    expect((await layerState(page, fourD))['slab']).toBeUndefined();
+    await expect(note).toHaveCount(0);
+  });
+
+  test('a label volume offers no slab', async () => {
+    await expect(page.getByTestId(`volume-slab-mode-${labels}`)).toHaveCount(0);
+  });
+
   test('the 4D spinner steps the frame and disables itself at the ends (audit P2-05)', async () => {
     await expect(page.getByTestId(`volume-frame-prev-${fourD}`)).toBeDisabled();
     await page.getByTestId(`volume-frame-next-${fourD}`).click();
