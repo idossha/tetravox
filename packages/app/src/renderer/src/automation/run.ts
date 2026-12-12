@@ -137,6 +137,15 @@ function isWindowCapture(action: Bag): boolean {
  * it exists for the one shot the engine cannot take — a tour of the interface — so it goes through
  * main's `capturePage` and contains exactly what a user would see.
  */
+/** A card's blob URL is in the store before its `<img>` has decoded; wait for the decode and a paint. */
+async function imagesPainted(): Promise<void> {
+  const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
+  await frame();
+  await Promise.all(Array.from(document.images, (img) => img.decode().catch(() => undefined)));
+  await frame();
+  await frame();
+}
+
 async function captureFrame(
   engine: Engine,
   action: Bag,
@@ -147,6 +156,7 @@ async function captureFrame(
   // The Compare strip draws its cards after the panes; a window shot taken before they land shows
   // empty cards — the 3D ones (point sets, surfaces) last of all.
   await controller.thumbnailsSettled();
+  await imagesPainted();
   const width = typeof action['width'] === 'number' ? action['width'] : undefined;
   const height = typeof action['height'] === 'number' ? action['height'] : undefined;
   const bytes = await bridge().jobCapture(width, height);

@@ -118,6 +118,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A window capture of the Compare layout no longer catches an empty card.** A job's `view: "window"` screenshot
+  could be taken a moment before the last card in the strip had drawn its picture; it now waits for every card.
+
 - **Dragging the 3D surface's Iso slider keeps the surface on screen.** The 3D view used to go empty for the whole
   drag and only showed the surface about a second after you let go. It now shows the last finished surface while
   the next one builds, and each surface builds about 20 % faster. Memory from the levels you dragged through is
