@@ -49,7 +49,7 @@ export { defaultIso3d, derivedIsoLayers, iso3dLabels, iso3dLayerId } from './lay
 export { backgroundLevel, hasBackgroundFill } from './scene/defaults';
 /** §7.3.1: whether a volume layer can be raycast, so the panel offers the control exactly then. */
 export { raycastSupported } from './layers/volume';
-export { defaultRaycastOpacity, raycastOpacity } from './render/raycast-math';
+export { defaultRaycastOpacity, raycastOpacity, raycastScale } from './render/raycast-math';
 
 /**
  * §4.6's sidecar resolution, for the host that owns the filesystem.

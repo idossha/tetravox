@@ -18,6 +18,9 @@
  *   values are exact codes on R8 (0.5 per code over 0…127.5) and sit ≥ 0.14 texel from a LUT texel
  *   edge, so the tolerance is 0 on R32F and R8 and 1 on R16.
  *
+ * * **A render's own window** (`raycast.scale`, 2026-12-12) colours the 3D picture instead of the
+ *   layer's, and re-windowing the layer afterwards leaves the 3D pixels where they were.
+ *
  * Real data is `volume-raycast-realdata.spec.ts`.
  */
 
@@ -54,8 +57,8 @@ const PANE = 768;
 /** The display window: every column value lands ≥ 0.1 texel from a LUT texel edge. */
 const WINDOW = { lo: 0, hi: 140 };
 
-const grayAt = (v: number): number => {
-  const t = (v - WINDOW.lo) / (WINDOW.hi - WINDOW.lo);
+const grayAt = (v: number, w: { lo: number; hi: number } = WINDOW): number => {
+  const t = (v - w.lo) / (w.hi - w.lo);
   const i = Math.min(255, Math.max(0, Math.floor(t * 256)));
   return Math.round((255 * (i + 0.5)) / 256);
 };
@@ -377,4 +380,53 @@ test('composite golden on a 128 px pane', async ({ page }) => {
     raycast: { mode: 'composite', opacity: { lo: 40, hi: 130, max: 0.15 } },
   });
   await expectGolden(page, 'volume-raycast-composite');
+});
+
+// -------------------------------------------------------------------------------------------
+// the render's own window (§4.4's `raycast.scale`)
+// -------------------------------------------------------------------------------------------
+
+/** Both column values land ≥ 0.48 texel from a LUT texel edge, and far from their `WINDOW` codes. */
+const OWN = { lo: 89, hi: 143 };
+
+test('@angle own window: the 3D pixel is LUT over raycast.scale, and the layer window no longer moves it', async ({
+  page,
+}) => {
+  const o = await openBox(page, {
+    raycast: { mode: 'mip', scale: { kind: 'linear', ...OWN } },
+  });
+  expect(o.errors).toEqual([]);
+  const tol = o.format === 'R16' ? 1 : 0;
+  const { constant, layered } = BOX.columns;
+  const pts = [constant.centreWorld, layered.centreWorld].map((w) => pixelOf(o, w));
+  const g = (v: number): Rgba => [grayAt(v, OWN), grayAt(v, OWN), grayAt(v, OWN), 255];
+  // The premise: the two windows disagree about both columns.
+  expect(grayAt(constant.max, OWN)).not.toBe(grayAt(constant.max));
+  expect(grayAt(layered.max, OWN)).not.toBe(grayAt(layered.max));
+
+  const [c, l] = await readCanvasPixels(page, pts);
+  expectRgb(c, g(constant.max), tol, 'constant column, own window');
+  expectRgb(l, g(layered.max), tol, 'layered column, own window');
+
+  await page.evaluate(async (id) => {
+    const engine = window.__tvxEngine!;
+    engine.updateLayer(id, { scale: { kind: 'linear', lo: -500, hi: 3000 } } as never);
+    await engine.whenSettled();
+    engine.renderNow();
+  }, o.layerId);
+  const [c2, l2] = await readCanvasPixels(page, pts);
+  expectRgb(c2, c!, 0, 'constant column after re-windowing the layer');
+  expectRgb(l2, l!, 0, 'layered column after re-windowing the layer');
+});
+
+test('own-window composite golden on a 128 px pane', async ({ page }) => {
+  await openBox(page, {
+    pane: 128,
+    raycast: {
+      mode: 'composite',
+      opacity: { lo: 40, hi: 130, max: 0.15 },
+      scale: { kind: 'linear', ...OWN },
+    },
+  });
+  await expectGolden(page, 'volume-raycast-own-window');
 });

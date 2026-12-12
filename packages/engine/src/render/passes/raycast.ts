@@ -23,7 +23,7 @@ import type { RaycastDrawItem } from '../../layers/runtime';
 import { bindSliceSampling } from './slice';
 import { collectDrawItems } from './pass';
 import type { FramePass, PassContext } from './pass';
-import { raycastOpacity, raycastStepMm } from '../raycast-math';
+import { raycastOpacity, raycastScale, raycastStepMm } from '../raycast-math';
 
 export class RaycastPass implements FramePass {
   readonly name = 'raycast' as const;
@@ -68,7 +68,8 @@ export class RaycastPass implements FramePass {
     this.#vao.bind();
     for (const item of items) {
       // The normal only feeds §7.3's slab uniforms, which the ray program does not have.
-      bindSliceSampling(gl, prog, item, input, [0, 0, 1]);
+      const layer = { ...item.layer, scale: raycastScale(item.layer) };
+      bindSliceSampling(gl, prog, { ...item, layer }, input, [0, 0, 1]);
       prog.float('uStepMm', raycastStepMm(item.ds.spacing));
       prog.float('uOpacity', item.layer.opacity);
       const composite = item.layer.raycast?.mode === 'composite';

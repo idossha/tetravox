@@ -11,12 +11,14 @@ import { describe, expect, it } from 'vitest';
 import { mat4 as glMat4 } from 'gl-matrix';
 import {
   defaultRaycastOpacity,
+  raycastOpacity,
+  raycastScale,
   rampOpacity,
   rayThroughBox,
   raycastStepMm,
   stepAlpha,
 } from './raycast-math';
-import type { mat4, vec3 } from '../scene/types';
+import type { mat4, vec3, VolumeLayer } from '../scene/types';
 
 /** Eye at (0, 0, eyeZ) looking down −z, up +y. */
 function camera(eyeZ: number, near: number, far: number, ortho: boolean): mat4 {
@@ -120,5 +122,19 @@ describe('the composite opacity ramp', () => {
     });
     const heat = { kind: 'heat', min: 2, mid: 4, max: 10 } as const;
     expect(defaultRaycastOpacity(heat as never)).toEqual({ lo: 4, hi: 10, max: 0.1 });
+  });
+
+  it('a render with its own window colours and ramps from it; absent, from the layer (§4.4)', () => {
+    const layer = { scale: { kind: 'linear', lo: 0, hi: 400 } } as VolumeLayer;
+    expect(raycastScale({ ...layer, raycast: { mode: 'mip' } })).toBe(layer.scale);
+    expect(raycastOpacity({ ...layer, raycast: { mode: 'composite' } })).toEqual({
+      lo: 100,
+      hi: 400,
+      max: 0.1,
+    });
+    const own = { kind: 'linear', lo: 200, hi: 1000 } as const;
+    const rendered = { ...layer, raycast: { mode: 'composite', scale: own } } as VolumeLayer;
+    expect(raycastScale(rendered)).toBe(own);
+    expect(raycastOpacity(rendered)).toEqual({ lo: 400, hi: 1000, max: 0.1 });
   });
 });

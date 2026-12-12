@@ -587,8 +587,13 @@ export interface VolumeRaycast {
    * from `opacity`.
    */
   mode: 'mip' | 'composite';
-  /** `'composite'` only. Absent = `defaultRaycastOpacity`, which follows the layer's window. */
+  /** `'composite'` only. Absent = `defaultRaycastOpacity` of the render's window (`scale` below). */
   opacity?: VolumeRaycastOpacity;
+  /**
+   * The render's own colour window (2026-12-12), so the slices can be re-windowed without changing
+   * the 3D picture. **Absent = the layer's `scale`**, the previous picture.
+   */
+  scale?: Scale;
 }
 
 /**

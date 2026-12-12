@@ -61,9 +61,14 @@ export function defaultRaycastOpacity(scale: Scale): VolumeRaycastOpacity {
   return { lo: lo + 0.25 * (hi - lo), hi, max: 0.1 };
 }
 
-/** The ramp a composite draws with: the layer's own, else the default from its window. */
+/** The window a raycast colours through: its own `scale`, else the layer's (§4.4). */
+export function raycastScale(layer: VolumeLayer): Scale {
+  return layer.raycast?.scale ?? layer.scale;
+}
+
+/** The ramp a composite draws with: the layer's own, else the default from the render's window. */
 export function raycastOpacity(layer: VolumeLayer): VolumeRaycastOpacity {
-  return layer.raycast?.opacity ?? defaultRaycastOpacity(layer.scale);
+  return layer.raycast?.opacity ?? defaultRaycastOpacity(raycastScale(layer));
 }
 
 /** The ramp at `v`: opacity per millimetre. `hi <= lo` is a step at `lo`. */

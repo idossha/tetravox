@@ -6282,3 +6282,18 @@ theme's pane colour (`CHROME.dark.background` in `theme/tokens.ts`, forwarded to
 lets a layer underneath show through padding. The window chrome stays graphite (2026-09 theme decision), the
 engine's own `defaultScene` background is unchanged so no golden moves, and a saved scene still restores the
 background it names. Evidence: `tokens.test.ts` (chrome contrast on the pane), `theme.spec.ts`.
+
+## 2026-12-12 — A volume render has its own colour window (§4.4, §7.3.1)
+
+The raycast coloured through the layer's 2D `scale`, so re-windowing the slices to read brain changed the 3D
+picture, and a CT could not show a brain window in the slices and a skull in 3D at once without opening the file
+twice. Decision: `VolumeRaycast.scale?: Scale` — when present the raycast's LUT is baked from it and the default
+opacity ramp follows it (`raycastScale`); **absent is the layer's `scale`, the previous picture**. The type is the
+layer's own `Scale` rather than a bare `{ lo, hi }`, so the substitution is one spread at the pass's door
+(`passes/raycast.ts`) and a heat scale is not refused; the app writes linear windows only. Colormap, threshold
+and `clearBackground` stay shared: nobody asked for a second colormap, and the threshold is the user's statement
+of which voxels exist. Rejected: *a second layer on the same dataset* — two rows, two sets of everything, and the
+user's "one CT is one layer"; *a `window` field of a new type* — a third shape for a value range that already
+has one. Evidence: `raycast-math.test.ts`, `roundtrip.test.ts`, `volume-raycast.spec.ts` "own window" (`LUT`
+over the render's window on both legs, unchanged after re-windowing the layer; red without the pass change) and
+golden `volume-raycast-own-window` (new; no existing golden moved).
