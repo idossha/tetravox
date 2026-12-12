@@ -604,6 +604,22 @@ export function effectiveSliceView(
   };
 }
 
+/**
+ * The pan that puts `cursor` at the pane centre, zoom unchanged: the `camera.center` whose
+ * {@link effectiveSliceView} is `[0, 0]`. Only a 3D pick uses it (§7.5, 2026-12-12); every other
+ * cursor move leaves the pan alone, which is R3.
+ */
+export function centredOnCursor(
+  view: SliceView,
+  cursor: vec3,
+  anchor: vec3,
+  radiological: boolean
+): SliceView['camera'] {
+  const { right, up } = sliceBasis(view, radiological);
+  const d: vec3 = [cursor[0] - anchor[0], cursor[1] - anchor[1], cursor[2] - anchor[2]];
+  return { ...view.camera, center: [dot3(d, right), dot3(d, up)] };
+}
+
 /** A pane rectangle, in device pixels — `ViewportRect` without the import cycle. */
 export interface PaneSize {
   width: number;

@@ -12,10 +12,11 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 - **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
   plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
-  through it. Before, only a double-click did this, and clicking a volume's 3D surface did nothing at all. A drag
+  through it and pan so the point is in the middle of each, at the zoom you had. Clicking inside a slice pane
+  still moves only the crosshair, never the image. Before, only a double-click did this, and clicking a volume's 3D surface did nothing at all. A drag
   still orbits, a click on empty space changes nothing, and measure mode and extension tools take the click
-  first, as before. The crosshair shows in the 3D pane as a small cross that moves with the slice crosshairs; **c**
-  or the toolbar's crosshair button hides and shows them all.
+  first, as before. The crosshair shows in the 3D pane as two lines across the pane, like the slice panes' crosshair,
+  and moves with them; **c** or the toolbar's crosshair button hides and shows them all.
 
 ### Fixed
 

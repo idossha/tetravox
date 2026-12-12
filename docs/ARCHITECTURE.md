@@ -853,7 +853,7 @@ cursor as the in-plane origin, setting the cursor moves the **image** under a cr
 centre — the behaviour R3 forbids, and what made left-click-to-set-cursor impossible to write, because the
 point the user clicked slid away from the pointer as the click landed. With a cursor-independent anchor,
 `center` is a pure pan, the crosshair is drawn where the cursor projects, and a left-drag leaves every
-non-crosshair pixel byte-identical. The anchor is **derived, never stored** — the centre of `Scene`'s dataset
+non-crosshair pixel byte-identical (a 3D pick is the one cursor move that also pans, §7.5, 2026-12-12). The anchor is **derived, never stored** — the centre of `Scene`'s dataset
 bounds — so it changes only when a dataset is added or removed. `resetView` sets `center = [0, 0]`, framing
 the **data**. The along-normal component of the plane is still the cursor's alone.
 
@@ -3112,11 +3112,21 @@ Input (Freeview-like):
   modifier); `Shift` and `⌘/Ctrl` never start an orbit, so they are not either. Everything that takes a
   click before the orbit still does, in the same order: the orientation cube, measure mode, the point tool
   and the gizmo. Double-click still sets the cursor.
-* **The cursor is one point, drawn in every pane.** The 2D panes draw it as the crosshair rules; the 3D pane
-  draws it as a short cross at its projection (`overlay/crosshair.ts`'s `drawCrosshair3D`), in the overlay
-  pass, so it stays visible inside an opaque surface. Both follow `Annotations.crosshair` (key `c`), and
-  moving the cursor in any pane moves all of them. There is no separate 3D switch (2026-12-11, see
-  `docs/DECISIONS.md`).
+* **A 3D click or double-click also centres every slice pane on the new cursor** (2026-12-12): each
+  `SliceView.camera.center` becomes the pan that puts the cursor at the pane centre (`centredOnCursor`,
+  `view/geometry.ts`), `mmPerPx` unchanged, oblique panes included. It is the gesture's pan (no `ZOOM`
+  reference move, a repaint of the panes it moved), done in `Engine.pickToCursor`, the pointer layer's path.
+  **`setCursorFromPick` itself does not pan**, so an extension or job that calls it sees the behaviour it
+  always had. This is not R3's exception: a click, drag, arrow or wheel in a slice pane still moves the
+  crosshair and never the image; only a point chosen in 3D, which may be nowhere on the slice panes'
+  screens, brings them to it.
+* **The cursor is one point, drawn in every pane, the same way** (2026-12-12). Every pane draws it as two
+  rules spanning the pane through the cursor's position — the 3D pane at its projection
+  (`overlay/crosshair.ts`'s `drawCrosshair3D`), in the overlay pass, so it stays visible inside an opaque
+  surface, and not at all when the projection is behind the eye or off the pane. Until 2026-12-12 the 3D
+  pane drew a ±14 px cross; the maintainer chose the 2D look (`docs/DECISIONS.md`). All of them follow
+  `Annotations.crosshair` (key `c`), and moving the cursor in any pane moves all of them. There is no
+  separate 3D switch (2026-12-11).
 * **`Shift`+drag is the active layer's opacity in every pane** — it is a layer gesture, not a camera one.
 * **Left-drag never pans** (R3). Pan is middle-drag, `space`+left-drag, or a two-finger trackpad drag —
   which arrives as a `wheel` event with a non-zero `deltaX`, the one honest discriminator against a mouse

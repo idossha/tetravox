@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  centredOnCursor,
   effectiveSliceView,
   paneToWorld,
   planeAnchor,
@@ -147,6 +148,42 @@ describe('worldToPane3D', () => {
     // A matrix whose w row is −z puts a point at +z behind the eye.
     const flipW = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0]);
     expect(worldToPane3D(flipW, RECT, [0, 0, 1])).toBeNull();
+  });
+});
+
+describe('centredOnCursor (§7.5, a 3D pick, 2026-12-12)', () => {
+  // An oblique plane tilted off every axis, with an in-plane up orthogonal to it.
+  const n: vec3 = [0.48, -0.6, 0.64];
+  const oblique: SliceView = {
+    id: 'oblique',
+    mode: 'oblique',
+    normal: n,
+    up: [0, 0.7298, 0.6838],
+    camera: { center: [-31, 12], mmPerPx: 0.35 },
+  };
+
+  it('puts the cursor at the pane centre in every mode and convention, zoom unchanged', () => {
+    const anchor = planeAnchor(BOUNDS);
+    // Off-centre, and further than half a 0.35 mm/px pane (67 mm) from it: off-pane before.
+    const cursor: vec3 = [61.2, -70.4, 88.9];
+    for (const radiological of [false, true]) {
+      for (const view of [
+        viewOf('axial', 0.35, [40, -25]),
+        viewOf('coronal', 0.35, [-12, 33]),
+        viewOf('sagittal', 2, [5, 5]),
+        oblique,
+      ]) {
+        const before = worldToPane(view, cursor, anchor, radiological, RECT, cursor);
+        const camera = centredOnCursor(view, cursor, anchor, radiological);
+        const after = worldToPane({ ...view, camera }, cursor, anchor, radiological, RECT, cursor);
+        const at = `${view.mode} radiological=${radiological}`;
+        expect(Math.hypot(before[0] - 191.5, before[1] - 191.5), at).toBeGreaterThan(50);
+        // `worldToPane` is top-left, pixel centres at +0.5: the pane centre is 191.5 on 384 px.
+        expect(after[0], at).toBeCloseTo(RECT.width / 2 - 0.5, 9);
+        expect(after[1], at).toBeCloseTo(RECT.height / 2 - 0.5, 9);
+        expect(camera.mmPerPx, at).toBe(view.camera.mmPerPx);
+      }
+    }
   });
 });
 

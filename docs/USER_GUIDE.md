@@ -57,12 +57,12 @@ it the tissue table reads `tag 1`, `tag 2`, … and the head is drawn in a fallb
 | **Right-drag** | window / level on the active layer |
 | **Shift + drag** | the active layer's opacity |
 | **Arrows** | nudge the crosshair in the plane · **PgUp / PgDn** step slices |
-| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, a **click** puts the crosshair on what you clicked — a surface, a slice plane or a streamline — and every slice pane re-cuts through it | |
+| In the **3D pane**: left-drag orbits, right-drag pans, wheel dollies, a **click** puts the crosshair on what you clicked — a surface, a slice plane or a streamline — and every slice pane re-cuts through it and pans to put it in the middle, at the same zoom | |
 
 `x` cycles the pane layout (1+3, 2×2, single pane, …); `r` resets the active view, or Alt + double-click.
 
-The 3D pane shows the crosshair as a small amber cross at the same point, drawn on top so you can find it
-inside a surface. It moves with the slice crosshairs in both directions, and `c` (or the toolbar's crosshair
+The 3D pane shows the crosshair the way the slice panes do, as two amber lines across the pane through the
+same point, drawn on top so you can find it inside a surface. It moves with the slice crosshairs in both directions, and `c` (or the toolbar's crosshair
 button) hides and shows it together with them. A click only counts if the pointer barely moves; drag and you
 orbit instead, and a click on empty space leaves the crosshair where it was.
 Zoom is per pane: `+` / `-` zoom about the pane centre. Zoom is real resampling of the volume, not a scaled
