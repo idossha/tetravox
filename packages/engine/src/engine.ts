@@ -269,6 +269,11 @@ const GIZMO_RADIUS_FRACTION = 0.22;
 const GIZMO_RAD_PER_PX = 0.009;
 /** A volume thumbnail is drawn this many times larger per side and box-averaged down (§4.7). */
 const THUMB_SUPERSAMPLE = 4;
+/**
+ * §8: the top of a Compare pane belongs to the app's pane header — at most two 22 px rows and a
+ * 4 px gap from 4 px down (`ViewGrid.tsx`), so the right-hand colour bars start below it.
+ */
+const COMPARE_HEADER_CSS_PX = 48;
 /** How near a click must land to a mark or measurement's drawn line to select it (§7.5). */
 export const ANNOTATION_HIT_CSS_PX = 6;
 
@@ -2351,6 +2356,8 @@ export class TetravoxEngine implements Engine, PointerHost {
       canvasHeight: this.#canvas.height,
       activeViewId: null,
       uiScale: Math.max(1, Math.round(this.#dpr())),
+      paneHeaderPx:
+        this.#scene.layout.kind === 'compare' ? Math.ceil(COMPARE_HEADER_CSS_PX * this.#dpr()) : 0,
       showChrome: true,
       theme: this.#theme,
       // §7.5's oblique affordances. `null` whenever no gizmo is shown, which is the default.

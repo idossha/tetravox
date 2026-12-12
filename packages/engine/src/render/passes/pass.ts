@@ -60,6 +60,11 @@ export interface DrawInput {
   activeViewId: ViewId | null;
   /** Bitmap-font magnification; 1 at DPR 1. */
   uiScale: number;
+  /**
+   * §8 (2026-12-12): device px at the top of every pane the host's pane header covers — a Compare
+   * pane's. The right-hand colour bars start below it. Absent is 0.
+   */
+  paneHeaderPx?: number;
   /** Chrome is skipped entirely when `annotations` says so; the badge is never optional (§8). */
   showChrome: boolean;
   /**

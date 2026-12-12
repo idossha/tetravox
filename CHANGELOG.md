@@ -148,6 +148,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 - **A see-through layer's Compare picture is readable.** A head mesh set to 35 % opacity showed as a dim blob on
   black in the Compare strip; every picture now shows its layer fully opaque, since it is there to tell the layers
   apart. The layer keeps its opacity in the panes and the 3D view.
+- **A Compare pane's Look menu no longer covers the colour bar.** With a colour bar shown, the bar's name and top
+  value sat under the pane's header; in Compare the bar now starts below the header, at any window size. Other
+  layouts are unchanged.
 
 ## [0.8.2] - 2026-11-07
 

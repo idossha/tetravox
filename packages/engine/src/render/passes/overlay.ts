@@ -425,6 +425,7 @@ function drawColorbars(
   textColor: vec4
 ): void {
   const m = overlayMetrics(rect.width, rect.height, input.uiScale);
+  const inset = input.paneHeaderPx ?? 0;
   let slot = 0;
   for (const layer of input.scene.layers) {
     if (layer.kind !== 'volume' || !visibleIn(layer, view)) continue;
@@ -433,7 +434,7 @@ function drawColorbars(
     const baked = input.store.lut(layer.scale, layer.colormap, layer.colormapNegative);
     const spec = volumeColorbarSpec(layer, ds, baked);
     if (spec === null) continue;
-    drawColorbar(b, m, spec, textColor, slot);
+    drawColorbar(b, m, spec, textColor, slot, inset);
     slot += 1;
   }
   // Appended (shared-file rule, 2026-08-28): the glyph magnitude bar, which is a *third* producer —
@@ -446,7 +447,7 @@ function drawColorbars(
     if (ds === undefined || ds.kind !== 'mesh') continue;
     const spec = glyphColorbarSpec(layer, ds);
     if (spec === null) continue;
-    drawColorbar(b, m, spec, textColor, slot);
+    drawColorbar(b, m, spec, textColor, slot, inset);
     slot += 1;
   }
 
@@ -465,7 +466,7 @@ function drawColorbars(
     if (layer.kind === 'volume' || !visibleIn(layer, view)) continue;
     const spec = input.runtimes.get(layer.id)?.colorbarSpec?.('right') ?? null;
     if (spec === null) continue;
-    drawColorbar(b, m, spec, textColor, slot);
+    drawColorbar(b, m, spec, textColor, slot, inset);
     slot += 1;
   }
 }

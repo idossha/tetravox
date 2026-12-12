@@ -3780,7 +3780,11 @@ shown layer and, when the pane has its own look of it, a badge `· Bone` (`Own l
 numbers) with a × back to the layer's look. The header stops 28 CSS px short of the pane's right edge (2026-12-12):
 that corner is the engine's RAD/NEU badge, which a pane must show, and the Look menu used to cover it; `compare.spec.ts`
 asserts the two boxes never meet, in ~335 px panes and at 1440 × 900; a narrow pane wraps the menu to a second
-header row. While a Compare pane holds a look of the active layer, the volume
+header row. The header is therefore at most two rows, 48 CSS px from the pane's top, and in the Compare layout the
+engine starts each pane's right-hand colour bars that much lower (`DrawInput.paneHeaderPx`, `COMPARE_HEADER_CSS_PX`
+× DPR; 2026-12-12): the menu covered the bar's title and top value (`T1 (MM) 3575`). `compare.spec.ts` reads the
+bar's topmost drawn row off the drawing buffer and asserts it is below the header and the menu, on two rows and on
+one. Other layouts, and a screenshot of one Compare pane (drawn `1x1`), keep the bar under the badge. While a Compare pane holds a look of the active layer, the volume
 editor's 2D part says so in one line, and keeps editing the layer's own look. Every card is drawn once per
 layer object, like the plain one; a `view: "window"` job capture waits for the strip's cards
 (`ShellController.thumbnailsSettled`), because a capture taken while they are drawing photographed empty cards.

@@ -99,7 +99,9 @@ export function drawColorbar(
   m: OverlayMetrics,
   spec: ColorbarSpec,
   textColor: vec4,
-  slot = 0
+  slot = 0,
+  /** Device px at the pane's top a host header covers; the right-hand stack starts below it. */
+  topInset = 0
 ): void {
   const layout = colorbarLayout(m, spec.position);
   const glyphH = GLYPH_H * m.scale;
@@ -145,7 +147,7 @@ export function drawColorbar(
   // the RAD/NEU badge owns the first line, and the title used to sit on it — `TI MAX` against
   // `NEU` in the same corner (2026-08-29). One clear line between them.
   const x0 = m.widthPx - m.pad - 2 * CELL_W * m.scale - layout.thickness;
-  const top = m.heightPx - m.pad - glyphH - 2 * m.lineH - slot * layout.pitch;
+  const top = m.heightPx - m.pad - glyphH - 2 * m.lineH - topInset - slot * layout.pitch;
   const y0 = top - layout.length;
   drawBacking(b, x0, y0, layout.thickness, layout.length, m.scale, textColor);
   for (let p = 0; p < layout.length; p += 1) {

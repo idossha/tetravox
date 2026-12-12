@@ -776,3 +776,105 @@ test('Compare cards: every layer is drawn on its card, eye off or not, at full o
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * The topmost row, in CSS px from the pane's top, where the engine drew anything in the pane's
+ * colour-bar column — `[right − 70, right − 25]` CSS px, the tick labels and the title right of the
+ * pane centre and left of the RAD/NEU badge — read off the drawing buffer. The scene leaves that
+ * column black but for the bar: chrome off, the volume windowed to black.
+ */
+async function colorbarTopCss(page: Page, viewId: string): Promise<number | null> {
+  return page.evaluate(async (v) => {
+    const engine = window.__tetravox!.engine!;
+    await engine.whenSettled();
+    const canvas = document.querySelector('canvas')!;
+    const gl = canvas.getContext('webgl2')!;
+    engine.renderNow();
+    const box = canvas.getBoundingClientRect();
+    const s = canvas.width / box.width;
+    const r = document.querySelector(`[data-testid="view-cell-${v}"]`)!.getBoundingClientRect();
+    const x = Math.ceil((r.right - 70 - box.left) * s);
+    const w = Math.floor(45 * s);
+    const top = canvas.height - Math.ceil((r.top - box.top) * s);
+    const h = Math.floor(r.height * s);
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(x, top - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    // Rows top-down, skipping the 3 px the active pane's outline may take.
+    for (let row = Math.ceil(3 * s); row < h; row += 1) {
+      const y = h - 1 - row;
+      for (let i = 0; i < w; i += 1) {
+        const o = (y * w + i) * 4;
+        if (0.2126 * px[o]! + 0.7152 * px[o + 1]! + 0.0722 * px[o + 2]! > 60) return row / s;
+      }
+    }
+    return null;
+  }, viewId);
+}
+
+/**
+ * §8: a Compare pane's colour bar starts below the pane header, so the Look menu never covers its
+ * title or top value — in the test window's narrow panes, where the header wraps to two rows, and in
+ * a wide window's, where it is one.
+ */
+test('Compare: the pane header and Look menu leave the colour bar clear at any pane width', async () => {
+  const target = test.info().project.name as LaunchTarget;
+  const unavailable = target === 'packaged' ? packagedUnavailable() : null;
+  test.skip(unavailable !== null, unavailable ?? '');
+  const app = await launchApp(target, { search: 'engine=real', args: [CT] });
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      () => (window.__tetravox?.store.getState().layers.length ?? 0) === 1
+    );
+    await page.evaluate(() => {
+      const engine = window.__tetravox!.engine!;
+      engine.setAnnotations({
+        colorbars: true,
+        crosshair: false,
+        orientationLabels: false,
+        cornerInfo: false,
+        scaleBar: false,
+      });
+      engine.updateLayer(engine.scene.layers[0]!.id, {
+        showColorbar: true,
+        scale: { kind: 'linear', lo: 1e6, hi: 1e6 + 1 },
+      } as never);
+    });
+    await page.getByTestId('layout-compare').click();
+    const expectClear = async (rows: number): Promise<void> => {
+      for (const v of ['compare-a', 'compare-b']) {
+        const cell = (await page.getByTestId(`view-cell-${v}`).boundingBox())!;
+        const menu = page.getByTestId(`compare-pane-look-${v}`);
+        const header = (await menu.locator('xpath=..').boundingBox())!;
+        const m = (await menu.boundingBox())!;
+        const headerBottom = header.y + header.height - cell.y;
+        // The header really is on `rows` rows: the menu sits on the last.
+        expect(m.y - cell.y > 20, `${v}: Look menu on row 2`).toBe(rows === 2);
+        const bar = await colorbarTopCss(page, v);
+        expect(bar, `${v}: the colour bar is drawn`).not.toBeNull();
+        expect(bar!, `${v}: colour bar top vs header bottom`).toBeGreaterThanOrEqual(
+          Math.max(headerBottom, m.y + m.height - cell.y)
+        );
+      }
+    };
+    await expectClear(2);
+    const size = await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows()[0]!;
+      const before = w.getContentSize();
+      w.setContentSize(1440, 900);
+      return before;
+    });
+    await expect
+      .poll(async () => (await page.getByTestId('view-cell-compare-b').boundingBox())!.width)
+      .toBeGreaterThan(400);
+    await expectClear(1);
+    await app.evaluate(({ BrowserWindow }, [w, h]) => {
+      BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!);
+    }, size);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
