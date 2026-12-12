@@ -178,6 +178,11 @@ export type GestureEvent =
       dy: number;
     }
   | { type: 'end'; kind: GestureKind; viewId: string }
+  /**
+   * After `end`, when the pointer never strayed more than {@link CLICK_SLOP_PX} from the press:
+   * the drag was a click. `x`/`y` are the press. §7.5 binds a 3D `orbit` click to the cursor.
+   */
+  | { type: 'click'; kind: GestureKind; viewId: string; x: number; y: number }
   /** Two pointers moved apart or together: zoom about their midpoint (R2's pinch). */
   | { type: 'pinch'; viewId: string; x: number; y: number; factor: number }
   /** Two pointers moved together in the same direction: pan (R3's two-finger drag). */
@@ -187,6 +192,9 @@ interface Tracked {
   x: number;
   y: number;
 }
+
+/** A press that travels no further than this (device px) is a click, not a drag (§7.5). */
+export const CLICK_SLOP_PX = 4;
 
 /** Below this the pinch midpoint is numerically meaningless and the ratio explodes. */
 const MIN_PINCH_SPAN_PX = 8;
@@ -204,6 +212,8 @@ export class GestureMachine {
   #primary: number | null = null;
   /** Set once a second pointer lands: the single-pointer gesture is over, this is a pinch. */
   #pinch: { span: number; midX: number; midY: number } | null = null;
+  /** Where the one-pointer gesture was pressed, until it travels past the click slop. */
+  #press: { x: number; y: number } | null = null;
 
   /** The gesture currently in flight, or `null`. */
   get kind(): GestureKind | null {
@@ -242,6 +252,7 @@ export class GestureMachine {
       }
       this.#kind = null;
       this.#primary = null;
+      this.#press = null;
       this.#pinch = this.#measurePinch();
       if (this.#viewId === null) this.#viewId = at.viewId;
       return out;
@@ -252,6 +263,7 @@ export class GestureMachine {
     this.#kind = kind;
     this.#viewId = at.viewId;
     this.#primary = pointerId;
+    this.#press = { x: at.x, y: at.y };
     out.push({ type: 'begin', kind, viewId: at.viewId, x: at.x, y: at.y });
     return out;
   }
@@ -288,6 +300,8 @@ export class GestureMachine {
     }
 
     if (this.#kind === null || pointerId !== this.#primary) return [];
+    const p = this.#press;
+    if (p !== null && Math.hypot(x - p.x, y - p.y) > CLICK_SLOP_PX) this.#press = null;
     if (dx === 0 && dy === 0) return [];
     return [{ type: 'move', kind: this.#kind, viewId, x, y, dx, dy }];
   }
@@ -302,7 +316,10 @@ export class GestureMachine {
     this.#pinch = null;
     if (this.#kind !== null && this.#viewId !== null && pointerId === this.#primary) {
       out.push({ type: 'end', kind: this.#kind, viewId: this.#viewId });
+      const p = this.#press;
+      if (p !== null) out.push({ type: 'click', kind: this.#kind, viewId: this.#viewId, ...p });
     }
+    this.#press = null;
     if (this.#down.size === 0) {
       this.#kind = null;
       this.#primary = null;
@@ -322,6 +339,7 @@ export class GestureMachine {
     this.#primary = null;
     this.#viewId = null;
     this.#pinch = null;
+    this.#press = null;
     return out;
   }
 

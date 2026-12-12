@@ -73,6 +73,7 @@ import type { MeshEmphasis, MeshScaleInfo } from './layers/mesh';
 import { createLayerRuntime } from './layers/registry';
 import { TRACT_RELOADING, tractFieldOf, TractsLayerRuntime } from './layers/tracts';
 import { createIso3dRuntime, derivedIsoLayers } from './layers/iso3d';
+import { isoKeyPrefix } from './layers/iso';
 import type { Iso3dLayerRuntime } from './layers/iso3d';
 import { DerivedStore } from './derived/store';
 import { nextMeasurementName } from './derived/measure';
@@ -102,6 +103,9 @@ import { viewports } from './view/layout';
 import type { ViewportRect } from './view/layout';
 import {
   camera3dMatrices,
+  centredOnCursor,
+  cursorInFrame,
+  IN_FRAME_MARGIN_CSS_PX,
   effectiveSliceView,
   fitCamera,
   fitMmPerPx,
@@ -1287,7 +1291,10 @@ export class TetravoxEngine implements Engine, PointerHost {
 
   removeLayer(id: LayerId): void {
     this.#store.removeLayer(id);
-    this.#layers.get(id)?.dispose();
+    const rt = this.#layers.get(id);
+    rt?.dispose();
+    // A standalone isosurface keeps its last level in the `GpuStore` (`layers/iso.ts`).
+    if (rt?.kind === 'iso') this.#gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(rt.datasetId, id)}|`);
     this.#layers.delete(id);
     this.#dropIso3d(id);
     this.#derived.dropLayer(id);
@@ -1544,7 +1551,12 @@ export class TetravoxEngine implements Engine, PointerHost {
   #dropIso3d(layerId: LayerId): void {
     const owned = this.#iso3d.get(layerId);
     if (owned === undefined) return;
-    for (const rt of owned.values()) rt.dispose();
+    for (const rt of owned.values()) {
+      rt.dispose();
+      // Every level it kept, including a hidden region's (kept so showing it again is not a
+      // rebuild). Derived ids are `${layerId}#iso3d…` (`iso3dLayerId`), so this prefix is exact.
+      this.#gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(rt.datasetId, layerId)}#`);
+    }
     this.#iso3d.delete(layerId);
   }
 
@@ -2793,14 +2805,26 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   /**
-   * §7.5's 3D double-click: `setCursorFromPick`.
+   * §7.5's 3D click and double-click: `setCursorFromPick`, then a shown slice pane pans to centre
+   * the new cursor only if it is out of that pane's frame. The pan is the gesture's, not `setView`'s,
+   * so the `ZOOM` reference stays put; `setCursorFromPick` itself does not pan, for hosts and jobs.
    *
    * `pick` takes pane-local **CSS** pixels (it scales by the DPR itself); the pointer layer works in
    * device pixels throughout, so the conversion happens here rather than in four call sites.
    */
   pickToCursor(viewId: ViewId, x: number, y: number): boolean {
     const dpr = this.#dpr();
-    return this.setCursorFromPick(viewId, x / dpr, y / dpr);
+    if (!this.setCursorFromPick(viewId, x / dpr, y / dpr)) return false;
+    const anchor = planeAnchor(this.#store.bounds());
+    const { cursor, radiological } = this.#scene;
+    for (const s of this.#scene.slices) {
+      const rect = this.paneRect(s.id);
+      if (rect === null) continue;
+      if (cursorInFrame(s, cursor, anchor, radiological, rect, IN_FRAME_MARGIN_CSS_PX * dpr))
+        continue;
+      this.#moveCamera(s.id, { camera: centredOnCursor(s, cursor, anchor, radiological) });
+    }
+    return true;
   }
 
   // -----------------------------------------------------------------------------------------

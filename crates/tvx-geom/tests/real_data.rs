@@ -1240,3 +1240,80 @@ fn point_segment_distance(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
     let q = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
     ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
 }
+
+/// `marching_cubes` across the whole range of a CT (§6.3's triangle cap, 2026-12-11).
+///
+/// **Skipped, never failed, when `TETRAVOX_CT_TESTDATA` is unset.** It names one CT NIfTI; the
+/// reference machine's is patient-derived and stays out of the repository, so this asserts properties
+/// only: every level is a surface under the cap or `Error::Unsupported`, never a panic, and a level
+/// that builds is a well-formed indexed surface. On a CT the noise near air and water is tens of
+/// millions of triangles, which is what used to trap the worker; the synthetic half is
+/// `march::tests::a_surface_past_the_triangle_cap_is_an_error_not_a_trap`.
+///
+/// ```sh
+/// export TETRAVOX_CT_TESTDATA=/path/to/a/ct.nii.gz
+/// ```
+#[test]
+fn marching_cubes_answers_every_level_of_a_ct() {
+    let Ok(path) = std::env::var("TETRAVOX_CT_TESTDATA") else {
+        eprintln!("skipping: TETRAVOX_CT_TESTDATA is unset");
+        return;
+    };
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {path}");
+        return;
+    };
+    let vol = tvx_nifti::read_nifti(bytes, &mut NoProgress).expect("CT");
+    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+    let n = vol.dims.iter().product::<usize>();
+    let mut sample = vec![0.0f32; n];
+    physical(&vol, &mut sample);
+    for &v in &sample {
+        lo = lo.min(v);
+        hi = hi.max(v);
+    }
+    let (mut built, mut refused) = (0, 0);
+    for step in 0..=24 {
+        let iso = lo + (hi - lo) * step as f32 / 24.0;
+        match marching_cubes(&vol, 0, iso, true, &mut NoProgress) {
+            Ok(s) => {
+                built += 1;
+                let ix = s.indices.as_ref().expect("smooth is indexed");
+                let verts = (s.positions.len() / 3) as u32;
+                assert!(s.owner_elm.len() <= 1 << 24, "iso {iso}");
+                assert_eq!(ix.len(), s.owner_elm.len() * 3);
+                assert!(
+                    ix.iter().all(|&i| i < verts),
+                    "iso {iso}: index out of range"
+                );
+                assert!(s.positions.iter().all(|x| x.is_finite()), "iso {iso}");
+            }
+            Err(tvx_core::Error::Unsupported(m)) => {
+                refused += 1;
+                eprintln!("[ct] iso {iso}: refused ({m})");
+            }
+            Err(e) => panic!("iso {iso}: {e}"),
+        }
+    }
+    eprintln!("[ct] {built} levels built, {refused} refused, range {lo}..{hi}");
+    assert!(built > 0, "no level of a CT built at all");
+}
+
+/// Physical samples of frame 0, for the range the test sweeps.
+fn physical(vol: &tvx_nifti::Volume, out: &mut [f32]) {
+    use tvx_nifti::VolumeData as D;
+    let raw: Box<dyn Fn(usize) -> f32> = match &vol.data {
+        D::U8(v) => Box::new(|i| f32::from(v[i])),
+        D::I8(v) => Box::new(|i| f32::from(v[i])),
+        D::U16(v) => Box::new(|i| f32::from(v[i])),
+        D::I16(v) => Box::new(|i| f32::from(v[i])),
+        D::U32(v) => Box::new(|i| v[i] as f32),
+        D::I32(v) => Box::new(|i| v[i] as f32),
+        D::F32(v) => Box::new(|i| v[i]),
+        D::F64(v) => Box::new(|i| v[i] as f32),
+        _ => panic!("not a scalar CT"),
+    };
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = raw(i) * vol.scl_slope + vol.scl_inter;
+    }
+}

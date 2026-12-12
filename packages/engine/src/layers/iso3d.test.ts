@@ -120,7 +120,9 @@ describe('derivedIsoLayers — a scalar volume', () => {
     // Follows the 4D frame: this is the whole reason the volume layer owns the surface.
     expect(iso!.source).toEqual({ datasetId: 'ds1', volumeIndex: 2 });
     expect(iso!.color).toEqual(layer.iso3d!.color);
-    expect(iso!.pickable).toBe(false);
+    // §7.2.3 (2026-12-11): a click on the surface lands, unless the volume layer itself opts out.
+    expect(iso!.pickable).toBe(true);
+    expect(derivedIsoLayers({ ...layer, pickable: false }, SCALAR)[0]!.pickable).toBe(false);
   });
 
   it('follows the volume layer visibility and opacity', () => {

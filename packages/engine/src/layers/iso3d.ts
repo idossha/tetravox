@@ -33,7 +33,7 @@
  */
 
 import { IsoLayerRuntime } from './iso';
-import type { DrawItem, LayerRuntimeContext } from './runtime';
+import type { DrawItem, LayerRuntimeContext, PickItem } from './runtime';
 import { isSliceView } from '../scene/store';
 import type {
   IsosurfaceLayer,
@@ -134,9 +134,9 @@ export function derivedIsoLayers(layer: VolumeLayer, ds: VolumeDataset): Isosurf
     // a multiplier on top (1 by default, so a scene saved before this looks the same). A surface
     // that ignored the slider read as a bug to every user who dragged it (2026-08-30).
     opacity: layer.opacity * spec.opacity,
-    // §7.2.3 keeps isosurfaces out of the pick target (`layers/iso.ts`), and a derived surface has
-    // even less identity to report than a standalone one.
-    pickable: false,
+    // §7.2.3 (2026-12-11): a click on the surface moves the cursor there, so it follows the volume
+    // layer's own `pickable`, and the hit reports that layer.
+    pickable: layer.pickable,
     showColorbar: false,
     smooth: spec.smooth,
     faceMode: spec.faceMode,
@@ -216,6 +216,10 @@ export class Iso3dLayerRuntime extends IsoLayerRuntime {
       this.#notify();
     }
     return items;
+  }
+
+  override pickItems(view: View): PickItem[] {
+    return isSliceView(view) ? [] : super.pickItems(view);
   }
 }
 

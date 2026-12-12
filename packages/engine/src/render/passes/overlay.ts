@@ -154,7 +154,9 @@ export class OverlayPass implements FramePass {
       // in the pane's pixels, with a bottom-left origin like every other overlay item.
       if (a.crosshair) {
         const p = worldToPane3D(viewProj, rect, scene.cursor);
-        if (p !== null) crosshair3d = { x: p[0], y: rect.height - 1 - p[1] };
+        // Pane-spanning rules from an off-pane cursor would mark a place it is not.
+        if (p !== null && p[0] >= 0 && p[0] < rect.width && p[1] >= 0 && p[1] < rect.height)
+          crosshair3d = { x: p[0], y: rect.height - 1 - p[1] };
       }
       // §7.5's oblique affordances: the gizmo is a 3D-pane item, and §7.2 draws it in this pass with
       // **all clip distances disabled** — the reset three lines below — or it would be clipped by

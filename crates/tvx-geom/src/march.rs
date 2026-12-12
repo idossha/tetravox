@@ -6,7 +6,9 @@
 //! It costs more triangles than a tuned marching-cubes table; §6.3 asks for a correct surface, and
 //! the isosurface *layer* is Phase 2's, so that is the trade taken here (see `docs/DECISIONS.md`).
 
-use crate::util::{bounds_of, cross, dot, normalize, sub, tet_gmsh_number};
+use crate::util::{
+    bounds_of, cross, dot, finish, grow, normalize, sub, tet_gmsh_number, EMPTY_AABB,
+};
 use crate::{OrientReport, SurfaceBuffers, SurfaceVariant, TagRange};
 use tvx_core::{BitMask, Error, Phase, ProgressSink, Result};
 use tvx_mesh_io::Mesh;
@@ -23,12 +25,11 @@ const CUBE_TETS: [[usize; 4]; 6] = [
     [0, 5, 1, 7],
 ];
 
-/// One tet's contribution to an isosurface: 0, 1 or 2 triangles.
-///
-/// `v` are the corner positions, `d` the corner values **minus** the isovalue, and `id` a stable
-/// identity per corner used to weld vertices when the caller asks for a smooth surface. Emits into
-/// `out` as `(position, weld key)` triples.
-fn slice_tet(v: [[f32; 3]; 4], d: [f32; 4], id: [u64; 4], out: &mut Vec<([f32; 3], u64)>) -> usize {
+/// One tet's cut polygon: 0, 3 or 4 points, wound so the normal points away from the `>= iso`
+/// side. Each point is `(position, a, b)`: it lies on the edge between tet corners `a` (the `>= iso`
+/// end) and `b`, and is interpolated from `a`, so two tets sharing that edge produce the same bits.
+fn tet_polygon(v: [[f32; 3]; 4], d: [f32; 4]) -> ([([f32; 3], usize, usize); 4], usize) {
+    let mut poly = [([0.0f32; 3], 0usize, 0usize); 4];
     let mut pos = [0usize; 4];
     let mut neg = [0usize; 4];
     let (mut np, mut nn) = (0usize, 0usize);
@@ -42,44 +43,39 @@ fn slice_tet(v: [[f32; 3]; 4], d: [f32; 4], id: [u64; 4], out: &mut Vec<([f32; 3
         }
     }
     if np == 0 || np == 4 {
-        return 0;
+        return (poly, 0);
     }
-    let point = |a: usize, b: usize| -> ([f32; 3], u64) {
+    let point = |a: usize, b: usize| -> ([f32; 3], usize, usize) {
         let t = d[a] / (d[a] - d[b]);
         let p = [
             v[a][0] + (v[b][0] - v[a][0]) * t,
             v[a][1] + (v[b][1] - v[a][1]) * t,
             v[a][2] + (v[b][2] - v[a][2]) * t,
         ];
-        // The weld key is the *edge*, so two tets sharing it produce the same key regardless of
-        // which end they walked from.
-        let (lo, hi) = if id[a] <= id[b] {
-            (id[a], id[b])
-        } else {
-            (id[b], id[a])
-        };
-        (p, lo.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(hi))
+        (p, a, b)
     };
 
-    let mut poly: Vec<([f32; 3], u64)> = Vec::with_capacity(4);
-    if np == 1 {
+    let len = if np == 1 {
         let a = pos[0];
-        poly.push(point(a, neg[0]));
-        poly.push(point(a, neg[1]));
-        poly.push(point(a, neg[2]));
+        poly[0] = point(a, neg[0]);
+        poly[1] = point(a, neg[1]);
+        poly[2] = point(a, neg[2]);
+        3
     } else if nn == 1 {
         let b = neg[0];
-        poly.push(point(pos[0], b));
-        poly.push(point(pos[1], b));
-        poly.push(point(pos[2], b));
+        poly[0] = point(pos[0], b);
+        poly[1] = point(pos[1], b);
+        poly[2] = point(pos[2], b);
+        3
     } else {
         let (a, bb) = (pos[0], pos[1]);
         let (c, dd) = (neg[0], neg[1]);
-        poly.push(point(a, c));
-        poly.push(point(a, dd));
-        poly.push(point(bb, dd));
-        poly.push(point(bb, c));
-    }
+        poly[0] = point(a, c);
+        poly[1] = point(a, dd);
+        poly[2] = point(bb, dd);
+        poly[3] = point(bb, c);
+        4
+    };
 
     // Wind so the normal points away from the >= iso side: the surface faces "outward" from the
     // solid, which is what a headlight shader expects.
@@ -94,16 +90,30 @@ fn slice_tet(v: [[f32; 3]; 4], d: [f32; 4], id: [u64; 4], out: &mut Vec<([f32; 3
     };
     let n = cross(sub(poly[1].0, poly[0].0), sub(poly[2].0, poly[0].0));
     if dot(n, sub(inside, poly[0].0)) > 0.0 {
-        poly.reverse();
+        poly[..len].reverse();
     }
+    (poly, len)
+}
 
-    let ntri = poly.len() - 2;
-    for i in 1..poly.len() - 1 {
-        out.push(poly[0]);
-        out.push(poly[i]);
-        out.push(poly[i + 1]);
+/// One tet's contribution to a triangle soup: 0, 1 or 2 triangles, as `(position, weld key)`.
+fn slice_tet(v: [[f32; 3]; 4], d: [f32; 4], id: [u64; 4], out: &mut Vec<([f32; 3], u64)>) -> usize {
+    let (poly, len) = tet_polygon(v, d);
+    // The weld key is the *edge*, so two tets sharing it produce the same key regardless of which
+    // end they walked from.
+    let key = |a: usize, b: usize| {
+        let (lo, hi) = if id[a] <= id[b] {
+            (id[a], id[b])
+        } else {
+            (id[b], id[a])
+        };
+        lo.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(hi)
+    };
+    for i in 1..len.saturating_sub(1) {
+        for (p, a, b) in [poly[0], poly[i], poly[i + 1]] {
+            out.push((p, key(a, b)));
+        }
     }
-    ntri
+    len.saturating_sub(2)
 }
 
 /// Turn a raw triangle soup into [`SurfaceBuffers`], welding vertices when `smooth`.
@@ -251,6 +261,9 @@ pub fn marching_tets(
             u64::from(tet[2]),
             u64::from(tet[3]),
         ];
+        if owner.len() + 2 > MAX_ISO_TRIANGLES {
+            return Err(too_many(MAX_ISO_TRIANGLES));
+        }
         let added = slice_tet(v, d, id, &mut soup);
         for _ in 0..added {
             owner.push(tet_gmsh_number(mesh, j));
@@ -271,7 +284,7 @@ pub fn marching_cubes(
     smooth: bool,
     p: &mut dyn ProgressSink,
 ) -> Result<SurfaceBuffers> {
-    marching_cubes_inner(vol, vol_index, iso, smooth, None, p)
+    marching_cubes_inner(vol, vol_index, iso, smooth, None, MAX_ISO_TRIANGLES, p)
 }
 
 /// The surface of **one label** of a label volume (§6.3, added 2026-08-28 for §4.4's `iso3d`).
@@ -295,8 +308,36 @@ pub fn marching_cubes_label(
     smooth: bool,
     p: &mut dyn ProgressSink,
 ) -> Result<SurfaceBuffers> {
-    marching_cubes_inner(vol, vol_index, 0.5, smooth, Some(label), p)
+    marching_cubes_inner(
+        vol,
+        vol_index,
+        0.5,
+        smooth,
+        Some(label),
+        MAX_ISO_TRIANGLES,
+        p,
+    )
 }
+
+/// The most triangles one marching-cubes surface may have (§6.3, 2026-12-11).
+///
+/// Past it the build stops and returns `Error::Unsupported` — an answer, not a trap — rather than growing until wasm32's
+/// linear memory runs out: a CT marched near air (−1000 HU) is scanner noise in every cell, 91 M
+/// triangles `[MEAS]`, and that used to trap the worker and take the dataset with it. 2^24 keeps a
+/// surface's buffers near 0.5 GB and fits the 12.6 M-triangle skin of the same CT at −400 HU.
+const MAX_ISO_TRIANGLES: usize = 1 << 24;
+
+fn too_many(max: usize) -> Error {
+    Error::Unsupported(format!(
+        "this level would make a surface of more than {max} triangles, too many to build; \
+         a level inside the image's noise does this"
+    ))
+}
+
+/// The seven edge directions a Freudenthal tet edge can take from its lower corner, as corner
+/// ordinal bits: every tet in [`CUBE_TETS`] is a chain `0 ⊂ a ⊂ b ⊂ 7`, so an edge's far corner
+/// always has the near corner's bits plus some of its own.
+const EDGE_DIRS: usize = 7;
 
 fn marching_cubes_inner(
     vol: &Volume,
@@ -304,6 +345,7 @@ fn marching_cubes_inner(
     iso: f32,
     smooth: bool,
     label: Option<f32>,
+    max_triangles: usize,
     p: &mut dyn ProgressSink,
 ) -> Result<SurfaceBuffers> {
     let [nx, ny, nz] = vol.dims;
@@ -320,20 +362,26 @@ fn marching_cubes_inner(
         ));
     }
     let base = vol_index * voxels;
-    let at = |i: usize, j: usize, k: usize| -> f32 {
-        let raw = crate::voxel::raw(&vol.data, base + (k * ny + j) * nx + i);
-        let v = raw * vol.scl_slope + vol.scl_inter;
-        match label {
-            // Binarised: 1 inside the region, 0 everywhere else, so `iso = 0.5` is that region's
-            // own boundary and no other's.
-            Some(target) => {
-                if (v - target).abs() < 0.5 {
-                    1.0
-                } else {
-                    0.0
-                }
+    let plane = nx * ny;
+    // One z-plane of samples, read once, and how each compares with `iso`: the dtype match and
+    // slope/intercept would otherwise run eight times per cell, and most cells are rejected on the
+    // flags alone. Bit 0: `v <= iso`; bit 1: `v >= iso`; bit 2: `v - iso` is not finite.
+    let fill = |out: &mut Vec<f32>, flags: &mut Vec<u8>, k: usize| {
+        out.resize(plane, 0.0);
+        crate::voxel::raw_run(&vol.data, base + k * plane, out);
+        flags.clear();
+        for v in out.iter_mut() {
+            *v = *v * vol.scl_slope + vol.scl_inter;
+            if let Some(target) = label {
+                // Binarised: 1 inside the region, 0 everywhere else, so `iso = 0.5` is that
+                // region's own boundary and no other's.
+                *v = if (*v - target).abs() < 0.5 { 1.0 } else { 0.0 };
             }
-            None => v,
+            flags.push(
+                u8::from(*v <= iso)
+                    | u8::from(*v >= iso) << 1
+                    | u8::from(!(*v - iso).is_finite()) << 2,
+            );
         }
     };
     let a = &vol.affine;
@@ -346,54 +394,275 @@ fn marching_cubes_inner(
         ]
     };
 
-    let mut soup = Vec::new();
-    let mut owner = Vec::new();
-    let mut tag = Vec::new();
+    let mut positions: Vec<f32> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    let mut owner: Vec<u32> = Vec::new();
+    // Welding: the vertex on each edge, by its lower corner and direction, for the two z-planes a
+    // row of cells touches. Each edge is cut once, so no key array and no sort.
+    let none = u32::MAX;
+    let mut weld = if smooth {
+        [vec![none; plane * EDGE_DIRS], vec![none; plane * EDGE_DIRS]]
+    } else {
+        [Vec::new(), Vec::new()]
+    };
+    let (mut lower, mut upper) = (Vec::new(), Vec::new());
+    let (mut lower_f, mut upper_f) = (Vec::new(), Vec::new());
+    fill(&mut lower, &mut lower_f, 0);
     let total = (nz.saturating_sub(1)) as u64;
     for k in 0..nz.saturating_sub(1) {
         if p.aborted() {
             return Err(Error::Cancelled);
         }
         p.report(Phase::Topology, k as u64, total);
+        fill(&mut upper, &mut upper_f, k + 1);
         for j in 0..ny.saturating_sub(1) {
             for i in 0..nx.saturating_sub(1) {
-                let mut cv = [[0.0f32; 3]; 8];
-                let mut cd = [0.0f32; 8];
-                let mut cid = [0u64; 8];
-                let mut lo = f32::INFINITY;
-                let mut hi = f32::NEG_INFINITY;
-                for n in 0..8 {
-                    let (di, dj, dk) = (n & 1, (n >> 1) & 1, (n >> 2) & 1);
-                    let (x, y, z) = (i + di, j + dj, k + dk);
-                    cv[n] = world(x, y, z);
-                    let v = at(x, y, z);
-                    cd[n] = v - iso;
-                    cid[n] = ((z * ny + y) * nx + x) as u64;
-                    lo = lo.min(v);
-                    hi = hi.max(v);
-                }
-                // Whole-cell reject before any per-tet work.
-                if !(lo <= iso && iso <= hi) || cd.iter().any(|x| !x.is_finite()) {
+                // Crossed when some corner is <= iso, some >= iso, and none is non-finite: the
+                // whole-cell reject, before any per-tet work.
+                let (r0, r1) = (j * nx + i, (j + 1) * nx + i);
+                let any = lower_f[r0]
+                    | lower_f[r0 + 1]
+                    | lower_f[r1]
+                    | lower_f[r1 + 1]
+                    | upper_f[r0]
+                    | upper_f[r0 + 1]
+                    | upper_f[r1]
+                    | upper_f[r1 + 1];
+                if any != 3 {
                     continue;
                 }
-                let cell = ((k * ny + j) * nx + i) as u32;
+                let mut cd = [0.0f32; 8];
+                for (n, c) in cd.iter_mut().enumerate() {
+                    let at = (j + ((n >> 1) & 1)) * nx + i + (n & 1);
+                    *c = if n < 4 { lower[at] } else { upper[at] } - iso;
+                }
+                // Positions only for the few cells the surface crosses: the affine is most of the
+                // sweep's cost when it runs for every corner of every cell.
+                let mut cv = [[0.0f32; 3]; 8];
+                for (n, c) in cv.iter_mut().enumerate() {
+                    *c = world(i + (n & 1), j + ((n >> 1) & 1), k + ((n >> 2) & 1));
+                }
+                // A volume has no Gmsh elements; the cell's linear index (1-based, to match the
+                // 1-based convention everywhere else) is the only stable identity.
+                let cell = ((k * ny + j) * nx + i) as u32 + 1;
                 for t in CUBE_TETS {
-                    let added = slice_tet(
+                    let (poly, len) = tet_polygon(
                         [cv[t[0]], cv[t[1]], cv[t[2]], cv[t[3]]],
                         [cd[t[0]], cd[t[1]], cd[t[2]], cd[t[3]]],
-                        [cid[t[0]], cid[t[1]], cid[t[2]], cid[t[3]]],
-                        &mut soup,
                     );
-                    for _ in 0..added {
-                        // A volume has no Gmsh elements; the cell's linear index (1-based, to match
-                        // the 1-based convention everywhere else) is the only stable identity.
-                        owner.push(cell + 1);
-                        tag.push(0);
+                    if len == 0 {
+                        continue;
+                    }
+                    if owner.len() + len - 2 > max_triangles {
+                        return Err(too_many(max_triangles));
+                    }
+                    let mut vid = [0u32; 4];
+                    if smooth {
+                        for (q, &(pt, ta, tb)) in poly[..len].iter().enumerate() {
+                            let (ca, cb) = (t[ta], t[tb]);
+                            let (near, far) = if ca < cb { (ca, cb) } else { (cb, ca) };
+                            let at = ((j + ((near >> 1) & 1)) * nx + i + (near & 1)) * EDGE_DIRS
+                                + (near ^ far)
+                                - 1;
+                            let slot = &mut weld[near >> 2][at];
+                            if *slot == none {
+                                *slot = (positions.len() / 3) as u32;
+                                positions.extend_from_slice(&pt);
+                            }
+                            vid[q] = *slot;
+                        }
+                    }
+                    for q in 1..len - 1 {
+                        if smooth {
+                            indices.extend_from_slice(&[vid[0], vid[q], vid[q + 1]]);
+                        } else {
+                            for r in [0, q, q + 1] {
+                                positions.extend_from_slice(&poly[r].0);
+                            }
+                        }
+                        owner.push(cell);
                     }
                 }
             }
         }
+        std::mem::swap(&mut lower, &mut upper);
+        std::mem::swap(&mut lower_f, &mut upper_f);
+        if smooth {
+            weld.swap(0, 1);
+            weld[1].fill(none);
+        }
     }
     p.report(Phase::Topology, total, total);
-    Ok(build(soup, owner, tag, smooth))
+    Ok(finish_surface(positions, indices, owner, smooth))
+}
+
+/// Normals, bounds and the payload shape for a marching-cubes surface.
+fn finish_surface(
+    positions: Vec<f32>,
+    indices: Vec<u32>,
+    owner_elm: Vec<u32>,
+    smooth: bool,
+) -> SurfaceBuffers {
+    let ntri = owner_elm.len();
+    let per_tag = if ntri == 0 {
+        Vec::new()
+    } else {
+        vec![TagRange {
+            tag: 0,
+            first: 0,
+            count: (ntri * 3) as u32,
+        }]
+    };
+    let mut bb = EMPTY_AABB;
+    for p in positions.chunks_exact(3) {
+        grow(&mut bb, [p[0], p[1], p[2]]);
+    }
+    let bounds = finish(bb);
+    let mut normals = vec![0.0f32; positions.len()];
+    let g = |v: usize| [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+    if !smooth {
+        for t in 0..ntri {
+            let n = normalize(cross(
+                sub(g(t * 3 + 1), g(t * 3)),
+                sub(g(t * 3 + 2), g(t * 3)),
+            ));
+            for k in 0..3 {
+                normals[(t * 3 + k) * 3..(t * 3 + k) * 3 + 3].copy_from_slice(&n);
+            }
+        }
+    } else {
+        for tri in indices.chunks_exact(3) {
+            let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+            let n = cross(sub(g(b), g(a)), sub(g(c), g(a)));
+            for v in [a, b, c] {
+                normals[v * 3] += n[0];
+                normals[v * 3 + 1] += n[1];
+                normals[v * 3 + 2] += n[2];
+            }
+        }
+        for n in normals.chunks_exact_mut(3) {
+            let u = normalize([n[0], n[1], n[2]]);
+            n.copy_from_slice(&u);
+        }
+    }
+    SurfaceBuffers {
+        variant: if smooth {
+            SurfaceVariant::Indexed
+        } else {
+            SurfaceVariant::Deindexed
+        },
+        positions,
+        normals,
+        indices: if smooth { Some(indices) } else { None },
+        // Welded isosurface vertices sit on edges, not on mesh nodes, so there is no internal node
+        // row to point at.
+        node_index: None,
+        corner: if smooth {
+            None
+        } else {
+            Some((0..ntri).flat_map(|_| [0u8, 1, 2]).collect())
+        },
+        face_tag: vec![0; ntri],
+        owner_elm,
+        edge_mask: None,
+        per_tag,
+        orient: OrientReport::default(),
+        bounds,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tvx_core::NoProgress;
+    use tvx_nifti::{DataType, SpaceUnit, TimeUnit, Units, VolumeData};
+
+    /// Uniform noise in `0..255` on an `n³` grid: marched at its median, nearly every cell is cut.
+    fn noise(n: usize) -> Volume {
+        let mut x = 0x2545_F491_u32;
+        let data = (0..n * n * n)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                (x >> 24) as u8
+            })
+            .collect();
+        let mut affine = [[0.0; 4]; 4];
+        for (a, row) in affine.iter_mut().enumerate() {
+            row[a] = 1.0;
+        }
+        Volume {
+            dims: [n, n, n],
+            nvols: 1,
+            affine,
+            spacing: [1.0; 3],
+            datatype: DataType::U8,
+            data: VolumeData::U8(data),
+            scl_slope: 1.0,
+            scl_inter: 0.0,
+            cal_min: 0.0,
+            cal_max: 0.0,
+            intent_code: 0,
+            intent_name: String::new(),
+            descrip: String::new(),
+            xyz_units: Units {
+                space: SpaceUnit::Millimeter,
+                time: TimeUnit::Unknown,
+            },
+            is_label: false,
+            header_json: "{}".into(),
+        }
+    }
+
+    /// The failure class of a CT marched near air (2026-12-11): more triangles than wasm32 can hold
+    /// used to grow a `Vec` until `capacity_overflow` trapped the worker. Past the cap it is an
+    /// `Err` the caller can show, and the same volume still builds at a level that fits.
+    #[test]
+    fn a_surface_past_the_triangle_cap_is_an_error_not_a_trap() {
+        let vol = noise(24);
+        let full =
+            marching_cubes_inner(&vol, 0, 127.5, true, None, usize::MAX, &mut NoProgress).unwrap();
+        let n = full.owner_elm.len();
+        assert!(n > 10_000, "noise at its median cuts most cells: {n}");
+        for smooth in [true, false] {
+            let e = marching_cubes_inner(&vol, 0, 127.5, smooth, None, n - 1, &mut NoProgress);
+            assert!(matches!(e, Err(Error::Unsupported(_))), "{e:?}");
+        }
+        let at = marching_cubes_inner(&vol, 0, 127.5, true, None, n, &mut NoProgress).unwrap();
+        assert_eq!(at.owner_elm.len(), n, "exactly at the cap still builds");
+    }
+
+    /// Welding renumbers vertices and nothing else: the smooth surface's triangles, de-indexed, are
+    /// the flat surface's, bit for bit and in order, and every interior edge is shared by two.
+    #[test]
+    fn welding_changes_no_triangle() {
+        let vol = noise(12);
+        for iso in [40.5, 127.5, 250.5] {
+            let w = marching_cubes_inner(&vol, 0, iso, true, None, usize::MAX, &mut NoProgress)
+                .unwrap();
+            let f = marching_cubes_inner(&vol, 0, iso, false, None, usize::MAX, &mut NoProgress)
+                .unwrap();
+            let ix = w.indices.as_ref().unwrap();
+            let flat: Vec<u32> = ix
+                .iter()
+                .flat_map(|&i| w.positions[i as usize * 3..i as usize * 3 + 3].to_vec())
+                .map(f32::to_bits)
+                .collect();
+            let want: Vec<u32> = f.positions.iter().map(|x| x.to_bits()).collect();
+            assert_eq!(flat, want, "iso {iso}");
+            assert_eq!(w.owner_elm, f.owner_elm);
+            // No two welded vertices share a position: an edge is cut once and stored once. (A
+            // level equal to a sample puts several edges' points on one corner, hence the halves.)
+            let mut seen: Vec<[u32; 3]> = w
+                .positions
+                .chunks_exact(3)
+                .map(|p| [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()])
+                .collect();
+            let n = seen.len();
+            seen.sort_unstable();
+            seen.dedup();
+            assert_eq!(seen.len(), n, "iso {iso}: duplicated vertices");
+        }
+    }
 }

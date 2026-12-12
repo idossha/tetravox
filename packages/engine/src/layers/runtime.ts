@@ -268,7 +268,8 @@ export interface MeshPickItem {
   caps?: CapGeometry;
 }
 
-export type PickItem = VolumePickItem | MeshPickItem | TractsDrawItem;
+/** An isosurface picks with its draw item: no element identity, only where it is (§7.2.3). */
+export type PickItem = VolumePickItem | MeshPickItem | TractsDrawItem | IsoDrawItem;
 
 export interface LayerRuntime {
   readonly kind: Layer['kind'];

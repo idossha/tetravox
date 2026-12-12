@@ -604,6 +604,47 @@ export function effectiveSliceView(
   };
 }
 
+/**
+ * The pan that puts `cursor` at the pane centre, zoom unchanged: the `camera.center` whose
+ * {@link effectiveSliceView} is `[0, 0]`. Only a 3D pick uses it, and only for a pane the cursor is
+ * out of ({@link cursorInFrame}, §7.5); every other cursor move leaves the pan alone, which is R3.
+ */
+export function centredOnCursor(
+  view: SliceView,
+  cursor: vec3,
+  anchor: vec3,
+  radiological: boolean
+): SliceView['camera'] {
+  const { right, up } = sliceBasis(view, radiological);
+  const d: vec3 = [cursor[0] - anchor[0], cursor[1] - anchor[1], cursor[2] - anchor[2]];
+  return { ...view.camera, center: [dot3(d, right), dot3(d, up)] };
+}
+
+/**
+ * How far inside a slice pane's edge, in CSS px, a 3D pick's cursor must land to count as in frame
+ * (§7.5): a point under the border or the orientation letters is visible in name only.
+ */
+export const IN_FRAME_MARGIN_CSS_PX = 24;
+
+/**
+ * Whether `cursor` projects at least `marginPx` (device px) inside `rect` under the view's current
+ * pan. Pixel centres are integers, so the pane's edges are at −0.5 and `size − 0.5`.
+ */
+export function cursorInFrame(
+  view: SliceView,
+  cursor: vec3,
+  anchor: vec3,
+  radiological: boolean,
+  rect: PaneSize,
+  marginPx: number
+): boolean {
+  const [x, y] = worldToPane(view, cursor, anchor, radiological, rect, cursor);
+  const lo = marginPx - 0.5;
+  return (
+    x >= lo && x <= rect.width - 0.5 - marginPx && y >= lo && y <= rect.height - 0.5 - marginPx
+  );
+}
+
 /** A pane rectangle, in device pixels — `ViewportRect` without the import cycle. */
 export interface PaneSize {
   width: number;

@@ -7,7 +7,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { GestureMachine, NO_MODIFIERS, pointToolTakesPress, resolveGesture } from './gestures';
+import {
+  CLICK_SLOP_PX,
+  GestureMachine,
+  NO_MODIFIERS,
+  pointToolTakesPress,
+  resolveGesture,
+} from './gestures';
 import type { GestureEvent, Modifiers, PanePoint } from './gestures';
 
 const mods = (patch: Partial<Modifiers> = {}): Modifiers => ({ ...NO_MODIFIERS, ...patch });
@@ -262,5 +268,38 @@ describe('pointToolTakesPress (§13, 2026-08-30)', () => {
         }
       }
     }
+  });
+});
+
+describe('GestureMachine: a click is a press that did not travel (§7.5, 2026-12-11)', () => {
+  const pane3d = { viewId: 'view3d', is3D: true, x: 100, y: 80 };
+
+  it('an orbit released within the slop is a click at the press', () => {
+    const m = new GestureMachine();
+    m.down(1, 0, pane3d, mods());
+    m.move(1, 100 + CLICK_SLOP_PX, 80);
+    expect(m.up(1)).toEqual([
+      { type: 'end', kind: 'orbit', viewId: 'view3d' },
+      { type: 'click', kind: 'orbit', viewId: 'view3d', x: 100, y: 80 },
+    ]);
+  });
+
+  it('travel past the slop is a drag, even if the pointer comes back', () => {
+    const m = new GestureMachine();
+    m.down(1, 0, pane3d, mods());
+    m.move(1, 100 + CLICK_SLOP_PX + 1, 80);
+    m.move(1, 100, 80);
+    expect(m.up(1)).toEqual([{ type: 'end', kind: 'orbit', viewId: 'view3d' }]);
+  });
+
+  it('a second finger, or a cancel, is never a click', () => {
+    const m = new GestureMachine();
+    m.down(1, 0, pane3d, mods());
+    m.down(2, 0, { ...pane3d, x: 140 }, mods());
+    expect(m.up(2).some((g) => g.type === 'click')).toBe(false);
+    expect(m.up(1).some((g) => g.type === 'click')).toBe(false);
+    m.down(3, 0, pane3d, mods());
+    expect(m.reset().some((g) => g.type === 'click')).toBe(false);
+    expect(m.up(3)).toEqual([]);
   });
 });

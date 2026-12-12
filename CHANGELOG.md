@@ -10,6 +10,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
+  plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
+  through it. A slice pane where the point would be out of view pans to put it in the middle, at the zoom you had; a pane that already shows it does not move. Clicking inside a slice pane
+  still moves only the crosshair, never the image. Before, only a double-click did this, and clicking a volume's 3D surface did nothing at all. A drag
+  still orbits, a click on empty space changes nothing, and measure mode and extension tools take the click
+  first, as before. The crosshair shows in the 3D pane as two lines across the pane, like the slice panes' crosshair,
+  and moves with them; **c** or the toolbar's crosshair button hides and shows them all.
 - **CT window presets.** A CT volume (one with air, minimum at or below −500 HU) offers Brain, Subdural, Stroke, Soft
   tissue and Bone windows beside the percentile presets, and every volume shows its window as `W <width> L <level>`.
 
@@ -18,6 +25,20 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 - **Measure is now in the toolbar's Annotate menu.** The `Measure` button became **Annotate ▾**; pick
   **Distance / angle** to measure, exactly as before. While measuring, the button reads **Measure ▾**. The `m` key
   and `Esc` work as they did, and the toolbar is no taller.
+
+### Fixed
+
+- **Dragging the 3D surface's Iso slider keeps the surface on screen.** The 3D view used to go empty for the whole
+  drag and only showed the surface about a second after you let go. It now shows the last finished surface while
+  the next one builds, and each surface builds about 20 % faster. Memory from the levels you dragged through is
+  released, where before it stayed until the file was closed. Colour and opacity changes still apply at once, and
+  saved scenes open as before.
+- **A CT's 3D surface no longer crashes the file at some Iso levels.** Levels in a CT's noise (around −1000 HU and
+  0 HU) used to stop the file's loader with "The loader crashed", leave "building 0%" on screen for good, and make
+  the rest of that file stop updating. Such a level is now refused with a message saying it would be too many
+  triangles, the last surface stays, and the file keeps working. Surfaces on a large CT also build several times
+  faster and with a third of the memory: the skin of a 512 × 512 × 282 CT takes about a second instead of ten or
+  more. Surfaces look the same as before.
 
 ## [0.8.2] - 2026-11-07
 

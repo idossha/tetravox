@@ -32,9 +32,9 @@ import { bindSliceSampling } from './slice';
 import type { SliceQuad } from './slice';
 import { MESH_PICK_VS, PICK_FS, SLICE_PICK_GATED_FS, SLICE_PICK_VS } from '../../shaders';
 import { TRACTS_FS, TRACTS_VS } from '../../shaders/tracts';
-import type { TractsDrawItem } from '../../layers/runtime';
+import type { IsoDrawItem, TractsDrawItem } from '../../layers/runtime';
 import { bindTractUniforms, drawTractGeometry, tractDefines } from './tracts';
-import { invert4, transformPoint } from '../../view/m4';
+import { identity4, invert4, transformPoint } from '../../view/m4';
 import { sliceBasis } from '../../view/geometry';
 import type { mat4, SliceView, View } from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
@@ -161,6 +161,8 @@ export class PickPass implements Pass {
       } else if (item.kind === 'mesh') {
         this.#drawMesh(item, layerIndex, viewProj, input);
         this.#drawMeshCaps(item, layerIndex, viewProj, input);
+      } else if (item.kind === 'iso') {
+        this.#drawIso(item, layerIndex, viewProj);
       } else this.#drawSliceQuad(item, layerIndex, view, viewProj, input, quad, quadHalf);
     }
     // The enable set is global and survives this FBO: leaving it on would clip the next frame's
@@ -214,14 +216,18 @@ export class PickPass implements Pass {
       layerId: layer.id,
       datasetId: layer.datasetId,
       elementId: un.elementId,
+      // An isosurface writes `kindBit` 1, so a volume's slice quad and its own `iso3d` surface
+      // tell apart under one layer index.
       elementKind:
         layer.kind === 'volume'
-          ? 'slice'
+          ? un.kindBit === 1
+            ? 'tri'
+            : 'slice'
           : layer.kind === 'tracts'
             ? 'streamline'
-            : un.kindBit === 1
-              ? 'tet'
-              : 'tri',
+            : layer.kind === 'iso' || un.kindBit === 0
+              ? 'tri'
+              : 'tet',
       world,
       depth: z,
     };
@@ -289,6 +295,32 @@ export class PickPass implements Pass {
       if (style !== undefined && !style.visible) continue;
       gl.drawArrays(gl.TRIANGLES, range.first, range.count);
     }
+    VertexArray.unbind(gl);
+  }
+
+  /**
+   * An isosurface, as `render/passes/derived.ts` draws it: world-space positions, no clip, culled
+   * only when `faceMode` is `'cull'`. Element id 0, `kindBit` 1 (see `run`).
+   */
+  #drawIso(item: IsoDrawItem, layerIndex: number, viewProj: mat4): void {
+    const gl = this.#gl;
+    const prog = this.#mesh.get({
+      TVX_CLIP_PLANES: 0,
+      TVX_CLIP_DISCARD: 0,
+      TVX_CAP: 0,
+      TVX_NO_OWNER: 1,
+    } as unknown as ShaderDefines);
+    prog.use();
+    prog.mat4('uViewProj', viewProj);
+    prog.mat4('uModel', identity4());
+    const loc = prog.loc('uLayerBits');
+    if (loc !== null) gl.uniform1ui(loc, packId(layerIndex, 1, 0) >>> 0);
+    this.#state.clipDistances(0);
+    this.#state.cull(item.layer.faceMode === 'cull' ? 'back' : 'none');
+    const { geom } = item;
+    geom.vao.bind();
+    if (geom.indexed) gl.drawElements(gl.TRIANGLES, geom.triangleCount * 3, gl.UNSIGNED_INT, 0);
+    else gl.drawArrays(gl.TRIANGLES, 0, geom.vertexCount);
     VertexArray.unbind(gl);
   }
 
