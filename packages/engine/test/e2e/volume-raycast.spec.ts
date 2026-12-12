@@ -38,6 +38,7 @@ interface Column {
   firstAlongMinusK: number;
   lastAlongMinusK: number;
   pathMmByValue: Record<string, number>;
+  topFaceWorldZ: number;
 }
 interface RaycastEntry {
   boxMm: [number, number, number];
@@ -71,14 +72,21 @@ interface Opened {
 
 async function openBox(
   page: Page,
-  opts: { query?: string; file?: string; raycast?: object | null; pane?: number } = {}
+  opts: {
+    query?: string;
+    file?: string;
+    raycast?: object | null;
+    pane?: number;
+    /** `interpolation: 'nearest'`: each voxel is a cell, so a path length is exact. */
+    nearest?: boolean;
+  } = {}
 ): Promise<Opened> {
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   await page.goto(`/test/pages/scene.html${opts.query ?? ''}`);
   await page.waitForFunction(() => window.__tvxEngine !== undefined);
   const info = await page.evaluate(
-    async ([url, window_, raycast, pane]) => {
+    async ([url, window_, raycast, pane, nearest]) => {
       const engine = window.__tvxEngine!;
       if (pane !== 768) {
         const canvas = document.querySelector('canvas')!;
@@ -102,6 +110,7 @@ async function openBox(
           hi: (window_ as { hi: number }).hi,
         },
         ...(raycast === null ? {} : { raycast }),
+        ...(nearest === true ? { interpolation: 'nearest' } : {}),
       } as never);
       await engine.whenSettled();
       engine.renderNow();
@@ -120,6 +129,7 @@ async function openBox(
       WINDOW,
       opts.raycast === undefined ? { mode: 'mip' } : opts.raycast,
       opts.pane ?? PANE,
+      opts.nearest ?? false,
     ] as const
   );
   expect(pageErrors).toEqual([]);
@@ -245,4 +255,126 @@ test('absent `raycast` draws nothing in the 3D pane; a label volume is refused',
 test('MIP golden on a 128 px pane', async ({ page }) => {
   await openBox(page, { pane: 128 });
   await expectGolden(page, 'volume-raycast-mip');
+});
+
+// -------------------------------------------------------------------------------------------
+// composite, and the ray ending at opaque geometry
+// -------------------------------------------------------------------------------------------
+
+/** 5 % per millimetre at and above `hi`, so 12 mm of column is α ≈ 0.46: far from 0, 1 and 0.99. */
+const RAMP = { lo: 50, hi: 100, max: 0.05 };
+/** `1 − exp(−σL)` with `σ = −ln(1 − max)`: the alpha of `L` mm of material at the ramp's top. */
+const alphaOf = (mm: number): number => 1 - Math.exp(Math.log(1 - RAMP.max) * mm);
+const over = (src: number, alpha: number, dst: number): number =>
+  Math.round(src * alpha + dst * (1 - alpha));
+
+for (const leg of LEGS) {
+  test(`@angle composite (${leg.name}): α = 1 − exp(−σL) at two step sizes`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const got: Rgba[] = [];
+    for (const file of ['raycast_box.nii.gz', 'raycast_box_fine.nii.gz']) {
+      const entry = MANIFEST.raycast[file]!;
+      const o = await openBox(page, {
+        query: leg.query,
+        file,
+        nearest: true,
+        raycast: { mode: 'composite', opacity: RAMP },
+      });
+      expect(o.errors).toEqual([]);
+      const col = entry.columns.constant;
+      // The column value is above `hi`, so the whole path is at the ramp's top.
+      expect(col.max).toBeGreaterThan(RAMP.hi);
+      const a = alphaOf(col.pathMmByValue[String(col.max)]!);
+      const c = grayAt(col.max);
+      const want: Rgba = [
+        over(c, a, o.background[0]),
+        over(c, a, o.background[1]),
+        over(c, a, o.background[2]),
+        255,
+      ];
+      const [px] = await readCanvasPixels(page, [pixelOf(o, col.centreWorld)]);
+      // 8-bit storage of the blended result, plus the R16 code's ±1 on the LUT colour.
+      expectRgb(px, want, o.format === 'R16' ? 2 : 1, `${file} (${entry.spacing[2]} mm voxels)`);
+      got.push(px!);
+    }
+    // The step halves between the two files; the pixel does not move.
+    expectRgb(got[1], got[0]!, 1, 'step-size independence');
+  });
+}
+
+/**
+ * An opaque point billboard sits in each column at the column's top face minus 4 mm — for the
+ * layered column, exactly the 100.5 | 127.5 boundary. Seen from +z the ray must end there.
+ */
+for (const query of ['', '?aa=on']) {
+  test(`@angle depth${query === '' ? '' : ' (MSAA)'}: a ray ends at opaque geometry inside the volume`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const o = await openBox(page, { query, nearest: true, raycast: null });
+    const { constant, layered } = BOX.columns;
+    const frontMm = 4;
+    expect(layered.pathMmByValue[String(layered.firstAlongMinusK)]).toBe(frontMm);
+    const z = constant.topFaceWorldZ - frontMm;
+    expect(layered.topFaceWorldZ - frontMm).toBe(z);
+    const pts = [constant.centreWorld, layered.centreWorld].map((w) => pixelOf(o, w));
+
+    const set = async (raycast: object | undefined): Promise<Rgba[]> => {
+      const glError = await page.evaluate(
+        async ([id, r]) => {
+          const engine = window.__tvxEngine!;
+          engine.updateLayer(id as string, { raycast: r ?? undefined } as never);
+          await engine.whenSettled();
+          const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+          gl.getError();
+          engine.renderNow();
+          return gl.getError();
+        },
+        [o.layerId, raycast ?? null] as const
+      );
+      // The depth copy is a blit, and a format mismatch fails it silently but for this.
+      expect(glError, 'no GL error in a frame with a raycast').toBe(0);
+      return (await readCanvasPixels(page, pts)) as Rgba[];
+    };
+    await page.evaluate(
+      async ([centres, zz]) => {
+        const engine = window.__tvxEngine!;
+        const ds = [...engine.scene.datasets.values()][0]!;
+        engine.addLayer({
+          datasetId: ds.id,
+          kind: 'points',
+          points: (centres as unknown as [number, number][]).map(([x, y]) => ({
+            position: [x, y, zz as number] as [number, number, number],
+          })),
+          radiusMm: 1.5,
+          color: [0.2, 0.6, 0.9, 1],
+        } as never);
+        await engine.whenSettled();
+      },
+      [[constant.centreWorld, layered.centreWorld], z] as const
+    );
+    const [sc, sl] = await set(undefined);
+    expect(sc?.[2], 'the point is drawn where the test reads').toBeGreaterThan(100);
+
+    // MIP: the layered column's maximum (127.5) is behind the point, so the ray sees only 100.5.
+    const [, mipL] = await set({ mode: 'mip' });
+    const g = grayAt(layered.firstAlongMinusK);
+    expectRgb(mipL, [g, g, g, 255], 1, 'MIP stops at the point');
+
+    // Composite: 4 mm of column in front of the point, over the point's own pixel.
+    const [compC] = await set({ mode: 'composite', opacity: RAMP });
+    const a = alphaOf(frontMm);
+    const c = grayAt(constant.max);
+    const want: Rgba = [over(c, a, sc![0]), over(c, a, sc![1]), over(c, a, sc![2]), 255];
+    expectRgb(compC, want, 2, 'composite stops at the point');
+    expect(sl).toBeDefined();
+  });
+}
+
+test('composite golden on a 128 px pane', async ({ page }) => {
+  await openBox(page, {
+    pane: 128,
+    raycast: { mode: 'composite', opacity: { lo: 40, hi: 130, max: 0.15 } },
+  });
+  await expectGolden(page, 'volume-raycast-composite');
 });

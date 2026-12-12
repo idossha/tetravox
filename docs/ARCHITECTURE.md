@@ -459,7 +459,14 @@ export interface VolumeLayer extends LayerBase {
 }
 
 export interface VolumeRaycast {
-  mode: 'mip';                                          // maximum intensity projection
+  mode: 'mip' | 'composite';                            // maximum intensity projection | front-to-back accumulation
+  opacity?: VolumeRaycastOpacity;                       // 'composite' only; absent = defaultRaycastOpacity(scale)
+}
+
+export interface VolumeRaycastOpacity {                 // §7.3.1's opacity ramp, physical units
+  lo: number;                                           // opacity 0 at and below
+  hi: number;                                           // opacity `max` at and above, linear between
+  max: number;                                          // 0..1, the opacity of ONE MILLIMETRE of material
 }
 
 export interface VolumeClearBackground {
@@ -665,7 +672,14 @@ layer's own LUT — so the 3D picture reads in the same colours, window and thre
 beside `iso3d` and `showIn3D`, not instead of them: all three may be on at once. **Scalar volumes only**: a
 label volume, an RGB volume and tensor glyphs ignore the field, and §8 does not offer the control for them
 (`layers/volume.ts#raycastSupported`). Plain JSON, so §4.6 saves it and a job's `set` patch writes it:
-`{ "type": "set", "layer": "T1.nii.gz", "patch": { "raycast": { "mode": "mip" } } }`.
+`{ "type": "set", "layer": "T1.nii.gz", "patch": { "raycast": { "mode": "mip" } } }`. `mode: 'composite'`
+(2026-12-12) accumulates front to back instead: colour from the same LUT, opacity from `opacity` — a ramp of
+its own, **not** the LUT's alpha, so the window can be tuned for the slices without making the volume fog.
+`max` is per millimetre, so the picture does not change with the step. Absent `opacity` is
+`render/raycast-math.ts#defaultRaycastOpacity(scale)`: from a quarter of the way up the window to its top
+(`lo`/`hi` for a linear scale, `min`/`max` for heat), at 0.1 per mm — computed at draw time, so it follows the
+window until the user edits the ramp. `opacity` is ignored under `'mip'`, and kept, so switching back to
+composite keeps the user's ramp.
 
 **R5's four per-region edits are layer state, and that is what makes them persist.** §4.6 does not serialise
 a `LabelTable` — it is re-derived from the dataset and its LUT on load — so an edited colour written into the
@@ -2712,10 +2726,16 @@ Rules:
    **Volume raycast** (2026-12-12, §7.3.1), 3D panes only: after pass 2 and before pass 3, one full-pane
    draw per raycast layer in layer order, `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` over everything drawn so far,
    depth test off (`render/passes/raycast.ts`, in `GL_STATE.blend2d`). Pass 3 therefore draws the crosshair
-   and the chrome over it. **Stated limits:** the raycast is not depth-tested, so it covers meshes, slice
-   planes and surfaces inside or in front of the volume rather than sitting behind them; two raycast
-   volumes composite in layer order, not by depth; and it is not pickable — §7.2.3 is unchanged, so a click
-   reaches whatever geometry is under it.
+   and the chrome over it. Before its draws the pass blits the pane's depth into a single-sample
+   `DEPTH24_STENCIL8` texture (§7.0.4's MS→SS depth blit; Chromium backs a `stencil: false` canvas with
+   packed depth-stencil, and a `DEPTH_COMPONENT24` target fails the blit on SwiftShader and ANGLE/Metal),
+   and every ray ends at the world point that depth unprojects to — so an opaque mesh, slice plane, electrode
+   or isosurface inside the volume hides what is behind it, for MIP and composite alike. Pass 2 writes no
+   depth, so the copy is pass 1's opaque work only. **Stated limits:** a **translucent** mesh or surface is
+   drawn before the raycast and does not write depth, so the volume composites **over** it even where the
+   mesh is in front — the raycast is not interleaved with pass 2's sorted geometry, and pass 1/2 are not
+   split for it; two raycast volumes composite in layer order, not by depth; and the raycast is not
+   pickable — §7.2.3 is unchanged, so a click reaches whatever geometry is under it.
 
 3. **Overlay** — crosshair, cut-plane gizmo, contours on slices, glyph labels, a points layer's 3D text
    labels, measurements, annotations, orientation letters, corner info, RAD/NEU badge, colour bars, scale
@@ -2968,6 +2988,19 @@ flips with the affine's handedness and the eye can be inside the box.
   maximum, and a voxel the slice would clear never wins), then `LUT(max)`; the fragment is that colour at
   `lut.a · gateAlpha · layer.opacity`, and is discarded when no sample passed. A ray in a signed volume
   projects the largest value, not the largest magnitude.
+* **Composite** (2026-12-12): front to back, premultiplied. Each sample the gate passes contributes
+  `α = (1 − (1 − ramp(v))^Δ) · lut.a · gateAlpha` with `Δ` the step in mm and `ramp` §4.4's `opacity`, so
+  `L` mm of material at the ramp's top has `α = 1 − (1 − max)^L = 1 − exp(−σL)`, `σ = −ln(1 − max)`,
+  whatever the step (`render/raycast-math.ts#rampOpacity`, `#stepAlpha`). `C += (1 − A) α · LUT(v)`,
+  `A += (1 − A) α`; the loop stops at `A ≥ 0.99`. The fragment is `(C / A, A · layer.opacity)` through the
+  same `SRC_ALPHA` blend, i.e. `C + background · (1 − A)` at full layer opacity. Discarded when `A = 0`.
+  Lighting is not applied: colour is the LUT's, unshaded.
+* **Depth:** `t1 = min(t1, t_depth)`, `t_depth` the stored depth unprojected through `inverse(viewProj)` and
+  projected onto the ray (§7.2's depth copy). At the far plane `t_depth = 1`, so an empty pane changes
+  nothing.
+* **Orbit:** no reduced-resolution path. At a 1536² pane on an M2 Max a composite of a 256×256×208 volume
+  costs ~6 ms (§9.1 row 24), inside the 8 ms budget at full resolution, so a second render target and its
+  upsample are not paid for.
 * Scalar, non-RGB, non-tensor volumes only; the label path's integer texture never reaches this program.
 * The CPU statement of the ray set-up is `render/raycast-math.ts#rayThroughBox`; the shader is its
   transliteration, and `test/e2e/volume-raycast.spec.ts` is what pins the GLSL.
@@ -3459,7 +3492,9 @@ The 3D slices and 3D surface toggles share one row; their tooltips distinguish s
 planes from extracted intensity/tissue surfaces. Surface iso level uses a slider only; build progress
 is shown only while work is pending, with no completed “ready 100%” row. Volume-surface controls always
 apply smooth shading and two-sided faces; these modes have no UI toggles. Under that row, a scalar volume
-offers **Render 3D: Off / MIP** (§4.4's `raycast`, 2026-12-12); Off writes the field absent. User intent and rationale are recorded in
+offers **Render 3D: Off / MIP / Composite** (§4.4's `raycast`, 2026-12-12); Off writes the field absent.
+Composite adds an **Opacity** row — ramp low, ramp high, opacity per mm — showing the window-derived default
+until the first edit writes the whole ramp. User intent and rationale are recorded in
 `docs/DECISIONS.md` (2026-09-11); behavioral proof is
 `packages/app/e2e/props-volume.spec.ts`.
 
@@ -3629,7 +3664,7 @@ targets.
 | 21 | `tracks_ifod2_200k.tck` (396 MB, 200 k streamlines, 33 M points) at the default budget, open to first frame | < 8 s (A) |
 | 22 | Orbit 8 M tract points at 1 px, 2×DPR | ≤ 16 ms (A); `lineWidthPx > 1` is a user's choice and not held to this |
 | 23 | `meshSample` on a head mesh, per million points | < 10 s; `volumeSample` < 500 ms |
-| 24 | Orbit a MIP of `T1.nii.gz` (256×256×208, §7.3.1) filling a 1536² pane (a 768 px pane at DPR 2) | ≤ 8 ms at full resolution (A) |
+| 24 | Orbit a MIP or a composite of `T1.nii.gz` (256×256×208, §7.3.1) filling a 1536² pane (a 768 px pane at DPR 2) | ≤ 8 ms at full resolution (A) |
 
 `scripts/bench.ts` pins `QualityLevel` to **full** so adaptive fallback cannot silently satisfy a bar it was
 meant to be measured against, runs the cut at 20 offsets along the normal, and reports the indexed and
@@ -3778,7 +3813,7 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Point selection ring | The ring's **radius is measured off the framebuffer**, the way the scale bar's length is: every pixel of `OverlayTheme.select` around the point is `disc + 2 px` from its centre, for an on-slice disc and for a ghosted one (which has no cross-section, so only its full radius can produce a ring). A culled point and a stale index draw **no** ring, and a hover ring that names the selected point is dropped |
 | Names as labels | `labelSource: 'names'` drawn and **decoded back out of the framebuffer** with §11's glyph matcher; with `labelSource` absent the same layer decodes its `labels` array instead. A ghosted point's disc is drawn and its name is not, which is the 2D-rule divergence §4.4 and §7.2 state |
 | Point tool | The drag is asserted as an identity derived from §3 rather than from the engine: a 40 px drag moves the contact `40 · mmPerPx ± 0.05 mm`, the same claim §11 makes of the measurement tool from the other side. Around it, the grammar: in `place` mode **every** click appends (three clicks, three points, none of them a hit test); in `select` mode a press at 0.9 r grabs and one at 1.1 r + the 8 px floor does not; exactly **one** `dragEnd` per drag from each of the three gesture exits, `pointercancel` included; the selection survives an `updateLayer` that replaces `points` and is `cleared` when its id is not in the new array; `Esc` walks `place` → `select` → off; and arming the point tool turns measure mode off |
-| Raycast MIP | `testdata/raycast_box.nii.gz` seen along −z through an orthographic camera: the constant column is exactly `LUT(100.5)`, the layered column (100.5, 127.5, 50.5 in ray order) is `LUT(127.5)` — not its first value, not its last — and outside the box and over cleared zero voxels is the background, on R16, R32F and R8 (`forceCaps`), every expected number from `testdata/manifest.json`'s nibabel read-back. Absent `raycast` and a label volume draw nothing |
+| Raycast MIP | `testdata/raycast_box.nii.gz` seen along −z through an orthographic camera: the constant column is exactly `LUT(100.5)`, the layered column (100.5, 127.5, 50.5 in ray order) is `LUT(127.5)` — not its first value, not its last — and outside the box and over cleared zero voxels is the background, on R16, R32F and R8 (`forceCaps`), every expected number from `testdata/manifest.json`'s nibabel read-back. Absent `raycast` and a label volume draw nothing. **Composite:** nearest sampling, the constant column at the ramp's top is `c·α + bg·(1 − α)` with `α = 1 − exp(−σL)` and `L` the manifest's path length, on `raycast_box` (1 mm voxels) and `raycast_box_fine` (0.5 mm, so half the step) within 1–2 codes on all three formats, and the two pixels agree. **Depth:** an opaque point inside each column, 4 mm under its top face — the layered column's 100.5 | 127.5 boundary — makes the MIP read `LUT(100.5)` and the composite `c·α(4 mm) + point·(1 − α)`, with and without MSAA, and the frame raises no GL error |
 | Bounded local reads | `sampleVoxelBox` / `peakCentroid` against **numpy twice**: on `testdata/ct_shafts.nii.gz` (three depth electrodes, 3.5 mm pitch, anisotropic spacing so the per-axis half-extent differs, `HU + 1024` on disk so a forgotten `scl_inter` is off by exactly 1024) through `testdata/manifest.json`, and on `m2m_ernie/T1.nii.gz` through `scripts/refvalues/voxelbox_refvalues.json`. Box `ijk0`/`dims`/min/max/sum plus five spot values a transposed window cannot reproduce; the centroid to 1e-4 mm; and the property numpy cannot check — a click 0.8 mm off a contact lands within 0.15 mm of it. Two cases exist for the **parity** rule alone: `off-toward-neighbour`, a mislocalised click where Slicer's `rad_vox` and `ceil` answer 0.86 mm apart, and `default-radius`, the one T1 query with a non-integer radius (on 1 mm spacing every integer radius makes the two rules agree) |
 
 ---

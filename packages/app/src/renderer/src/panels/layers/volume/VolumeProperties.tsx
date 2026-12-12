@@ -17,7 +17,7 @@ import { useController, useUi } from '../../../ui/context';
 import { ScalarDisplayControls } from '../../histogram/ScalarDisplayControls';
 import { TensorControls } from './TensorControls';
 import { RegionPanel } from '../../regions/RegionPanel';
-import { iso3dLabels, raycastSupported } from '@tetravox/engine';
+import { iso3dLabels, raycastOpacity, raycastSupported } from '@tetravox/engine';
 import { hexToVec4, vec4ToHex } from '../mesh/state';
 import {
   effectiveIso3d,
@@ -338,17 +338,47 @@ function Iso3dSection({
           <select
             data-testid={`volume-raycast-${layer.id}`}
             aria-label="Volume rendering in the 3D view"
-            title="Draw the volume itself in the 3D view: MIP is the brightest value along each ray"
+            title="Draw the volume itself in the 3D view: MIP is the brightest value along each ray, composite accumulates colour through an opacity ramp"
             value={layer.raycast?.mode ?? 'off'}
             onChange={(e) => {
               const mode = e.currentTarget.value;
-              patch({ raycast: mode === 'mip' ? { mode } : undefined });
+              patch({
+                raycast:
+                  mode === 'mip' || mode === 'composite' ? { ...layer.raycast, mode } : undefined,
+              });
             }}
             className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
           >
             <option value="off">Off</option>
             <option value="mip">MIP (maximum intensity)</option>
+            <option value="composite">Composite</option>
           </select>
+        </Row>
+      )}
+      {raycastSupported(layer, dataset) && layer.raycast?.mode === 'composite' && (
+        <Row label="Opacity">
+          <span
+            className="flex min-w-0 flex-1 items-center gap-1"
+            title="Opacity ramp: transparent at or below the first value, rising to the per-millimetre opacity at the second"
+          >
+            {(['lo', 'hi', 'max'] as const).map((key) => (
+              <NumberField
+                key={key}
+                testId={`volume-raycast-${key}-${layer.id}`}
+                value={raycastOpacity(layer)[key]}
+                {...(key === 'max' ? { step: 0.01, min: 0, max: 1, width: 'w-12' } : {})}
+                onCommit={(v) =>
+                  patch({
+                    raycast: {
+                      mode: 'composite',
+                      opacity: { ...raycastOpacity(layer), [key]: v },
+                    },
+                  })
+                }
+              />
+            ))}
+            <span className="text-[10px] text-tvx-dim">/mm</span>
+          </span>
         </Row>
       )}
 

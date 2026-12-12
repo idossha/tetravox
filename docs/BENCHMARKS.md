@@ -103,6 +103,15 @@ Six clip planes: `discard` 2.89 ms vs `gl_ClipDistance` 2.07 ms.
 | Empty 3D pane | 0.4 ms | |
 | MIP | **4.8 ms** | 5.5 ms |
 
+Composite, and the depth copy every raycast now pays (same harness, 2026-12-12, three runs, the default
+ramp — 0.1/mm, so early termination rarely fires inside a head):
+
+| | Median | Worst |
+|---|---|---|
+| Empty 3D pane | 0.5 ms | |
+| MIP, ray ending at the depth copy | **5.0 – 5.3 ms** | 5.9 – 6.1 ms |
+| Composite | **5.8 – 6.0 ms** | 6.2 – 7.4 ms |
+
 ## Tractograms — §9.1 rows 21–23
 
 `tracks_ifod2_200k.tck` (396 MB, 200,000 streamlines, 32.8 M points), offscreen on ANGLE/Metal, 1500 × 950, DPR 1.

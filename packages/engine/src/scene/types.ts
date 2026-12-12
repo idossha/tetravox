@@ -574,8 +574,24 @@ export interface VolumeLayer extends LayerBase {
 
 /** §4.4's `VolumeLayer.raycast`. Plain JSON. */
 export interface VolumeRaycast {
-  /** `'mip'`: per pixel, the largest value the ray meets that passes the layer's threshold. */
-  mode: 'mip';
+  /**
+   * `'mip'`: per pixel, the largest value the ray meets that passes the layer's threshold.
+   * `'composite'` (2026-12-12): front-to-back accumulation, colour from the layer's LUT and opacity
+   * from `opacity`.
+   */
+  mode: 'mip' | 'composite';
+  /** `'composite'` only. Absent = `defaultRaycastOpacity`, which follows the layer's window. */
+  opacity?: VolumeRaycastOpacity;
+}
+
+/**
+ * §7.3.1's opacity ramp, in physical units: 0 at or below `lo`, rising linearly to `max` at `hi`
+ * and flat above. `max` is the opacity of **one millimetre** of material, 0..1.
+ */
+export interface VolumeRaycastOpacity {
+  lo: number;
+  hi: number;
+  max: number;
 }
 
 /** §4.4's `VolumeLayer.clearBackground`. Plain JSON. */

@@ -5,8 +5,9 @@
  * * `m2m_ernie/T1.nii.gz` (`TETRAVOX_TESTDATA`) — float32 with a max of exactly 65535.0: a MIP
  *   under the default window must paint a large part of the pane, only in the `gray` LUT's greys
  *   (r = g = b: no label palette, no stray colour), and saturate where the head is brighter than the
- *   window's top. The timing test prints §9.1's orbit measurement at a 1536² pane (a 768 px pane at
- *   DPR 2) on the ANGLE leg.
+ *   window's top; a composite under the default ramp likewise paints greys. The timing test prints
+ *   §9.1's orbit measurement (empty, MIP, composite) at a 1536² pane (a 768 px pane at DPR 2) on the
+ *   ANGLE leg.
  * * `TETRAVOX_CT_TESTDATA` — one CT NIfTI. Patient-derived on the reference machine, so nothing is
  *   pinned about it beyond what holds on any CT: bone is the brightest thing in a CT, so a MIP over
  *   a bone window paints, and paints greys only.
@@ -46,6 +47,8 @@ async function mip(page: Page, url: string, patch: object, pane = 512): Promise<
       const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
       engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
       engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+      // Black, so a translucent composite pixel is still r = g = b.
+      engine.setTheme({ background: [0, 0, 0, 1] });
       engine.updateLayer(layer.id, { showIn3D: false, ...(p as object) } as never);
       engine.resetView('view3d');
       await engine.whenSettled();
@@ -89,7 +92,16 @@ test.describe('T1', () => {
     expect(r.brightest, 'voxels above the window top saturate').toBe(255);
   });
 
-  test('§9.1 measurement: orbit frame time at 1536² with and without a MIP @angle', async ({
+  test('a composite of the T1 with the default ramp paints the head in greys', async ({ page }) => {
+    test.setTimeout(120_000);
+    const r = await mip(page, T1, { raycast: { mode: 'composite' } });
+    expect(r.errors).toEqual([]);
+    // The default ramp starts a quarter of the way up the window, so less of the pane than a MIP.
+    expect(r.painted / r.total).toBeGreaterThan(0.1);
+    expect(r.nonGrey / r.total).toBeLessThan(0.005);
+  });
+
+  test('§9.1 measurement: orbit frame time at 1536² with and without a raycast @angle', async ({
     page,
   }, info) => {
     test.skip(info.project.name !== 'chromium-angle', 'a frame time is only meaningful on a GPU');
@@ -123,6 +135,9 @@ test.describe('T1', () => {
       engine.updateLayer(layer.id, { raycast: { mode: 'mip' } } as never);
       await engine.whenSettled();
       const withMip = orbit();
+      engine.updateLayer(layer.id, { raycast: { mode: 'composite' } } as never);
+      await engine.whenSettled();
+      const withComposite = orbit();
       const med = (t: number[]): number => t[Math.floor(t.length / 2)]!;
       const ds = engine.scene.datasets.get(layer.datasetId)!;
       return {
@@ -131,6 +146,8 @@ test.describe('T1', () => {
         baseMedianMs: med(base),
         mipMedianMs: med(withMip),
         mipMaxMs: withMip[withMip.length - 1],
+        compositeMedianMs: med(withComposite),
+        compositeMaxMs: withComposite[withComposite.length - 1],
       };
     });
     console.log(`raycast orbit timing: ${JSON.stringify(ms)}`);

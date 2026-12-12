@@ -3,7 +3,7 @@
  * `raycast-math.test.ts`.
  */
 
-import type { mat4, vec3 } from '../scene/types';
+import type { mat4, Scale, vec3, VolumeLayer, VolumeRaycastOpacity } from '../scene/types';
 
 /** The wanted step: half the smallest voxel edge, in mm (§7.3.1). */
 export function raycastStepMm(spacing: vec3): number {
@@ -53,4 +53,27 @@ export function rayThroughBox(
   if (t1 <= t0) return null;
   const len = Math.hypot(pFar[0] - pNear[0], pFar[1] - pNear[1], pFar[2] - pNear[2]);
   return { t0, t1, lengthMm: len * (t1 - t0) };
+}
+
+/** The default ramp: from a quarter of the way up the layer's window to its top, at 0.1 per mm. */
+export function defaultRaycastOpacity(scale: Scale): VolumeRaycastOpacity {
+  const [lo, hi] = scale.kind === 'linear' ? [scale.lo, scale.hi] : [scale.min, scale.max];
+  return { lo: lo + 0.25 * (hi - lo), hi, max: 0.1 };
+}
+
+/** The ramp a composite draws with: the layer's own, else the default from its window. */
+export function raycastOpacity(layer: VolumeLayer): VolumeRaycastOpacity {
+  return layer.raycast?.opacity ?? defaultRaycastOpacity(layer.scale);
+}
+
+/** The ramp at `v`: opacity per millimetre. `hi <= lo` is a step at `lo`. */
+export function rampOpacity(v: number, r: VolumeRaycastOpacity): number {
+  const max = Math.min(1, Math.max(0, r.max));
+  if (r.hi <= r.lo) return v >= r.lo ? max : 0;
+  return max * Math.min(1, Math.max(0, (v - r.lo) / (r.hi - r.lo)));
+}
+
+/** Opacity correction: the alpha of `stepMm` of material whose 1 mm opacity is `perMm`. */
+export function stepAlpha(perMm: number, stepMm: number): number {
+  return perMm >= 1 ? 1 : 1 - Math.pow(1 - perMm, stepMm);
 }

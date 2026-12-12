@@ -4406,7 +4406,8 @@
      "max": 100.5,
      "pathMmByValue": {
       "100.5": 12.0
-     }
+     },
+     "topFaceWorldZ": 6.0
     },
     "layered": {
      "centreWorld": [
@@ -4424,7 +4425,8 @@
       "100.5": 4.0,
       "127.5": 4.0,
       "50.5": 4.0
-     }
+     },
+     "topFaceWorldZ": 6.0
     }
    },
    "reader": "nibabel 5.4.2",
@@ -4455,7 +4457,8 @@
      "max": 100.5,
      "pathMmByValue": {
       "100.5": 12.0
-     }
+     },
+     "topFaceWorldZ": 6.0
     },
     "layered": {
      "centreWorld": [
@@ -4473,7 +4476,8 @@
       "100.5": 4.0,
       "127.5": 4.0,
       "50.5": 4.0
-     }
+     },
+     "topFaceWorldZ": 6.0
     }
    },
    "reader": "nibabel 5.4.2",

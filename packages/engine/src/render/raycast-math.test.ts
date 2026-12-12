@@ -3,12 +3,19 @@
  * an axis-aligned box seen along −z, the eye inside the box, a box rotated 45° about z (whose
  * footprint is a diamond, so it is hit where the unrotated box is missed and vice versa), and a
  * box behind the eye. The shader (`shaders/raycast.ts`) transliterates this function; the pixel
- * tests in `test/e2e/volume-raycast.spec.ts` are what pin the GLSL.
+ * tests in `test/e2e/volume-raycast.spec.ts` are what pin the GLSL. The composite ramp and its
+ * opacity correction are checked against the closed form `1 − exp(−σL)` at three step sizes.
  */
 
 import { describe, expect, it } from 'vitest';
 import { mat4 as glMat4 } from 'gl-matrix';
-import { rayThroughBox, raycastStepMm } from './raycast-math';
+import {
+  defaultRaycastOpacity,
+  rampOpacity,
+  rayThroughBox,
+  raycastStepMm,
+  stepAlpha,
+} from './raycast-math';
 import type { mat4, vec3 } from '../scene/types';
 
 /** Eye at (0, 0, eyeZ) looking down −z, up +y. */
@@ -78,5 +85,40 @@ describe('raycastStepMm', () => {
   it('is half the smallest voxel edge, sign-blind', () => {
     expect(raycastStepMm([1, 0.8, 1.2])).toBeCloseTo(0.4, 12);
     expect(raycastStepMm([-0.5, 1, 1])).toBeCloseTo(0.25, 12);
+  });
+});
+
+describe('the composite opacity ramp', () => {
+  const r = { lo: 50, hi: 100, max: 0.2 };
+
+  it('is 0 at and below lo, max at and above hi, linear between', () => {
+    expect(rampOpacity(10, r)).toBe(0);
+    expect(rampOpacity(50, r)).toBe(0);
+    expect(rampOpacity(75, r)).toBeCloseTo(0.1, 12);
+    expect(rampOpacity(100, r)).toBeCloseTo(0.2, 12);
+    expect(rampOpacity(1e6, r)).toBeCloseTo(0.2, 12);
+    expect(rampOpacity(60, { lo: 50, hi: 50, max: 0.3 })).toBe(0.3);
+    expect(rampOpacity(60, { lo: 0, hi: 1, max: 7 })).toBe(1);
+  });
+
+  it('the corrected alpha of L mm is 1 − exp(−σL) whatever the step, σ = −ln(1 − max)', () => {
+    const sigma = -Math.log(1 - r.max);
+    const L = 12;
+    for (const step of [0.5, 0.25, 0.1]) {
+      let transmit = 1;
+      for (let i = 0; i < Math.round(L / step); i += 1) transmit *= 1 - stepAlpha(r.max, step);
+      expect(1 - transmit).toBeCloseTo(1 - Math.exp(-sigma * L), 12);
+    }
+    expect(stepAlpha(1, 0.5)).toBe(1);
+  });
+
+  it('defaults follow the window: a quarter of the way up to the top, 0.1 per mm', () => {
+    expect(defaultRaycastOpacity({ kind: 'linear', lo: 0, hi: 400 })).toEqual({
+      lo: 100,
+      hi: 400,
+      max: 0.1,
+    });
+    const heat = { kind: 'heat', min: 2, mid: 4, max: 10 } as const;
+    expect(defaultRaycastOpacity(heat as never)).toEqual({ lo: 4, hi: 10, max: 0.1 });
   });
 });

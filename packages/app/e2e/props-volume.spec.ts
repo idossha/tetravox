@@ -428,6 +428,28 @@ test.describe('the §8 volume property editor', () => {
     await expect(page.getByTestId(`volume-raycast-${labels}`)).toHaveCount(0);
   });
 
+  test('Composite shows the window-derived ramp, and an edit writes the whole ramp', async () => {
+    const select = page.getByTestId(`volume-raycast-${fourD}`);
+    await expect(page.getByTestId(`volume-raycast-max-${fourD}`)).toHaveCount(0);
+    await select.selectOption('composite');
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'composite' });
+    const scale = (await layerState(page, fourD))['scale'] as { lo: number; hi: number };
+    // §7.3.1's default: a quarter of the way up the window to its top, 0.1 per mm.
+    const lo = scale.lo + 0.25 * (scale.hi - scale.lo);
+    await expect(page.getByTestId(`volume-raycast-lo-${fourD}`)).toHaveValue(String(lo));
+    await expect(page.getByTestId(`volume-raycast-hi-${fourD}`)).toHaveValue(String(scale.hi));
+    await page.getByTestId(`volume-raycast-max-${fourD}`).fill('0.3');
+    expect((await layerState(page, fourD))['raycast']).toEqual({
+      mode: 'composite',
+      opacity: { lo, hi: scale.hi, max: 0.3 },
+    });
+    // Back to MIP keeps the ramp for the next composite; off drops the field.
+    await select.selectOption('mip');
+    expect(((await layerState(page, fourD))['raycast'] as { mode: string }).mode).toBe('mip');
+    await select.selectOption('off');
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+  });
+
   test('the 4D spinner steps the frame and disables itself at the ends (audit P2-05)', async () => {
     await expect(page.getByTestId(`volume-frame-prev-${fourD}`)).toBeDisabled();
     await page.getByTestId(`volume-frame-next-${fourD}`).click();

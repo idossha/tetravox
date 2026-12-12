@@ -1790,7 +1790,8 @@ BOX_SPOT_FRACTIONS = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0
 def inspect_raycast(out: Path) -> dict:
     """§7.3.1's expectations, read BACK with nibabel + numpy: per column, the world centre of its
     (i, j) footprint, its value range along k at that centre, the value a ray along -k meets first
-    and last, and the k-extent of each value in mm (the composite path length)."""
+    and last, the k-extent of each value in mm (the composite path length), and the world z where
+    that ray enters the column."""
     res = {}
     for name in ("raycast_box.nii.gz", "raycast_box_fine.nii.gz"):
         img = nib.load(str(out / name))
@@ -1819,6 +1820,8 @@ def inspect_raycast(out: Path) -> dict:
                 "firstAlongMinusK": f(line[ks.max()]),
                 "lastAlongMinusK": f(line[ks.min()]),
                 "pathMmByValue": {str(v): f(float((line == v).sum()) * sp[2]) for v in values},
+                # where a ray along -k first enters the column: the +k face of its top voxel
+                "topFaceWorldZ": f((aff @ np.array([ci, cj, ks.max() + 0.5, 1.0]))[2]),
             }
         res[name] = {
             "reader": "nibabel %s" % nib.__version__,
