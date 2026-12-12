@@ -202,15 +202,19 @@ export class VolumeLayerRuntime implements LayerRuntime {
     // §7.2 pass 1 in a 3D pane: "the plane of each `SliceView` whose owning volume layer has
     // `showIn3D`". One item per plane, all drawn from the same shared quad (§7.3), so their depth is
     // bit-identical and `LEQUAL` lets every layer of one plane through.
-    if (!layer.showIn3D) return [];
-    return this.#ctx.slicePlanes().map((plane): VolumeDrawItem => ({
-      kind: 'volume',
-      layer,
-      ds: this.#ds,
-      gpu,
-      plane,
-      labelStyle,
-    }));
+    const items: DrawItem[] = !layer.showIn3D
+      ? []
+      : this.#ctx.slicePlanes().map((plane): VolumeDrawItem => ({
+          kind: 'volume',
+          layer,
+          ds: this.#ds,
+          gpu,
+          plane,
+          labelStyle,
+        }));
+    if (layer.raycast !== undefined && raycastSupported(layer, this.#ds) && !gpu.integer)
+      items.push({ kind: 'raycast', layer, ds: this.#ds, gpu });
+    return items;
   }
 
   /**
@@ -376,6 +380,14 @@ export class VolumeLayerRuntime implements LayerRuntime {
     this.#styleSignature = signature;
     this.#ctx.requestRender();
   }
+}
+
+/**
+ * §7.3.1: whether `VolumeLayer.raycast` can apply — a scalar, non-RGB, non-tensor volume. The app
+ * offers the control exactly when this is true.
+ */
+export function raycastSupported(layer: VolumeLayer, ds: VolumeDataset): boolean {
+  return !ds.isLabel && layer.tensor === undefined && ds.dtype !== 'rgb24' && ds.dtype !== 'rgba32';
 }
 
 /**

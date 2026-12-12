@@ -25,6 +25,7 @@ import { DerivedPass } from './passes/derived';
 import { MeshPass } from './passes/mesh';
 import { OverlayPass } from './passes/overlay';
 import { PickPass } from './passes/pick';
+import { RaycastPass } from './passes/raycast';
 import { SlicePass, sliceCamera } from './passes/slice';
 import { TractsPass } from './passes/tracts';
 import type { SliceQuad } from './passes/slice';
@@ -52,6 +53,8 @@ export class Renderer {
   readonly #tracts: TractsPass;
   readonly #overlay: OverlayPass;
   readonly #pick: PickPass;
+  /** §7.3.1: after every geometry pass, before the overlay, so the chrome draws over a raycast. */
+  readonly #raycast: RaycastPass;
 
   constructor(gl: WebGL2RenderingContext, caps: Capabilities) {
     this.#gl = gl;
@@ -63,6 +66,7 @@ export class Renderer {
     this.#tracts = new TractsPass(gl, this.#state);
     this.#overlay = new OverlayPass(gl, this.#state);
     this.#pick = new PickPass(gl, this.#state);
+    this.#raycast = new RaycastPass(gl, this.#state);
   }
 
   get caps(): Capabilities {
@@ -123,6 +127,7 @@ export class Renderer {
       this.#mesh.run(ctx);
       this.#derived.run(ctx);
       this.#tracts.runTranslucent(ctx);
+      this.#raycast.run(ctx);
       this.#overlay.run(ctx);
     }
 
@@ -177,6 +182,7 @@ export class Renderer {
     this.#overlay.dispose();
     this.#pick.dispose();
     this.#tracts.dispose();
+    this.#raycast.dispose();
   }
 }
 

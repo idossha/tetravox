@@ -17,7 +17,7 @@ import { useController, useUi } from '../../../ui/context';
 import { ScalarDisplayControls } from '../../histogram/ScalarDisplayControls';
 import { TensorControls } from './TensorControls';
 import { RegionPanel } from '../../regions/RegionPanel';
-import { iso3dLabels } from '@tetravox/engine';
+import { iso3dLabels, raycastSupported } from '@tetravox/engine';
 import { hexToVec4, vec4ToHex } from '../mesh/state';
 import {
   effectiveIso3d,
@@ -331,6 +331,26 @@ function Iso3dSection({
           {iso3dSummary(dataset, spec, regions)}
         </span>
       </div>
+
+      {/* §7.3.1: the volume itself, raycast in the 3D view. Not offered for labels, RGB, tensors. */}
+      {raycastSupported(layer, dataset) && (
+        <Row label="Render 3D">
+          <select
+            data-testid={`volume-raycast-${layer.id}`}
+            aria-label="Volume rendering in the 3D view"
+            title="Draw the volume itself in the 3D view: MIP is the brightest value along each ray"
+            value={layer.raycast?.mode ?? 'off'}
+            onChange={(e) => {
+              const mode = e.currentTarget.value;
+              patch({ raycast: mode === 'mip' ? { mode } : undefined });
+            }}
+            className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
+          >
+            <option value="off">Off</option>
+            <option value="mip">MIP (maximum intensity)</option>
+          </select>
+        </Row>
+      )}
 
       {spec.enabled && (
         <>

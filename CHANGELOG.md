@@ -10,6 +10,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **See a volume as a volume in the 3D view.** A scan's panel now has **Render 3D**; choose **MIP** and the 3D view
+  shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels,
+  bone and contrast. It uses the same colormap, window and threshold as the slices, so it changes when they do,
+  and **Clear background** keeps the dark padding out of it. Slices, the 3D surface and meshes are unchanged and
+  can be shown with it; for now the projection is drawn over them rather than behind them, and clicking it does
+  not move the crosshair. Label volumes are not offered it. The setting is saved with the scene and can be set
+  from a `--job` file (`"raycast": { "mode": "mip" }`).
 - **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
   plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
   through it. A slice pane where the point would be out of view pans to put it in the middle, at the zoom you had; a pane that already shows it does not move. Clicking inside a slice pane

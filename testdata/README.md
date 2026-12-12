@@ -56,6 +56,8 @@ vs. physical rule and the colour range.
 | `labels_float32.nii.gz` | **float32 label volume**, `intent_code = 1002` — an `is_label` heuristic that requires an integer dtype misreads it (§6.1) |
 | `vol_ramp4.nii` | §11's 4x4x4 `v = i` analytic pixel fixture |
 | `vol_asym.nii` | §11's orientation fixture: a bright 3^3 cube in the **left**-anterior-superior octant only |
+| `raycast_box.nii.gz` | §7.3.1's raycast: two 12-voxel-deep columns in a zero box, one constant 100.5, one 100.5 / 127.5 / 50.5 along −z — **the only case where a ray's first and last values both differ from its maximum**, so a MIP that keeps either is caught. Axis-aligned 1 mm on purpose, so a ray along −z is an analytic column |
+| `raycast_box_fine.nii.gz` | the same field at 0.5 mm (each voxel 2x2x2, cell faces coincident): halves the raycast step and nothing else under nearest sampling |
 
 Every affine is oblique (a 30° x 30° rotation, 1.5/2.0/3.0 mm spacing), with an exact sform
 beside a float32-quaternion qform, so `maxAbsSformQformDelta` is non-zero and §3's ordering is

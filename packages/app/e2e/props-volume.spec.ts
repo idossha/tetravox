@@ -417,6 +417,17 @@ test.describe('the §8 volume property editor', () => {
     await expect(page.getByTestId(`volume-clear-background-${labels}`)).toHaveCount(0);
   });
 
+  test('Render 3D: off is an absent field, MIP is one patch, and labels are not offered it', async () => {
+    const select = page.getByTestId(`volume-raycast-${fourD}`);
+    await expect(select).toHaveValue('off');
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+    await select.selectOption('mip');
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'mip' });
+    await select.selectOption('off');
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+    await expect(page.getByTestId(`volume-raycast-${labels}`)).toHaveCount(0);
+  });
+
   test('the 4D spinner steps the frame and disables itself at the ends (audit P2-05)', async () => {
     await expect(page.getByTestId(`volume-frame-prev-${fourD}`)).toBeDisabled();
     await page.getByTestId(`volume-frame-next-${fourD}`).click();

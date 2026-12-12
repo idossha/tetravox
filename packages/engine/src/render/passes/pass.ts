@@ -155,7 +155,7 @@ export interface PassContext {
   input: DrawInput;
 }
 
-export type PassName = 'slice' | 'mesh' | 'overlay' | 'pick' | 'derived' | 'tracts';
+export type PassName = 'slice' | 'mesh' | 'overlay' | 'pick' | 'derived' | 'tracts' | 'raycast';
 
 export interface Pass {
   readonly name: PassName;

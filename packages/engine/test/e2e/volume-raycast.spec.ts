@@ -1,0 +1,248 @@
+/**
+ * §7.3.1's volume raycast — §11 analytic pixel assertions on `raycast_box.nii.gz` (2026-12-12).
+ *
+ * The fixture is two 12-voxel-deep columns in a zero box (`scripts/gen-fixtures.py`,
+ * `write_raycast_fixtures`). Every expected number below comes from `testdata/manifest.json`'s
+ * `raycast` block, which nibabel produced by reading the files back, and from the `gray` colormap,
+ * whose texel `i` is `round(255 · (i + 0.5) / 256)` — nothing is taken from the engine.
+ *
+ * The camera is orthographic with the identity rotation, so every ray runs along −z (from k high to
+ * k low) and world `(x, y)` maps to the pane by the camera's own framing: `halfH = tan(fov/2) · d`.
+ *
+ * * **MIP is the maximum.** The `layered` column meets 100.5, then 127.5, then 50.5: the pixel must
+ *   be `LUT(127.5)` — not the first value, not the last. The `constant` column must be `LUT(100.5)`.
+ * * **Outside is background**, both outside the box and inside it where the voxels are 0 (cleared by
+ *   §4.4's `clearBackground`, which the default layer turns on for this zero-padded volume).
+ * * **Every format branch**, by §11's `forceCaps` pairs: the renderer's own row (R16 on ANGLE, R32F
+ *   under SwiftShader), `norm16: false` (R32F) and `norm16: false, floatLinear: false` (R8). The
+ *   values are exact codes on R8 (0.5 per code over 0…127.5) and sit ≥ 0.14 texel from a LUT texel
+ *   edge, so the tolerance is 0 on R32F and R8 and 1 on R16.
+ *
+ * Real data is `volume-raycast-realdata.spec.ts`.
+ */
+
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expectGolden, readCanvasPixels, readCanvasRect } from '../helpers/pixels';
+import type { Rgba } from '../helpers/pixels';
+
+const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
+const fixture = (name: string): string => `/@fs${REPO}testdata/${name}`;
+
+interface Column {
+  centreWorld: [number, number];
+  footprintMm: [number, number];
+  max: number;
+  firstAlongMinusK: number;
+  lastAlongMinusK: number;
+  pathMmByValue: Record<string, number>;
+}
+interface RaycastEntry {
+  boxMm: [number, number, number];
+  spacing: [number, number, number];
+  columns: { constant: Column; layered: Column };
+}
+const MANIFEST = JSON.parse(readFileSync(`${REPO}testdata/manifest.json`, 'utf8')) as {
+  raycast: Record<string, RaycastEntry>;
+};
+const BOX = MANIFEST.raycast['raycast_box.nii.gz']!;
+
+const PANE = 768;
+/** The display window: every column value lands ≥ 0.1 texel from a LUT texel edge. */
+const WINDOW = { lo: 0, hi: 140 };
+
+const grayAt = (v: number): number => {
+  const t = (v - WINDOW.lo) / (WINDOW.hi - WINDOW.lo);
+  const i = Math.min(255, Math.max(0, Math.floor(t * 256)));
+  return Math.round((255 * (i + 0.5)) / 256);
+};
+
+interface Opened {
+  layerId: string;
+  format: string;
+  background: Rgba;
+  /** World (x, y) → pane pixel, top-left origin. */
+  halfH: number;
+  target: [number, number, number];
+  errors: string[];
+}
+
+async function openBox(
+  page: Page,
+  opts: { query?: string; file?: string; raycast?: object | null; pane?: number } = {}
+): Promise<Opened> {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto(`/test/pages/scene.html${opts.query ?? ''}`);
+  await page.waitForFunction(() => window.__tvxEngine !== undefined);
+  const info = await page.evaluate(
+    async ([url, window_, raycast, pane]) => {
+      const engine = window.__tvxEngine!;
+      if (pane !== 768) {
+        const canvas = document.querySelector('canvas')!;
+        canvas.width = pane as number;
+        canvas.height = pane as number;
+      }
+      const ds = await engine.addDataset({ kind: 'path', path: url as string });
+      const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+      engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
+      engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+      engine.resetView('view3d');
+      const cam = engine.scene.view3d.camera;
+      engine.setView('view3d', {
+        camera: { ...cam, rotation: [0, 0, 0, 1], orthographic: true },
+      });
+      engine.updateLayer(layer.id, {
+        showIn3D: false,
+        scale: {
+          kind: 'linear',
+          lo: (window_ as { lo: number }).lo,
+          hi: (window_ as { hi: number }).hi,
+        },
+        ...(raycast === null ? {} : { raycast }),
+      } as never);
+      await engine.whenSettled();
+      engine.renderNow();
+      const after = engine.scene.view3d.camera;
+      return {
+        layerId: layer.id,
+        format: 'gpu' in ds ? ds.gpu.format : '',
+        background: engine.scene.background.map((c) => Math.round(c * 255)),
+        halfH: Math.tan(((after.fovYDeg * Math.PI) / 180) * 0.5) * after.distance,
+        target: after.target as [number, number, number],
+        errors: window.__tvxErrors ?? [],
+      };
+    },
+    [
+      fixture(opts.file ?? 'raycast_box.nii.gz'),
+      WINDOW,
+      opts.raycast === undefined ? { mode: 'mip' } : opts.raycast,
+      opts.pane ?? PANE,
+    ] as const
+  );
+  expect(pageErrors).toEqual([]);
+  const bg = info.background;
+  return { ...info, background: [bg[0] ?? 0, bg[1] ?? 0, bg[2] ?? 0, 255] };
+}
+
+function pixelOf(o: Opened, world: [number, number], pane = PANE): [number, number] {
+  const s = pane / (2 * o.halfH);
+  return [
+    Math.floor(pane / 2 + (world[0] - o.target[0]) * s),
+    Math.floor(pane / 2 - (world[1] - o.target[1]) * s),
+  ];
+}
+
+function expectRgb(px: Rgba | undefined, want: Rgba, tol: number, label: string): void {
+  for (let c = 0; c < 3; c += 1) {
+    expect(
+      Math.abs((px?.[c] ?? -1) - (want[c] ?? 0)),
+      `${label}: channel ${c} expected ${want[c]} ±${tol}, got ${px?.join(',')}`
+    ).toBeLessThanOrEqual(tol);
+  }
+}
+
+const LEGS = [
+  { name: 'as-is', query: '', want: (norm16: boolean) => (norm16 ? 'R16' : 'R32F') },
+  { name: 'forceCaps norm16:false', query: '?norm16=0', want: () => 'R32F' },
+  {
+    name: 'forceCaps norm16:false floatLinear:false',
+    query: '?norm16=0&floatLinear=0',
+    want: () => 'R8',
+  },
+] as const;
+
+for (const leg of LEGS) {
+  test(`@angle MIP (${leg.name}): the pixel is LUT(max along the ray), background elsewhere`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const o = await openBox(page, { query: leg.query });
+    expect(o.errors).toEqual([]);
+    const norm16 = await page.evaluate(() => window.__tvxEngine!.caps.norm16);
+    expect(o.format, 'the §6.1 ladder row this leg takes').toBe(leg.want(norm16));
+    const tol = o.format === 'R16' ? 1 : 0;
+
+    const { constant, layered } = BOX.columns;
+    // The premise: the layered column's first and last hits both differ from its maximum.
+    expect(layered.max).not.toBe(layered.firstAlongMinusK);
+    expect(layered.max).not.toBe(layered.lastAlongMinusK);
+
+    const outside: [number, number] = [0, BOX.boxMm[1] / 2 + 2];
+    const between: [number, number] = [(constant.centreWorld[0] + layered.centreWorld[0]) / 2, 0];
+    const pts = [constant.centreWorld, layered.centreWorld, outside, between].map((w) =>
+      pixelOf(o, w)
+    );
+    const [c, l, out, gap] = await readCanvasPixels(page, pts);
+    const g = (v: number): Rgba => [grayAt(v), grayAt(v), grayAt(v), 255];
+    expectRgb(c, g(constant.max), tol, 'constant column');
+    expectRgb(l, g(layered.max), tol, 'layered column: the maximum wins');
+    expect(l?.[0], 'not the first value along the ray').not.toBe(grayAt(layered.firstAlongMinusK));
+    expect(l?.[0], 'not the last value along the ray').not.toBe(grayAt(layered.lastAlongMinusK));
+    expectRgb(out, o.background, 0, 'outside the box');
+    expectRgb(gap, o.background, 0, 'inside the box, zero voxels');
+  });
+}
+
+test('@angle MIP: the constant column is as wide as its footprint', async ({ page }) => {
+  const o = await openBox(page);
+  const { constant } = BOX.columns;
+  const [, y] = pixelOf(o, constant.centreWorld);
+  const row = await readCanvasRect(page, 0, y, PANE / 2, 1);
+  const want = grayAt(constant.max);
+  let first = -1;
+  let last = -1;
+  for (let x = 0; x < PANE / 2; x += 1) {
+    if (row[x * 4] === want && row[x * 4 + 1] === want) {
+      if (first < 0) first = x;
+      last = x;
+    }
+  }
+  const pxPerMm = PANE / (2 * o.halfH);
+  // Linear sampling blends the last half voxel on each side, so the exact-colour span is the
+  // footprint minus one voxel, give or take a pixel at each end.
+  const wantPx = (constant.footprintMm[0] - BOX.spacing[0]) * pxPerMm;
+  expect(Math.abs(last - first + 1 - wantPx)).toBeLessThanOrEqual(2);
+  const [cx] = pixelOf(o, constant.centreWorld);
+  expect(Math.abs((first + last) / 2 - cx)).toBeLessThanOrEqual(1.5);
+});
+
+test('absent `raycast` draws nothing in the 3D pane; a label volume is refused', async ({
+  page,
+}) => {
+  const o = await openBox(page, { raycast: null });
+  const { constant, layered } = BOX.columns;
+  const px = await readCanvasPixels(page, [
+    pixelOf(o, constant.centreWorld),
+    pixelOf(o, layered.centreWorld),
+  ]);
+  for (const p of px) expectRgb(p, o.background, 0, 'no raycast');
+
+  // `vol_u8.nii` is a label volume (§6.1's is_label); `raycast` on it must change nothing.
+  const label = await page.evaluate(
+    async ([url, half]) => {
+      const engine = window.__tvxEngine!;
+      for (const l of engine.scene.layers) engine.removeLayer(l.id);
+      const ds = await engine.addDataset({ kind: 'path', path: url });
+      const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+      engine.updateLayer(layer.id, { showIn3D: false, raycast: { mode: 'mip' } } as never);
+      engine.resetView('view3d');
+      await engine.whenSettled();
+      const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+      engine.renderNow();
+      const buf = new Uint8Array(4);
+      gl.readPixels(half, half, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      return { isLabel: 'isLabel' in ds && ds.isLabel, px: [...buf] };
+    },
+    [fixture('vol_ramp4.nii'), PANE / 2] as const
+  );
+  expect(label.isLabel).toBe(true);
+  expectRgb(label.px as unknown as Rgba, o.background, 0, 'label volume');
+});
+
+test('MIP golden on a 128 px pane', async ({ page }) => {
+  await openBox(page, { pane: 128 });
+  await expectGolden(page, 'volume-raycast-mip');
+});

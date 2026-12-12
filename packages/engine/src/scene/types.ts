@@ -565,6 +565,17 @@ export interface VolumeLayer extends LayerBase {
    * Ignored for label volumes and tensor glyphs.
    */
   clearBackground?: VolumeClearBackground;
+  /**
+   * The volume rendered **as a volume** in 3D panes (§7.3.1, 2026-12-12). Absent = not raycast,
+   * the previous picture. Scalar volumes only: ignored for label volumes, RGB and tensor glyphs.
+   */
+  raycast?: VolumeRaycast;
+}
+
+/** §4.4's `VolumeLayer.raycast`. Plain JSON. */
+export interface VolumeRaycast {
+  /** `'mip'`: per pixel, the largest value the ray meets that passes the layer's threshold. */
+  mode: 'mip';
 }
 
 /** §4.4's `VolumeLayer.clearBackground`. Plain JSON. */

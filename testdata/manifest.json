@@ -4384,6 +4384,106 @@
    "why": "\u00a76.2 rejects it by name; the byte-slice signature has no sibling-file access."
   }
  ],
+ "raycast": {
+  "raycast_box.nii.gz": {
+   "boxMm": [
+    24.0,
+    16.0,
+    20.0
+   ],
+   "columns": {
+    "constant": {
+     "centreWorld": [
+      -6.0,
+      0.0
+     ],
+     "firstAlongMinusK": 100.5,
+     "footprintMm": [
+      6.0,
+      8.0
+     ],
+     "lastAlongMinusK": 100.5,
+     "max": 100.5,
+     "pathMmByValue": {
+      "100.5": 12.0
+     }
+    },
+    "layered": {
+     "centreWorld": [
+      5.0,
+      0.0
+     ],
+     "firstAlongMinusK": 100.5,
+     "footprintMm": [
+      6.0,
+      8.0
+     ],
+     "lastAlongMinusK": 50.5,
+     "max": 127.5,
+     "pathMmByValue": {
+      "100.5": 4.0,
+      "127.5": 4.0,
+      "50.5": 4.0
+     }
+    }
+   },
+   "reader": "nibabel 5.4.2",
+   "spacing": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  "raycast_box_fine.nii.gz": {
+   "boxMm": [
+    24.0,
+    16.0,
+    20.0
+   ],
+   "columns": {
+    "constant": {
+     "centreWorld": [
+      -6.0,
+      0.0
+     ],
+     "firstAlongMinusK": 100.5,
+     "footprintMm": [
+      6.0,
+      8.0
+     ],
+     "lastAlongMinusK": 100.5,
+     "max": 100.5,
+     "pathMmByValue": {
+      "100.5": 12.0
+     }
+    },
+    "layered": {
+     "centreWorld": [
+      5.0,
+      0.0
+     ],
+     "firstAlongMinusK": 100.5,
+     "footprintMm": [
+      6.0,
+      8.0
+     ],
+     "lastAlongMinusK": 50.5,
+     "max": 127.5,
+     "pathMmByValue": {
+      "100.5": 4.0,
+      "127.5": 4.0,
+      "50.5": 4.0
+     }
+    }
+   },
+   "reader": "nibabel 5.4.2",
+   "spacing": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  }
+ },
  "seeg": {
   "contacts": [
    {
@@ -5676,7 +5776,7 @@
    "reader": "gmsh 4.14.0 python api"
   }
  },
- "totalFixtureBytes": 213065,
+ "totalFixtureBytes": 213983,
  "tracts": {
   "sample": {
    "onTract": [
@@ -11994,6 +12094,604 @@
     5.0,
     10.0,
     530.0
+   ]
+  },
+  "raycast_box.nii.gz": {
+   "affine": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     -11.5
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     -7.5
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     -9.5
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affineSource": "sform",
+   "allIntegralNonNegative": false,
+   "bytes": 224,
+   "datatypeCode": 16,
+   "dims": [
+    24,
+    16,
+    20
+   ],
+   "dtype": "f32",
+   "endian": "little",
+   "gzipped": true,
+   "intentCode": 0,
+   "maxAbsErrorDroppingQfac": 0.0,
+   "maxAbsSformQformDelta": 0.0,
+   "niftiVersion": 1,
+   "numpyDtype": "float32",
+   "nvols": 1,
+   "pixdim": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "qfac": 1.0,
+   "qformAffine": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     -11.5
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     -7.5
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     -9.5
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "qformAffineWithoutQfac": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     -11.5
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     -7.5
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     -9.5
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "qformCode": 2,
+   "qoffset": [
+    -11.5,
+    -7.5,
+    -9.5
+   ],
+   "quatern": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sclInterOnDisk": 0.0,
+   "sclSlopeOnDisk": 1.0,
+   "sformAffine": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     -11.5
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     -7.5
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     -9.5
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "sformCode": 2,
+   "spacing": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "spotValues": [
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      0,
+      0,
+      0
+     ],
+     "world": [
+      -11.5,
+      -7.5,
+      -9.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      4,
+      0,
+      0
+     ],
+     "world": [
+      -7.5,
+      -7.5,
+      -9.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      0,
+      3,
+      0
+     ],
+     "world": [
+      -11.5,
+      -4.5,
+      -9.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      0,
+      0,
+      2
+     ],
+     "world": [
+      -11.5,
+      -7.5,
+      -7.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      2,
+      1,
+      1
+     ],
+     "world": [
+      -9.5,
+      -6.5,
+      -8.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      4,
+      3,
+      2
+     ],
+     "world": [
+      -7.5,
+      -4.5,
+      -7.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      3,
+      2,
+      0
+     ],
+     "world": [
+      -8.5,
+      -5.5,
+      -9.5,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      1,
+      1,
+      2
+     ],
+     "world": [
+      -10.5,
+      -6.5,
+      -7.5,
+      1.0
+     ]
+    }
+   ],
+   "stats": {
+    "max": 127.5,
+    "mean": 14.5,
+    "min": 0.0,
+    "n": 7680,
+    "nFinite": 7680,
+    "sum": 111360.0
+   },
+   "uniqueCount": 4,
+   "uniqueValues": [
+    0.0,
+    50.5,
+    100.5,
+    127.5
+   ]
+  },
+  "raycast_box_fine.nii.gz": {
+   "affine": [
+    [
+     0.5,
+     0.0,
+     0.0,
+     -11.75
+    ],
+    [
+     0.0,
+     0.5,
+     0.0,
+     -7.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.5,
+     -9.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affineSource": "sform",
+   "allIntegralNonNegative": false,
+   "bytes": 694,
+   "datatypeCode": 16,
+   "dims": [
+    48,
+    32,
+    40
+   ],
+   "dtype": "f32",
+   "endian": "little",
+   "gzipped": true,
+   "intentCode": 0,
+   "maxAbsErrorDroppingQfac": 0.0,
+   "maxAbsSformQformDelta": 0.0,
+   "niftiVersion": 1,
+   "numpyDtype": "float32",
+   "nvols": 1,
+   "pixdim": [
+    1.0,
+    0.5,
+    0.5,
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "qfac": 1.0,
+   "qformAffine": [
+    [
+     0.5,
+     0.0,
+     0.0,
+     -11.75
+    ],
+    [
+     0.0,
+     0.5,
+     0.0,
+     -7.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.5,
+     -9.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "qformAffineWithoutQfac": [
+    [
+     0.5,
+     0.0,
+     0.0,
+     -11.75
+    ],
+    [
+     0.0,
+     0.5,
+     0.0,
+     -7.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.5,
+     -9.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "qformCode": 2,
+   "qoffset": [
+    -11.75,
+    -7.75,
+    -9.75
+   ],
+   "quatern": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sclInterOnDisk": 0.0,
+   "sclSlopeOnDisk": 1.0,
+   "sformAffine": [
+    [
+     0.5,
+     0.0,
+     0.0,
+     -11.75
+    ],
+    [
+     0.0,
+     0.5,
+     0.0,
+     -7.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.5,
+     -9.75
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "sformCode": 2,
+   "spacing": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "spotValues": [
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      0,
+      0,
+      0
+     ],
+     "world": [
+      -11.75,
+      -7.75,
+      -9.75,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      4,
+      0,
+      0
+     ],
+     "world": [
+      -9.75,
+      -7.75,
+      -9.75,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      0,
+      3,
+      0
+     ],
+     "world": [
+      -11.75,
+      -6.25,
+      -9.75,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      0,
+      0,
+      2
+     ],
+     "world": [
+      -11.75,
+      -7.75,
+      -8.75,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      2,
+      1,
+      1
+     ],
+     "world": [
+      -10.75,
+      -7.25,
+      -9.25,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      4,
+      3,
+      2
+     ],
+     "world": [
+      -9.75,
+      -6.25,
+      -8.75,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      3,
+      2,
+      0
+     ],
+     "world": [
+      -10.25,
+      -6.75,
+      -9.75,
+      1.0
+     ]
+    },
+    {
+     "physical": 0.0,
+     "raw": 0.0,
+     "volume": 0,
+     "voxel": [
+      1,
+      1,
+      2
+     ],
+     "world": [
+      -11.25,
+      -7.25,
+      -8.75,
+      1.0
+     ]
+    }
+   ],
+   "stats": {
+    "max": 127.5,
+    "mean": 14.5,
+    "min": 0.0,
+    "n": 61440,
+    "nFinite": 61440,
+    "sum": 890880.0
+   },
+   "uniqueCount": 4,
+   "uniqueValues": [
+    0.0,
+    50.5,
+    100.5,
+    127.5
    ]
   },
   "tensor_fsl.nii.gz": {
