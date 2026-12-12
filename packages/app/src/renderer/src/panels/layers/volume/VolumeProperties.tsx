@@ -1,8 +1,9 @@
 /**
  * The **volume** layer's property editor (§8: "per-kind property editor").
  *
- * Three groups, by where a control acts: **Window** (how values become colour), **Slices** (the 2D
- * panes only) and **3D** (slice planes, surface, volume render). Label volumes use region controls.
+ * One panel in two parts, by where a control acts: **2D** (the slice panes: window, presets,
+ * colormap, thickness) and **3D** (three switches: slice planes, surface, volume render). Each part
+ * keeps its rarely used numbers behind one Advanced. Label volumes add the region panel.
  *
  * **No scene state lives here.** Every control computes a `Partial<VolumeLayer>` with a pure function
  * from `./patches.ts` and hands it to `controller.patchLayer`, which is one `Engine.updateLayer`
@@ -68,14 +69,199 @@ export function volumeSummary(dataset: Dataset, layer: Layer): string {
   return `${dims} ${dataset.dtype}${dataset.isLabel ? ' · labels' : ''}${four}`;
 }
 
+/** A row: its label, then its control. A `div`, so a segmented control inside it is not one big label. */
 function Row({ label, children }: { label: string; children: React.ReactNode }): React.JSX.Element {
   return (
-    <label className="flex items-center gap-1.5 text-[10px] text-tvx-dim">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex items-center gap-1.5 text-[10px] text-tvx-dim"
+    >
       <span className="w-16 shrink-0">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }
+
+/**
+ * Two to four exclusive choices, all visible: one press, no menu to open. `testId` names the group
+ * (carrying `data-value`); each option is `${testId}` with `-${value}` inserted before `-${id}`.
+ */
+function Segmented<T extends string>({
+  testId,
+  id,
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  testId: string;
+  id: string;
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string; title?: string }[];
+  onChange: (next: T) => void;
+  disabled?: boolean;
+}): React.JSX.Element {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled}
+      data-testid={`${testId}-${id}`}
+      data-value={value}
+      className={
+        'flex min-w-0 flex-1 overflow-hidden rounded border border-tvx-line' +
+        (disabled ? ' opacity-50' : '')
+      }
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            data-testid={`${testId}-${o.value}-${id}`}
+            title={o.title}
+            disabled={disabled}
+            onClick={() => {
+              if (!on) onChange(o.value);
+            }}
+            className={
+              'min-w-0 flex-1 truncate border-l border-tvx-line px-1 py-0.5 text-[10px] first:border-l-0 ' +
+              (on
+                ? 'bg-tvx-accent-surface font-medium text-tvx-text'
+                : 'text-tvx-dim enabled:hover:text-tvx-accent-strong')
+            }
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** An on/off switch with its one-line hint; its own controls appear under it only while it is on. */
+function Switch({
+  testId,
+  on,
+  label,
+  hint,
+  title,
+  onToggle,
+  aside,
+  children,
+}: {
+  testId: string;
+  on: boolean;
+  label: string;
+  hint: string;
+  title: string;
+  onToggle: () => void;
+  aside?: React.ReactNode;
+  children?: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden
+          className={
+            'relative h-3.5 w-6 shrink-0 cursor-pointer rounded-full border transition-colors ' +
+            (on ? 'border-tvx-accent bg-tvx-accent' : 'border-tvx-line-strong bg-tvx-bg')
+          }
+          onClick={onToggle}
+        >
+          <span
+            className={
+              'absolute top-[1px] h-2.5 w-2.5 rounded-full transition-transform ' +
+              (on ? 'translate-x-[11px] bg-tvx-bg' : 'translate-x-[1px] bg-tvx-line-strong')
+            }
+          />
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          data-testid={testId}
+          title={title}
+          onClick={onToggle}
+          className="text-[11px] font-medium text-tvx-text hover:text-tvx-accent-strong"
+        >
+          {label}
+        </button>
+        {aside}
+      </div>
+      <p className="pl-8 text-[10px] leading-tight text-tvx-dim">{hint}</p>
+      {on && children !== undefined && <div className="flex flex-col gap-1 pl-8">{children}</div>}
+    </div>
+  );
+}
+
+/** One of the editor's two parts: an accent rule, a small icon and a title saying where it acts. */
+function Part({
+  testId,
+  icon,
+  title,
+  where,
+  children,
+}: {
+  testId: string;
+  icon: React.ReactNode;
+  title: string;
+  where: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <section
+      data-testid={testId}
+      aria-label={`${title}: ${where}`}
+      className="flex min-w-0 flex-col gap-1.5 border-l-2 border-tvx-accent pl-2"
+    >
+      <header className="flex items-center gap-1.5 text-tvx-accent">
+        {icon}
+        <span className="text-[11px] font-semibold tracking-wider text-tvx-text">{title}</span>
+        <span className="text-[10px] text-tvx-dim">{where}</span>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** A slice: a square with its crosshair. */
+const ICON_2D = (
+  <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor">
+    <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
+    <path d="M6 1.5v9M1.5 6h9" strokeOpacity="0.6" />
+  </svg>
+);
+
+/** A cube. */
+const ICON_3D = (
+  <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor">
+    <path d="M6 1 10.5 3.5v5L6 11 1.5 8.5v-5Z" />
+    <path d="M1.5 3.5 6 6l4.5-2.5M6 6v5" strokeOpacity="0.6" />
+  </svg>
+);
+
+const SLAB_OPTIONS: readonly { value: SlabChoice; label: string; title: string }[] = [
+  { value: 'off', label: 'Off', title: 'A plain slice' },
+  {
+    value: 'max',
+    label: 'MIP',
+    title: 'Maximum intensity through the slab: vessels, electrode shafts',
+  },
+  {
+    value: 'min',
+    label: 'MinIP',
+    title: 'Minimum intensity through the slab: dark veins, airways',
+  },
+  { value: 'mean', label: 'Mean', title: 'Average through the slab: quieter noise' },
+];
 
 export function VolumeProperties({
   layer,
@@ -106,12 +292,12 @@ export function VolumeProperties({
     <div
       data-testid={`volume-properties-${vl.id}`}
       data-scale-kind={vl.scale.kind}
-      className="mt-1.5 flex flex-col gap-1 border-t border-tvx-line pt-1.5"
+      className="mt-1.5 flex flex-col gap-3 border-t border-tvx-line pt-1.5"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <TensorControls dataset={ds} layer={vl} patch={patch} />
 
-      {/* ---- the 4D spinner: which frame every group below shows ------------------------------- */}
+      {/* ---- the 4D spinner: which frame both parts show ------------------------------------- */}
       {ds.nvols > 1 && vl.tensor === undefined && (
         <span
           data-testid={`volume-frame-${vl.id}`}
@@ -148,23 +334,25 @@ export function VolumeProperties({
         </span>
       )}
 
-      {/* ---- Window: how values become grey or colour ------------------------------------------ */}
-      {scalar && (
-        <Section testId={`volume-window-${vl.id}`} title="Window" defaultOpen>
-          <ScalarDisplayControls
-            kind="volume"
-            id={vl.id}
-            colormap={vl.colormap}
-            stats={ds.stats}
-            window={scaleWindow(vl.scale)}
-            threshold={vl.threshold}
-            heading={null}
-            showThreshold={false}
-            onColormap={(colormap) => patch({ colormap })}
-            onWindow={(lo, hi) => patch({ scale: withWindow({ lo, hi }) })}
-            onThreshold={(next) => patch({ threshold: hideThreshold(vl, next) })}
-          />
-          {lookPanes !== '' && (
+      {/* ---- 2D: the slice panes ----------------------------------------------------------------- */}
+      {vl.tensor === undefined && (
+        <Part testId={`volume-2d-${vl.id}`} icon={ICON_2D} title="2D" where="slice panes">
+          {scalar && (
+            <ScalarDisplayControls
+              kind="volume"
+              id={vl.id}
+              colormap={vl.colormap}
+              stats={ds.stats}
+              window={scaleWindow(vl.scale)}
+              threshold={vl.threshold}
+              heading={null}
+              showThreshold={false}
+              onColormap={(colormap) => patch({ colormap })}
+              onWindow={(lo, hi) => patch({ scale: withWindow({ lo, hi }) })}
+              onThreshold={(next) => patch({ threshold: hideThreshold(vl, next) })}
+            />
+          )}
+          {scalar && lookPanes !== '' && (
             <p data-testid={`volume-look-note-${vl.id}`} className="text-[10px] text-tvx-dim">
               {lookPanes.includes(' and ')
                 ? 'Both Compare panes show this layer in looks of their own, named in each pane; '
@@ -172,33 +360,23 @@ export function VolumeProperties({
               this window is the layer&apos;s own.
             </p>
           )}
-        </Section>
-      )}
-
-      {/* ---- Slices: the 2D panes only ---------------------------------------------------------- */}
-      {vl.tensor === undefined && (
-        <Section testId={`volume-slices-${vl.id}`} title="Slices" defaultOpen>
           {scalar && ds.dtype !== 'rgb24' && ds.dtype !== 'rgba32' && (
             <SlabRow layer={vl} dataset={ds} patch={patch} />
           )}
           {ds.isLabel && (
             <>
               <Row label="Labels">
-                <select
-                  data-testid={`volume-label-mode-${vl.id}`}
-                  aria-label="Label mode"
+                <Segmented
+                  testId="volume-label-mode"
+                  id={vl.id}
+                  label="Label mode"
                   value={vl.labelMode}
-                  onChange={(e) =>
-                    patch({ labelMode: e.currentTarget.value as VolumeLayer['labelMode'] })
-                  }
-                  className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
-                >
-                  {LABEL_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                  options={LABEL_MODES.map((m) => ({
+                    value: m,
+                    label: m[0]!.toUpperCase() + m.slice(1),
+                  }))}
+                  onChange={(labelMode) => patch({ labelMode })}
+                />
               </Row>
               {vl.labelMode !== 'fill' && (
                 <Row label="Outline">
@@ -222,7 +400,7 @@ export function VolumeProperties({
               )}
             </>
           )}
-          <Section testId={`volume-slices-more-${vl.id}`} title="More">
+          <Section testId={`volume-2d-advanced-${vl.id}`} title="Advanced">
             {/* §4.4 clearBackground: Freeview's "Clear background" */}
             {scalar && (
               <div className="flex items-center gap-1.5 text-[10px] text-tvx-dim">
@@ -255,19 +433,22 @@ export function VolumeProperties({
             )}
             {/* interpolation, and §7.1's forced-nearest flag (audit P2-08) */}
             <Row label="Sampling">
-              <select
-                data-testid={`volume-interpolation-${vl.id}`}
-                aria-label="Interpolation"
+              <Segmented
+                testId="volume-interpolation"
+                id={vl.id}
+                label="Interpolation"
                 value={effectiveInterpolation(vl, ds, caps)}
                 disabled={forced !== null}
-                onChange={(e) =>
-                  patch({ interpolation: e.currentTarget.value as VolumeLayer['interpolation'] })
-                }
-                className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
-              >
-                <option value="linear">Smooth (linear)</option>
-                <option value="nearest">Voxels (nearest)</option>
-              </select>
+                options={[
+                  {
+                    value: 'linear',
+                    label: 'Smooth',
+                    title: 'Linear interpolation between voxels',
+                  },
+                  { value: 'nearest', label: 'Voxels', title: 'Nearest voxel: hard voxel edges' },
+                ]}
+                onChange={(interpolation) => patch({ interpolation })}
+              />
             </Row>
             {forced !== null && (
               <p
@@ -294,11 +475,11 @@ export function VolumeProperties({
               />
             )}
           </Section>
-        </Section>
+        </Part>
       )}
 
-      {/* ---- 3D: slice planes, the iso surface and the volume render ------------------------------ */}
-      {vl.tensor === undefined && <ThreeDSection layer={vl} dataset={ds} />}
+      {/* ---- 3D: slice planes, the surface and the volume render ---------------------------------- */}
+      {vl.tensor === undefined && <ThreeDPart layer={vl} dataset={ds} />}
 
       {/* ---- R5's Region panel: where visibleLabels and labelOpacity are edited ------------------ */}
       {ds.isLabel && vl.tensor === undefined && <RegionPanel layerId={vl.id} />}
@@ -323,25 +504,20 @@ function SlabRow({
 }): React.JSX.Element {
   const range = slabRangeMm(dataset);
   return (
-    <Row label="Thickness">
-      <select
-        data-testid={`volume-slab-mode-${layer.id}`}
-        aria-label="Slab projection"
-        title="Project a thick slab around each 2D slice: maximum, minimum or mean intensity"
-        value={layer.slab?.mode ?? 'off'}
-        onChange={(e) =>
-          patch(patchSlab(layer, dataset, { mode: e.currentTarget.value as SlabChoice }))
-        }
-        className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
-      >
-        <option value="off">Off</option>
-        <option value="max">MIP</option>
-        <option value="min">MinIP</option>
-        <option value="mean">Mean</option>
-      </select>
+    <>
+      <Row label="Thickness">
+        <Segmented
+          testId="volume-slab-mode"
+          id={layer.id}
+          label="Slab projection"
+          value={layer.slab?.mode ?? 'off'}
+          options={SLAB_OPTIONS}
+          onChange={(mode) => patch(patchSlab(layer, dataset, { mode }))}
+        />
+      </Row>
       {layer.slab !== undefined && (
         <span
-          className="flex shrink-0 items-center gap-1 font-mono"
+          className="flex items-center justify-end gap-1 font-mono text-[10px] text-tvx-dim"
           title={`Slab thickness, centred on the slice: ${range.min.toFixed(2)} to ${range.max.toFixed(1)} mm (at most ${SLAB_MAX_TAPS} samples along the view's normal)`}
         >
           <NumberField
@@ -354,18 +530,17 @@ function SlabRow({
             onCommit={(thicknessMm) => patch(patchSlab(layer, dataset, { thicknessMm }))}
           />
           mm
-          <span data-testid={`volume-slab-max-${layer.id}`} className="text-tvx-dim">
-            ≤{range.max.toFixed(0)}
-          </span>
+          <span data-testid={`volume-slab-max-${layer.id}`}>≤{range.max.toFixed(0)}</span>
         </span>
       )}
-    </Row>
+    </>
   );
 }
 
 /**
- * The **3D** group: three switches, each revealing its own few controls only while it is on —
- * "Slice planes" (`showIn3D`), "Surface" (§4.4's `iso3d`) and "Volume render" (§7.3.1's `raycast`).
+ * The **3D** part: three switches, each with a one-line hint and its few controls shown only while
+ * on — "Slice planes" (`showIn3D`), "Surface" (§4.4's `iso3d`) and "Volume render" (§7.3.1's
+ * `raycast`). Both the surface and the render answer a click in the 3D view (§7.2.3, §7.3.1).
  *
  * A label volume's surfaces are one per visible region at `label ± 0.5` in that region's LUT colour,
  * so it gets the switch and no level or colour: the region panel is where those are chosen.
@@ -373,7 +548,7 @@ function SlabRow({
  * The progress line is §8's load card in one line: marching cubes over 256×256×208 takes long enough
  * to see, and a label volume queues one op per region.
  */
-function ThreeDSection({
+function ThreeDPart({
   layer,
   dataset,
 }: {
@@ -392,172 +567,178 @@ function ThreeDSection({
     status === undefined || status.total === 0
       ? 0
       : Math.round(((status.total - status.pending) / status.total) * 100);
-  const toggle = (
-    testId: string,
-    on: boolean,
-    label: string,
-    title: string,
-    onClick: () => void
-  ) => (
-    <button
-      type="button"
-      data-testid={testId}
-      aria-pressed={on}
-      title={title}
-      className={'tvx-btn tvx-btn-sm' + (on ? ' tvx-btn-on' : '')}
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
+  const renders = raycastSupported(layer, dataset);
+  const raycast = layer.raycast;
+  // §7.3.1's MIP is drawn over everything in front of opaque geometry, at full alpha, so a surface
+  // inside the volume is hidden by it (DECISIONS 2026-12-12).
+  const hiddenByMip = spec.enabled && raycast !== undefined && raycast.mode === 'mip';
 
   return (
-    <Section testId={`volume-3d-${layer.id}`} title="3D" defaultOpen>
-      {toggle(
-        `volume-show-in-3d-${layer.id}`,
-        layer.showIn3D,
-        'Slice planes',
-        'Show the three anatomical slice planes in the 3D view',
-        () => patch({ showIn3D: !layer.showIn3D })
-      )}
+    <Part testId={`volume-3d-${layer.id}`} icon={ICON_3D} title="3D" where="3D view">
+      <Switch
+        testId={`volume-show-in-3d-${layer.id}`}
+        on={layer.showIn3D}
+        label="Slice planes"
+        hint="The three slice planes through the crosshair."
+        title="Show the three anatomical slice planes in the 3D view"
+        onToggle={() => patch({ showIn3D: !layer.showIn3D })}
+      />
 
       <div
         data-testid={`volume-iso3d-${layer.id}`}
         data-enabled={spec.enabled}
         data-regions={dataset.isLabel ? regions : undefined}
-        className="flex flex-col gap-1"
       >
-        <div className="flex items-center gap-1">
-          {toggle(
-            `volume-iso3d-toggle-${layer.id}`,
-            spec.enabled,
-            'Surface',
-            'Show an extracted 3D surface: an intensity boundary or the selected tissue regions',
-            () => patch(toggleIso3d(layer, dataset, !spec.enabled))
-          )}
-          <span
-            data-testid={`volume-iso3d-summary-${layer.id}`}
-            className="ml-auto font-mono text-[10px] text-tvx-dim"
-          >
-            {iso3dSummary(dataset, spec, regions)}
-          </span>
-        </div>
-        {spec.enabled && (
-          <div className="flex flex-col gap-1 pl-2">
-            {!dataset.isLabel && (
-              <>
-                <Row label="Level">
-                  <input
-                    type="range"
-                    data-testid={`volume-iso3d-level-${layer.id}`}
-                    aria-label="3D surface iso level"
-                    title="Level of the surface, over the volume's histogram range; default p95"
-                    min={range.lo}
-                    max={range.hi}
-                    step={step}
-                    value={spec.iso}
-                    onChange={(e) =>
-                      patch(patchIso3d(layer, dataset, { iso: Number(e.currentTarget.value) }))
-                    }
-                    className="h-1 min-w-0 flex-1 accent-tvx-accent"
-                  />
-                  <span
-                    data-testid={`volume-iso3d-level-value-${layer.id}`}
-                    className="w-14 shrink-0 text-right font-mono"
-                  >
-                    {spec.iso.toPrecision(4)}
-                  </span>
-                </Row>
-                <Row label="Colour">
-                  <input
-                    type="color"
-                    data-testid={`volume-iso3d-color-${layer.id}`}
-                    aria-label="3D surface colour"
-                    value={vec4ToHex(spec.color)}
-                    onChange={(e) =>
-                      patch(
-                        patchIso3d(layer, dataset, {
-                          color: hexToVec4(e.currentTarget.value, spec.color[3]),
-                        })
-                      )
-                    }
-                    className="h-5 w-8 shrink-0 rounded border border-tvx-line bg-transparent p-0"
-                  />
-                </Row>
-              </>
-            )}
-            {dataset.isLabel && (
-              <p
-                data-testid={`volume-iso3d-labels-note-${layer.id}`}
-                className="font-mono text-[10px] text-tvx-dim"
-              >
-                one surface per visible region, at label ± 0.5, in its LUT colour
-              </p>
-            )}
-            <Row label="Opacity">
-              <input
-                type="range"
-                data-testid={`volume-iso3d-opacity-${layer.id}`}
-                aria-label="3D surface opacity"
-                title="On top of the layer's opacity slider, which the surfaces follow too"
-                min={0}
-                max={1}
-                step={0.01}
-                value={spec.opacity}
-                onChange={(e) =>
-                  patch(patchIso3d(layer, dataset, { opacity: Number(e.currentTarget.value) }))
-                }
-                className="h-1 min-w-0 flex-1 accent-tvx-accent"
-              />
-              <span className="w-8 shrink-0 text-right font-mono">{spec.opacity.toFixed(2)}</span>
-            </Row>
-            {status !== undefined && pending && (
-              <div
-                data-testid={`volume-iso3d-progress-${layer.id}`}
-                data-pending={pending}
-                data-total={status.total}
-                className="flex items-center gap-2"
-              >
-                <span className="w-16 shrink-0 font-mono text-[10px] text-tvx-dim">building</span>
-                <div className="h-1 flex-1 overflow-hidden rounded bg-tvx-line">
-                  <div className="h-full bg-tvx-accent" style={{ width: `${percent}%` }} />
-                </div>
-                <span className="w-9 shrink-0 text-right font-mono text-[10px] text-tvx-dim">
-                  {percent}%
+        <Switch
+          testId={`volume-iso3d-toggle-${layer.id}`}
+          on={spec.enabled}
+          label="Surface"
+          hint={
+            dataset.isLabel
+              ? 'One solid surface per region. Click it to set the crosshair.'
+              : 'A solid surface at one level. Click it to set the crosshair.'
+          }
+          title="Show an extracted 3D surface: an intensity boundary or the selected tissue regions"
+          onToggle={() => patch(toggleIso3d(layer, dataset, !spec.enabled))}
+          aside={
+            <span
+              data-testid={`volume-iso3d-summary-${layer.id}`}
+              className="ml-auto font-mono text-[10px] text-tvx-dim"
+            >
+              {iso3dSummary(dataset, spec, regions)}
+            </span>
+          }
+        >
+          {!dataset.isLabel && (
+            <>
+              <Row label="Level">
+                <input
+                  type="range"
+                  data-testid={`volume-iso3d-level-${layer.id}`}
+                  aria-label="3D surface iso level"
+                  title="Level of the surface, over the volume's histogram range; default p95"
+                  min={range.lo}
+                  max={range.hi}
+                  step={step}
+                  value={spec.iso}
+                  onChange={(e) =>
+                    patch(patchIso3d(layer, dataset, { iso: Number(e.currentTarget.value) }))
+                  }
+                  className="h-1 min-w-0 flex-1 accent-tvx-accent"
+                />
+                <span
+                  data-testid={`volume-iso3d-level-value-${layer.id}`}
+                  className="w-14 shrink-0 text-right font-mono"
+                >
+                  {spec.iso.toPrecision(4)}
                 </span>
+              </Row>
+              <Row label="Colour">
+                <input
+                  type="color"
+                  data-testid={`volume-iso3d-color-${layer.id}`}
+                  aria-label="3D surface colour"
+                  value={vec4ToHex(spec.color)}
+                  onChange={(e) =>
+                    patch(
+                      patchIso3d(layer, dataset, {
+                        color: hexToVec4(e.currentTarget.value, spec.color[3]),
+                      })
+                    )
+                  }
+                  className="h-5 w-8 shrink-0 rounded border border-tvx-line bg-transparent p-0"
+                />
+              </Row>
+            </>
+          )}
+          {dataset.isLabel && (
+            <p
+              data-testid={`volume-iso3d-labels-note-${layer.id}`}
+              className="font-mono text-[10px] text-tvx-dim"
+            >
+              at label ± 0.5, in each region&apos;s LUT colour
+            </p>
+          )}
+          <Row label="Opacity">
+            <input
+              type="range"
+              data-testid={`volume-iso3d-opacity-${layer.id}`}
+              aria-label="3D surface opacity"
+              title="On top of the layer's opacity slider, which the surfaces follow too"
+              min={0}
+              max={1}
+              step={0.01}
+              value={spec.opacity}
+              onChange={(e) =>
+                patch(patchIso3d(layer, dataset, { opacity: Number(e.currentTarget.value) }))
+              }
+              className="h-1 min-w-0 flex-1 accent-tvx-accent"
+            />
+            <span className="w-8 shrink-0 text-right font-mono">{spec.opacity.toFixed(2)}</span>
+          </Row>
+          {hiddenByMip && (
+            <p
+              data-testid={`volume-iso3d-hidden-${layer.id}`}
+              className="flex items-center gap-1.5 text-[10px] text-tvx-warn"
+            >
+              The MIP render covers this surface.
+              <button
+                type="button"
+                data-testid={`volume-iso3d-show-both-${layer.id}`}
+                title="Switch the volume render to Translucent, which shows the surface inside it"
+                className="tvx-btn tvx-btn-sm ml-auto"
+                onClick={() => patch(patchRaycast(layer, dataset.stats, { mode: 'composite' }))}
+              >
+                Show both
+              </button>
+            </p>
+          )}
+          {status !== undefined && pending && (
+            <div
+              data-testid={`volume-iso3d-progress-${layer.id}`}
+              data-pending={pending}
+              data-total={status.total}
+              className="flex items-center gap-2"
+            >
+              <span className="w-16 shrink-0 font-mono text-[10px] text-tvx-dim">building</span>
+              <div className="h-1 flex-1 overflow-hidden rounded bg-tvx-line">
+                <div className="h-full bg-tvx-accent" style={{ width: `${percent}%` }} />
               </div>
-            )}
-          </div>
-        )}
+              <span className="w-9 shrink-0 text-right font-mono text-[10px] text-tvx-dim">
+                {percent}%
+              </span>
+            </div>
+          )}
+        </Switch>
       </div>
 
       {/* §7.3.1: the volume itself, raycast in the 3D view. Not offered for labels, RGB, tensors. */}
-      {raycastSupported(layer, dataset) && (
-        <>
-          {toggle(
-            `volume-raycast-toggle-${layer.id}`,
-            layer.raycast !== undefined,
-            'Volume render',
-            'Draw the volume itself in the 3D view, with a window of its own',
-            () =>
-              patch(
-                patchRaycast(
-                  layer,
-                  dataset.stats,
-                  layer.raycast === undefined ? { mode: 'mip' } : null
-                )
-              )
-          )}
-          {layer.raycast !== undefined && (
-            <VolumeRenderControls layer={layer} dataset={dataset} patch={patch} />
-          )}
-        </>
+      {renders && (
+        <Switch
+          testId={`volume-raycast-toggle-${layer.id}`}
+          on={raycast !== undefined}
+          label="Volume render"
+          hint="The volume itself. Click it to set the crosshair."
+          title="Draw the volume itself in the 3D view, with a window of its own"
+          onToggle={() =>
+            patch(
+              patchRaycast(layer, dataset.stats, raycast === undefined ? { mode: 'mip' } : null)
+            )
+          }
+        >
+          <VolumeRenderControls layer={layer} dataset={dataset} patch={patch} />
+        </Switch>
       )}
-    </Section>
+      {renders && raycast !== undefined && (
+        <Section testId={`volume-3d-advanced-${layer.id}`} title="Advanced">
+          <VolumeRenderNumbers layer={layer} dataset={dataset} patch={patch} />
+        </Section>
+      )}
+    </Part>
   );
 }
 
-/** Mode, look and density; the raw window and ramp numbers sit under "More". */
+/** Mode, look and density: what a render is changed by day to day. */
 function VolumeRenderControls({
   layer,
   dataset,
@@ -571,22 +752,25 @@ function VolumeRenderControls({
     patch(patchRaycast(layer, dataset.stats, e));
   const mode = layer.raycast?.mode ?? 'mip';
   const ramp = raycastOpacity(layer);
-  const window = scaleWindow(raycastScale(layer));
   const look = activeRaycastLook(layer, dataset.stats);
   return (
-    <div className="flex flex-col gap-1 pl-2">
+    <>
       <Row label="Mode">
-        <select
-          data-testid={`volume-raycast-${layer.id}`}
-          aria-label="Volume render mode"
-          title="MIP: the brightest value along each ray. Translucent: colour accumulates through the density ramp"
+        <Segmented
+          testId="volume-raycast"
+          id={layer.id}
+          label="Volume render mode"
           value={mode}
-          onChange={(e) => edit({ mode: e.currentTarget.value as 'mip' | 'composite' })}
-          className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
-        >
-          <option value="mip">MIP (brightest)</option>
-          <option value="composite">Translucent</option>
-        </select>
+          options={[
+            { value: 'mip', label: 'MIP', title: 'The brightest value along each ray' },
+            {
+              value: 'composite',
+              label: 'Translucent',
+              title: 'Colour builds up through the density ramp; surfaces inside show through',
+            },
+          ]}
+          onChange={(m) => edit({ mode: m })}
+        />
       </Row>
       <Row label="Look">
         <select
@@ -627,40 +811,58 @@ function VolumeRenderControls({
           <span className="w-12 shrink-0 text-right font-mono">{ramp.max.toFixed(2)}/mm</span>
         </Row>
       )}
-      <Section testId={`volume-raycast-more-${layer.id}`} title="More">
-        <Row label="Range">
+    </>
+  );
+}
+
+/** The render's raw window and ramp numbers, for the 3D part's Advanced. */
+function VolumeRenderNumbers({
+  layer,
+  dataset,
+  patch,
+}: {
+  layer: VolumeLayer;
+  dataset: VolumeDataset;
+  patch: (p: Partial<VolumeLayer>) => void;
+}): React.JSX.Element {
+  const edit = (e: Parameters<typeof patchRaycast>[2]): void =>
+    patch(patchRaycast(layer, dataset.stats, e));
+  const ramp = raycastOpacity(layer);
+  const window = scaleWindow(raycastScale(layer));
+  return (
+    <>
+      <Row label="Range">
+        <span
+          className="flex min-w-0 flex-1 items-center gap-1"
+          title="The render's own colour window, low to high; the slices keep theirs"
+        >
+          {(['lo', 'hi'] as const).map((key) => (
+            <NumberField
+              key={key}
+              testId={`volume-raycast-range-${key}-${layer.id}`}
+              value={window[key]}
+              onCommit={(v) => edit({ window: { [key]: v } })}
+            />
+          ))}
+        </span>
+      </Row>
+      {layer.raycast?.mode === 'composite' && (
+        <Row label="Ramp">
           <span
             className="flex min-w-0 flex-1 items-center gap-1"
-            title="The render's own colour window, low to high; the slices keep theirs"
+            title="Transparent at or below the first value, rising to the density at the second"
           >
             {(['lo', 'hi'] as const).map((key) => (
               <NumberField
                 key={key}
-                testId={`volume-raycast-range-${key}-${layer.id}`}
-                value={window[key]}
-                onCommit={(v) => edit({ window: { [key]: v } })}
+                testId={`volume-raycast-${key}-${layer.id}`}
+                value={ramp[key]}
+                onCommit={(v) => edit({ opacity: { [key]: v } })}
               />
             ))}
           </span>
         </Row>
-        {mode === 'composite' && (
-          <Row label="Ramp">
-            <span
-              className="flex min-w-0 flex-1 items-center gap-1"
-              title="Transparent at or below the first value, rising to the density at the second"
-            >
-              {(['lo', 'hi'] as const).map((key) => (
-                <NumberField
-                  key={key}
-                  testId={`volume-raycast-${key}-${layer.id}`}
-                  value={ramp[key]}
-                  onCommit={(v) => edit({ opacity: { [key]: v } })}
-                />
-              ))}
-            </span>
-          </Row>
-        )}
-      </Section>
-    </div>
+      )}
+    </>
   );
 }

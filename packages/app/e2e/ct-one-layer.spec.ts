@@ -84,7 +84,7 @@ test('a brain window in the slices, a bone render and a metal surface on one CT 
     const step = Number(await level.getAttribute('step'));
     await level.fill(String(min + Math.round((2000 - min) / step) * step));
     await page.getByTestId(`volume-raycast-toggle-${id}`).click();
-    await page.getByTestId(`volume-raycast-${id}`).selectOption('composite');
+    await page.getByTestId(`volume-raycast-composite-${id}`).click();
     await page.getByTestId(`volume-raycast-look-${id}`).selectOption('bone');
 
     const state = await layer(page, id);

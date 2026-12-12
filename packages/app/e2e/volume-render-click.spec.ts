@@ -109,7 +109,7 @@ test('a click on the volume render, MIP or Translucent, puts the cursor on the c
     expect(Math.abs(Number(shown[2]) - mip.cursor[2])).toBeLessThan(0.1);
 
     // Translucent with the Metal look: the contact's opaque surface, just above its centre.
-    await page.getByTestId(`volume-raycast-${id}`).selectOption('composite');
+    await page.getByTestId(`volume-raycast-composite-${id}`).click();
     await page.getByTestId(`volume-raycast-look-${id}`).selectOption('metal');
     await setCursor(page, away);
     const comp = await clickWorld(page, B01[0], B01[1]);

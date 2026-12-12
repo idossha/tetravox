@@ -41,13 +41,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   keeps editing the scan's own window and says when a pane shows another. Saved with the scene (an older Tetravox
   shows every pane in the scan's own look); jobs can ask for a look with `show: [{ "layer": …, "look": "bone" }]`.
   Job window captures in Compare now wait for the strip's pictures instead of showing empty boxes.
-- **See a volume as a volume in the 3D view.** A scan's **3D** group now has **Volume render**. Its **MIP** mode
+- **See a volume as a volume in the 3D view.** A scan's **3D** part now has **Volume render**. Its **MIP** mode
   shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels, bone
   and contrast; **Translucent** builds the volume up like fog through a **Density** of its own. Pick a **Look** —
   **Bone**, **Skin** or **Metal** for a CT, or **Auto** for anything else — and the render gets its own window and
   see-through ramp in one click, so the slices can stay on a brain window while the 3D view shows the skull, and an
   electrode surface can sit inside it on the same layer. Without a look the render uses the slices' window, as
-  before, and **Look ▸ Slice window** goes back to it after a look. The exact numbers are under **More**. **Clear background** keeps the dark padding out of it. Meshes,
+  before, and **Look ▸ Slice window** goes back to it after a look. The exact numbers are under the 3D part's **Advanced**. **Clear background** keeps the dark padding out of it. Meshes,
   electrodes and 3D surfaces inside the volume hide what is behind them; a see-through mesh in front of the volume
   is still drawn under it. **Click the render to move the crosshair there**, as on a surface: in MIP to the
   brightest point under the pointer, in Translucent to where the picture becomes solid (where half of what you see
@@ -71,7 +71,7 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   right panel with a delete button each, and are saved with the scene. **Annotate ▸ Clear all…** deletes every mark
   and measurement after asking. Scenes without marks open and save exactly as before; an older Tetravox opens a
   scene with marks but does not show them.
-- **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's **Slices** group has a **Thickness** row: pick MIP to follow
+- **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's **2D** part has a **Thickness** row: pick MIP to follow
   vessels or electrode shafts through several millimetres, MinIP for dark veins and airways, or Mean to quiet
   noise, and set the thickness in mm, centred on the slice. The thickness runs from one voxel up to 63 voxels; the
   field shows that ceiling. The 3D view's slice planes show the same slab. The info panel still reads the voxel
@@ -81,13 +81,17 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **A scan's panel is three groups: Window, Slices and 3D.** **Window** is how values become grey or colour — the
-  colormap, the histogram, one **Presets** menu and the `W … L …` readout. **Slices** is for the 2D panes only —
-  **Thickness**, and under **More** the less-used Clear background, Sampling and Threshold. **3D** has three
-  plainly named switches — **Slice planes**, **Surface** and **Volume render** — and each shows its few settings
-  only while it is on. No two settings share a name any more: the surface has **Opacity**, the render has
-  **Density**. Label volumes keep Labels, Outline and the region list, and 4D volumes keep their frame stepper.
-  Nothing about the pictures or saved scenes changes.
+- **A scan's panel is one panel with a 2D part and a 3D part.** **2D** is everything about the slice panes — the
+  colormap, the histogram, one **Presets** menu, the `W … L …` readout and **Thickness**, picked with one press
+  (Off, MIP, MinIP, Mean). **3D** has three switches — **Slice planes**, **Surface** and **Volume render** — each
+  with a one-line hint and its few settings right under it while it is on; the render's **Mode** is a one-press
+  MIP / Translucent choice. The surface and the render both say that clicking them sets the crosshair. The settings
+  you rarely touch sit behind one **Advanced** per part: Clear background, Sampling and Threshold for 2D, the
+  render's exact Range and Ramp for 3D. When the Surface is on under a MIP render, which draws over it, the Surface
+  says so and **Show both** switches the render to Translucent so the surface shows inside it. No two settings
+  share a name: the surface has **Opacity**, the render has **Density**. Label volumes keep Labels (now Fill /
+  Outline / Both in one press), Outline and the region list, and 4D volumes keep their frame stepper. Nothing about
+  the pictures or saved scenes changes.
 
 - **The viewing panes are black by default.** The area around an image used to be dark graphite; it is now black,
   as on a radiology workstation, in both the light and the dark theme, and the bundled sample scenes open that

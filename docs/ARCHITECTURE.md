@@ -3674,7 +3674,7 @@ on it, Shift adds) writes that pane's `layerDisplay` for the layer and nothing e
 clears it**. A card is marked for each pane showing the layer in exactly its look. The pane header names each
 shown layer and, when the pane has its own look of it, a badge `· Bone` (`Own look` once a right-drag changed its
 numbers) with a × back to the layer's look. While a Compare pane holds a look of the active layer, the volume
-editor's Window group says so in one line, and keeps editing the layer's own look. Every card is drawn once per
+editor's 2D part says so in one line, and keeps editing the layer's own look. Every card is drawn once per
 layer object, like the plain one; a `view: "window"` job capture waits for the strip's cards
 (`ShellController.thumbnailsSettled`), because a capture taken while they are drawing photographed empty cards.
 A job sets a look with `show: [{ layer, look }]`. Proved by `packages/app/e2e/compare.spec.ts` (a cropped CT
@@ -3769,18 +3769,27 @@ presets. These are the one place absolute numbers are typed, because an HU windo
 non-label volume shows a `W <width> L <level>` readout of the current scale, which follows a right-drag. DOM only:
 `packages/app/src/renderer/src/panels/histogram/presets.ts`.
 
-**Volume property groups** (2026-12-12): the volume editor has three collapsible groups named for where a control
-acts, all open by default, under the tensor controls and the 4D frame stepper. **Window** — how values become grey or
-colour: colormap, histogram, the one presets menu, the `W … L …` readout and Low/High. **Slices** — the 2D panes
-only: **Thickness** (§4.4's `slab`), a label volume's **Labels** and **Outline**, and a collapsed **More** holding
-Clear background, Sampling and the Threshold. **3D** — three switches, each revealing its own controls only while on:
-**Slice planes** (`showIn3D`), **Surface** (`iso3d`: Level, Colour, Opacity) and **Volume render** (`raycast`). No
+**Volume property parts** (2026-12-12, superseding the same day's three groups): the volume editor is one panel in
+two parts named for where a control acts, under the tensor controls and the 4D frame stepper, each marked by an accent
+rule, a small icon and its place ("slice panes", "3D view"), and neither collapsible. **2D** — colormap, histogram
+with the window, the one presets menu, the `W … L …` readout and Low/High; **Thickness** (§4.4's `slab`) as a
+segmented Off / MIP / MinIP / Mean with its mm field while on; a label volume's **Labels** (segmented Fill / Outline /
+Both) and **Outline**; and one collapsed **Advanced** holding Clear background, **Sampling** (segmented Smooth /
+Voxels, disabled with its reason when forced) and the Threshold. **3D** — three on/off switches, each with a one-line
+hint and its own controls inline only while on: **Slice planes** (`showIn3D`), **Surface** (`iso3d`: Level, Colour,
+Opacity; its hint says a click on it sets the crosshair) and **Volume render** (`raycast`: **Mode** as segmented MIP /
+Translucent, **Look**, Translucent's **Density**; its hint says the same); one collapsed **Advanced**, present while
+the render is on, holds the render's **Range** and **Ramp** numbers. A choice of at most four is a segmented control
+(`role="radiogroup"`, the group's `data-value` the current one, each option `<group testid>-<value>-<id>`), never a
+menu; Look (six entries) and Colormap stay menus. While the Surface is on under a **MIP** render the Surface says the
+render covers it (§7.3.1's MIP is drawn at full alpha over everything in front of opaque geometry) and offers **Show
+both**, which switches the render to Translucent. No group sits inside a group except the one Advanced per part. No
 two rows of the editor share a label: a surface's **Opacity** and a render's **Density** are different words for
-different numbers. A label volume's Region panel follows the groups; a tensor volume shows its tensor controls only.
+different numbers. A label volume's Region panel follows the parts; a tensor volume shows its tensor controls only.
 
 **Volume contrast and visibility** (2026-09-12): scalar volumes group a colormap picker, histogram
 and percentile presets **1–99%, 50–99.9%, 95–99.9%**, then vertically stacked Contrast and Threshold
-Low/High input rows beneath the spectrum (2026-12-12: Threshold moved to Slices ▸ More, above). Threshold is always available; there is no enable checkbox
+Low/High input rows beneath the spectrum (2026-12-12: Threshold moved to 2D ▸ Advanced, above). Threshold is always available; there is no enable checkbox
 or “Use display range” action. An unrestricted threshold displays the dataset min/max (0–100%) and
 both threshold markers, independent of the contrast range. Existing finite cutoffs remain exact.
 Display edits create a linear scale; threshold edits use signed values, hard edges and hide mode.
@@ -3806,14 +3815,14 @@ switch (§4.4's `raycast`, 2026-12-12) writes `{ mode: 'mip' }` on and the field
 (`patches.ts#raycastLook`; the HU numbers and their sources are in `docs/DECISIONS.md`, 2026-12-12). Auto is the
 volume's p50…p99.9 window with a p50…p99 ramp at 0.05 per mm. The menu reads "Slice window" while the render has
 no window of its own and "Custom" once a number was edited. Translucent adds **Density**, the ramp's per-mm `max`.
-A collapsed **More** holds the raw numbers — **Range** (the render window's low and high, showing the slice window
+The 3D part's collapsed **Advanced** holds the raw numbers — **Range** (the render window's low and high, showing the slice window
 until the first edit writes its own) and, under Translucent, **Ramp** low and high (showing the window-derived
 default until the first edit writes the whole ramp). A look never touches the layer's `scale`, so the slices keep
 their window. User intent and rationale are recorded in
 `docs/DECISIONS.md` (2026-09-11); behavioral proof is
 `packages/app/e2e/props-volume.spec.ts`.
 
-**Slab** (2026-12-12): scalar volumes get a **Thickness** row in the Slices group — Off / MIP / MinIP / Mean and a thickness in mm,
+**Slab** (2026-12-12): scalar volumes get a **Thickness** row in the 2D part — Off / MIP / MinIP / Mean and a thickness in mm,
 from one smallest voxel to 63 of them (§7.3's cap), with the ceiling shown beside the field. Off removes
 `slab`; a mode change keeps the thickness. While a slab is on, each of that layer's info-panel rows carries a
 `slab` line naming the mode and thickness and that the value is the centre voxel's. DOM only: the GL corner
