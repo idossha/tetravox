@@ -44,6 +44,8 @@ import {
 import { drawMeasurement, onPlane } from '../../overlay/measure';
 import type { PlacedMeasurement } from '../../overlay/measure';
 import { formatMeasurement } from '../../derived/measure';
+import { drawMark } from '../../overlay/marks';
+import { formatMarkArea } from '../../derived/marks';
 import type { ChromeInput, EdgeLetters, OverlayTheme } from '../../overlay';
 import { visibleIn } from '../../layers/runtime';
 import { isSliceView, topVolume } from '../../scene/store';
@@ -59,6 +61,7 @@ import type { DrawInput } from './pass';
 import type { ViewportRect } from '../../view/layout';
 import type {
   LayerId,
+  Mark,
   mat4,
   Measurement,
   Scene,
@@ -222,6 +225,9 @@ export class OverlayPass implements FramePass {
     // rings. Last of the pass-3 items, deliberately — a ring says which contact a tool is about, and
     // it has to be readable over the contact's own label as well as over its disc.
     drawPointRings(b, view, rect, viewProj, input, theme.select);
+
+    // Appended (shared-file rule) 2026-12-12: §7.5's marks, on the measurements' pane rule.
+    drawMarks(b, view, rect, viewProj, input, theme);
 
     if (b.vertexCount === 0) return;
     const gl = this.#gl;
@@ -585,5 +591,53 @@ function drawMeasurements(
   if (draft !== null && draft.length > 0) {
     const placed = place(draft, '');
     if (placed !== null) drawMeasurement(b, m, placed, themeColor);
+  }
+}
+
+/**
+ * §7.5's marks (2026-12-12): always in the 3D pane, and in a 2D pane only when the pane's plane is
+ * the one the mark was drawn on — parallel normals and every point within `MEASURE_SLAB_MM`.
+ */
+function drawMarks(
+  b: OverlayBuilder,
+  view: View,
+  rect: ViewportRect,
+  viewProj: mat4,
+  input: DrawInput,
+  theme: OverlayTheme
+): void {
+  const scene = input.scene;
+  const draft = input.markDraft ?? null;
+  if (scene.marks.length === 0 && draft === null) return;
+  const m = overlayMetrics(rect.width, rect.height, input.uiScale);
+  const plane = isSliceView(view) ? slicePlane(view, scene.cursor) : null;
+
+  const place = (points: readonly vec3[], normal: vec3 | null): [number, number][] | null => {
+    if (plane !== null && normal !== null) {
+      const n = plane.normal;
+      const cos = n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2];
+      if (Math.abs(cos) < 0.999) return null;
+    }
+    const out: [number, number][] = [];
+    for (const p of points) {
+      if (plane !== null && !onPlane(plane, p)) return null;
+      const q = worldToPane3D(viewProj, rect, p);
+      if (q === null) return null;
+      out.push([q[0], rect.height - 1 - q[1]]);
+    }
+    return out;
+  };
+
+  for (const mark of scene.marks as Mark[]) {
+    const points = place(mark.points, mark.normal);
+    if (points === null) continue;
+    const label =
+      mark.kind === 'arrow' ? (mark.text ?? '') : mark.kind === 'lasso' ? formatMarkArea(mark) : '';
+    drawMark(b, m, { kind: mark.kind, points, label }, theme[mark.kind]);
+  }
+  // The stroke in progress: no label until it is committed.
+  if (draft !== null && draft.points.length > 0) {
+    const points = place(draft.points, null);
+    if (points !== null) drawMark(b, m, { kind: draft.kind, points, label: '' }, theme[draft.kind]);
   }
 }

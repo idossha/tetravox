@@ -32,6 +32,7 @@ import type {
   DatasetRef,
   Layer,
   LayerId,
+  Mark,
   MeshLayer,
   Scene,
   SerializableLayer,
@@ -575,7 +576,14 @@ export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec 
       ...m,
       points: m.points.map((p) => [...p] as vec3),
     })),
+    // §4.6 (2026-12-12): written only when there are some, so a scene without marks serialises
+    // exactly as before.
+    ...(scene.marks.length > 0 ? { marks: scene.marks.map(copyMark) } : {}),
   };
+}
+
+function copyMark(m: Mark): Mark {
+  return { ...m, points: m.points.map((p) => [...p] as vec3), normal: [...m.normal] as vec3 };
 }
 
 /**
@@ -610,4 +618,39 @@ export function applyViewSpec(
   store.setMeasurements(
     (spec.measurements ?? []).map((m) => ({ ...m, points: m.points.map((p) => [...p] as vec3) }))
   );
+  // Absent means none (2026-12-12), the measurements' rule.
+  store.setMarks(readMarks(spec.marks));
+}
+
+/**
+ * The marks of a scene file, keeping only well-formed ones: a file is untrusted input, and one bad
+ * entry must cost that entry, not the load.
+ */
+export function readMarks(raw: unknown): Mark[] {
+  if (!Array.isArray(raw)) return [];
+  const isVec3 = (v: unknown): v is vec3 =>
+    Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((x) => typeof x === 'number' && Number.isFinite(x));
+  const min = { arrow: 2, pen: 2, lasso: 3 } as const;
+  const out: Mark[] = [];
+  for (const m of raw as Partial<Mark>[]) {
+    if (m === null || typeof m !== 'object' || typeof m.id !== 'string') continue;
+    if (m.kind !== 'arrow' && m.kind !== 'pen' && m.kind !== 'lasso') continue;
+    if (!Array.isArray(m.points) || m.points.length < min[m.kind] || !m.points.every(isVec3))
+      continue;
+    if (m.kind === 'arrow' && m.points.length !== 2) continue;
+    if (!isVec3(m.normal)) continue;
+    out.push(
+      copyMark({
+        id: m.id,
+        kind: m.kind,
+        points: m.points,
+        normal: m.normal,
+        ...(typeof m.text === 'string' && m.text !== '' ? { text: m.text } : {}),
+        ...(typeof m.viewId === 'string' ? { viewId: m.viewId } : {}),
+      })
+    );
+  }
+  return out;
 }

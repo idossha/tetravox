@@ -58,6 +58,14 @@ export interface OverlayTheme {
    */
   select: vec4;
   /**
+   * §7.5's marks (2026-12-12): one colour per kind, so an arrow, a pen stroke and a lasso in one
+   * pane read as three things. The panes are dark in both of the app's themes, so one default each
+   * serves both; each is far from the crosshair, gizmo, measurement and ring colours in a channel.
+   */
+  arrow: vec4;
+  pen: vec4;
+  lasso: vec4;
+  /**
    * The pane clear colour, forwarded to `Scene.background`.
    *
    * Imaging convention keeps this dark in **both** of the app's themes; it is a theme field rather
@@ -88,6 +96,11 @@ export const DEFAULT_OVERLAY_THEME: OverlayTheme = {
   // gizmo in G, the magenta measurement in R. Appended 2026-08-30; nothing draws it by default, so
   // §11's goldens are unmoved.
   select: [0.55, 0.35, 1, 1],
+  // Orange, green and coral (2026-12-12). Nothing draws them unless a scene has marks, so §11's
+  // goldens are unmoved.
+  arrow: [1, 0.55, 0.1, 1],
+  pen: [0.3, 0.9, 0.3, 1],
+  lasso: [1, 0.3, 0.3, 1],
   background: [0.04, 0.05, 0.07, 1],
 };
 
@@ -109,6 +122,9 @@ export function resolveOverlayTheme(
     gizmoHot: pick('gizmoHot'),
     measure: pick('measure'),
     select: pick('select'),
+    arrow: pick('arrow'),
+    pen: pick('pen'),
+    lasso: pick('lasso'),
     background: pick('background'),
   };
 }

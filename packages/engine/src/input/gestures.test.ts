@@ -303,3 +303,15 @@ describe('GestureMachine: a click is a press that did not travel (§7.5, 2026-12
     expect(m.up(3)).toEqual([]);
   });
 });
+
+describe('the mark tools’ stroke (2026-12-12)', () => {
+  it('a 2D left press an armed tool takes is a stroke; §7.5’s reserved presses are not', () => {
+    expect(resolveGesture(0, mods(), false, { overStroke: true })).toBe('stroke');
+    expect(resolveGesture(0, mods({ shift: true }), false, { overStroke: true })).toBe('opacity');
+    expect(resolveGesture(0, mods({ space: true }), false, { overStroke: true })).toBe('pan');
+    expect(resolveGesture(0, mods({ meta: true }), false, { overStroke: true })).toBeNull();
+    expect(resolveGesture(2, mods(), false, { overStroke: true })).toBe('windowLevel');
+    // The 3D pane behaves as if nothing were armed.
+    expect(resolveGesture(0, mods(), true, { overStroke: true })).toBe('orbit');
+  });
+});

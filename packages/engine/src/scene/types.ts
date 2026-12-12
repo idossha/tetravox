@@ -1271,6 +1271,33 @@ export interface Scene {
    * taken in disappearing ink.
    */
   measurements: Measurement[];
+  /** §7.5's annotation marks (2026-12-12): arrows, pen strokes and lassos. Newest last. */
+  marks: Mark[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Marks — the Annotate menu's arrow, pen and lasso (2026-12-12). Additive; ARCHITECTURE §4.5 / §7.5.
+// ---------------------------------------------------------------------------------------------
+
+export type MarkId = string;
+
+/**
+ * A freehand annotation drawn in a 2D pane, in **world RAS millimetres** like a `Measurement`.
+ *
+ * `points` is `[tail, head]` for `'arrow'`, an open polyline for `'pen'` and a closed one for
+ * `'lasso'` (the last point joins the first). Every point lies on the plane the mark was drawn on,
+ * whose unit `normal` is kept so a 2D pane shows the mark only when it is on that plane and so a
+ * lasso's area is taken in that plane. Named `marks` because `Scene.annotations` is the chrome.
+ */
+export interface Mark {
+  id: MarkId;
+  kind: 'arrow' | 'pen' | 'lasso';
+  points: vec3[];
+  normal: vec3;
+  /** An arrow's label, in the overlay font's charset. Absent = none. */
+  text?: string;
+  /** The pane it was drawn in. */
+  viewId?: ViewId;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1400,6 +1427,8 @@ export interface ViewSpec {
    * additive rule a frozen file is changed under (§12.3).
    */
   measurements?: Measurement[];
+  /** §4.5's marks (2026-12-12) — optional, absent means **none**; written only when there are some. */
+  marks?: Mark[];
   /**
    * §13's per-module state blocks, keyed by module id — optional, and absent means **none**
    * (2026-08-30, see `docs/DECISIONS.md`).

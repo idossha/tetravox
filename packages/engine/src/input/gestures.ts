@@ -38,7 +38,9 @@ export type GestureKind =
    * `render/passes`, and a kind that changed position in the list would change nothing at all —
    * which is exactly why this note is here rather than in a commit message.
    */
-  | 'point';
+  | 'point'
+  /** 2D left-drag while an annotation tool is armed: draw the mark (2026-12-12). Appended. */
+  | 'stroke';
 
 export interface Modifiers {
   shift: boolean;
@@ -71,6 +73,8 @@ export interface GestureTargets {
   overGizmo?: boolean;
   /** §13's point tool is armed in `select` mode and a point is under the press (2D panes only). */
   overPoint?: boolean;
+  /** An annotation tool is armed and takes this press (2D panes only; 2026-12-12). */
+  overStroke?: boolean;
 }
 
 /**
@@ -109,6 +113,8 @@ export function resolveGesture(
   // before the `space` test below rather than inside it, so `space`+drag over a contact still pans
   // the pane. Those three are §7.5's, and a new tool does not get to quietly take them.
   if (button === 0 && !mods.space && over.overPoint === true) return 'point';
+  // Annotation tools (2026-12-12), behind the same three §7.5 reservations as the point tool.
+  if (button === 0 && !mods.space && over.overStroke === true) return 'stroke';
   if (button === 0) return mods.space ? 'pan' : 'cursor';
   if (button === 1) return 'pan';
   if (button === 2) return 'windowLevel';

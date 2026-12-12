@@ -820,6 +820,17 @@ export interface Scene {
   transparency: { mode: 'twoPhase' | 'sorted' | 'peel'; peelLayers?: number };
   quality: QualityLevel;
   measurements: Measurement[];                      // §7.5's measure tool
+  marks: Mark[];                                    // §7.5's arrow / pen / lasso (2026-12-12)
+}
+
+/** An annotation drawn in a 2D pane (2026-12-12). World RAS mm; every point on the plane of `normal`. */
+export interface Mark {
+  id: MarkId;
+  kind: 'arrow' | 'pen' | 'lasso';
+  points: vec3[];                                   // arrow: [tail, head]; pen: open; lasso: closed
+  normal: vec3;                                     // unit normal of the plane it was drawn on
+  text?: string;                                    // an arrow's label, in the overlay font's charset
+  viewId?: ViewId;
 }
 ```
 
@@ -830,6 +841,13 @@ must persist through save/load. So it is a field on `Scene`, serialised by §4.6
 millimetres**: a 2D click becomes one through `paneToWorld` (the pointer ray ∩ that pane's derived plane), a
 3D click through §7.2.3's `pick`. A screen-space measurement scaled by `mmPerPx` would be right only for a
 point that happens to lie on the plane it was clicked in, and silently wrong for every 3D pick.
+
+**A mark is scene state for the same reasons** (2026-12-12): an arrow with a label, a freehand pen stroke, or a
+closed lasso, drawn by dragging in a 2D pane (§7.5) and named `marks` because `annotations` is the chrome
+toggles. Its points are world RAS mm on the plane of the pane it was drawn in, and it keeps that plane's
+`normal`, so a 2D pane draws it only when its own plane is that plane (normals parallel, every point within
+`MEASURE_SLAB_MM`) and a lasso's area is the shoelace sum in that plane's own 2D coordinates
+(`derived/marks.ts`). It is a vector outline only: a lasso never makes a voxel mask.
 
 `Scene` is the **runtime** graph: it holds TypedArrays, GPU handles and worker handles, and is *not*
 JSON-serialisable. GL objects live in an engine-private map keyed by `DatasetId`, declared in
@@ -890,6 +908,7 @@ export interface ViewSpec {
   transparency: Scene['transparency'];
   theme?: 'system' | 'light' | 'dark';   // v2, optional — the app's, not the engine's
   measurements?: Measurement[];          // v2, optional: absent = NONE, never "keep what the live scene had"
+  marks?: Mark[];                        // 2026-12-12, optional: absent = NONE; written only when non-empty
   extensions?: Record<string, { module: string; version: number;   // §13 module blocks, optional, absent = NONE.
                                 moduleVersion: string; data: unknown }>;  // written by the APP, like `theme`
 }
@@ -905,6 +924,12 @@ points layer's `labels` and `lineSegments` are re-derived from the parsed `.geo`
 `lineSegments` is a `Float32Array`, which `JSON.stringify` turns into `{"0":…}`, so persisting it would write
 megabytes that restore garbage. Everything the *user* chose about a points layer is persisted. `measurements`
 is the opposite case: it is plain JSON, there is nothing to re-derive it from, and it is written as-is.
+
+**`marks` (2026-12-12)** is plain JSON like `measurements`, with two differences. `serialize()` leaves the key
+out when there are none, so a scene without marks saves byte-for-byte as before. And `applyViewSpec` reads it
+through `readMarks`, which drops any entry that is not well formed (unknown kind, too few points, a non-finite
+coordinate, no normal), because a file is untrusted and one bad entry must not cost the load. An older build
+ignores the key: the scene opens without its marks, and re-saving from that build drops them.
 
 **Per-layer fields ride the spread, and that is a guarantee, not an accident** (2026-08-30). `serializableLayer`
 is `{ ...layer }` minus the two derived points fields and plus the JSON forms of `threshold` /
@@ -1075,6 +1100,9 @@ export interface EngineEvents {
   datasets: Dataset[];
   measurements: Measurement[];
   pointTool: PointToolEvent;                     // §13's point tool did something (2026-08-30)
+  marks: Mark[];                                 // 2026-12-12: Scene.marks changed
+  arrowLabel: { viewId: ViewId; x: number; y: number } | null;   // an arrow waits for its label at its tail
+                                                 //   (CSS px from the canvas top-left); null once done
   progress: LoadProgress;
   frame: { viewId: ViewId; cpuMs: number; gpuMs?: number; quality: QualityLevel['name'] };
   quality: QualityLevel;
@@ -1148,6 +1176,13 @@ export interface Engine {
   removeMeasurement(id: MeasurementId): void;
   cancelMeasurement(): void;                    // Esc — drops the gesture, keeps what is placed
 
+  setMarkTool(kind: Mark['kind'] | null): void; // 2026-12-12: arrow / pen / lasso; a 2D drag draws it.
+  markTool(): Mark['kind'] | null;              //   Arming displaces measure + point tool; null disarms
+  addMark(spec: NewMark): Mark;                 //   only a mark tool. The engine assigns the id.
+  removeMark(id: MarkId): void;
+  cancelMark(): void;                           // Esc — drops the stroke, or the arrow awaiting its label
+  commitArrow(text: string): Mark | null;       // the arrow awaiting its label, with `text` ('' = none)
+
   setPointTool(spec: PointToolSpec | null): void;   // §13; arming disarms measure mode and vice versa,
                                                 //   materialises `p<index>` ids, and null clears + emits 'cleared'
   pointTool(): PointToolSpec | null;
@@ -1206,6 +1241,14 @@ pixels in, `{ viewId, is3D, x, y, width, height }` pane-local device pixels out,
 not a second implementation of §4.5's viewport arithmetic. Without it an embedded host must guess the active
 pane, which is wrong in every layout with more than one. The rings the tool shows are `DrawInput.pointSelection`/`pointHot` (§7.2), which are *not* on this
 facade: a ring is not something the UI does.
+
+**The mark members (2026-12-12) are measure mode's shape plus one hand-off.** The engine owns the tool and turns
+the drag into world points; the label of an arrow is typed into a DOM field the **app** owns, because the
+engine draws nothing outside the canvas. So a finished arrow drag is not yet a mark: the engine keeps it as a
+draft, emits `arrowLabel` with where its tail is on the canvas, and the host answers with `commitArrow(text)`
+or `cancelMark()`. `addMark` is the programmatic twin, as `addMeasurement` is. The `marks` event is its own for
+`measurements`' reason, and a `PointToolEvent.reason` of `'mark'` says an annotation tool displaced the point
+tool.
 
 `attachFsaverage` composes three §6.5 ops — `vertices` on the fsaverage sphere, `sphereMap` on the subject's,
 `vertices` on the fsaverage surface — and caches all three, so a second surface of the same hemisphere costs
@@ -2710,6 +2753,13 @@ Rules:
      `A-Z 0-9 .,:-+/()` alphabet has. A segment's label is lifted off its midpoint; an **angle's** is pushed
      out along the **bisector**, the direction furthest from both arms, because a label lifted straight up
      from a vertex whose arm also goes straight up is drawn over that arm.
+   * **Marks** (2026-12-12) follow the measurements' rule — every mark in the 3D pane, and in a 2D pane only
+     those drawn on that pane's plane (normals parallel and every point within `MEASURE_SLAB_MM`) — and the
+     same quad segments. An arrow has a filled head and its label off the tail, away from the head, in the
+     user's case (exact text); a pen stroke has square joints; a lasso is closed and labelled with its area
+     as `<n> MM^2` at its vertices' mean. Each kind has its own `OverlayTheme` colour (`arrow`, `pen`,
+     `lasso`), one default each because the panes are dark in both themes. The font gained `? ! < > = % # '`
+     (appended cells, so every older glyph is unchanged).
    * **`PointsLayer.labels`** are *text at a world position* — a Gmsh `T3`, `E001` above the electrode it
      names. There is no 3D-text geometry: the anchor is projected through the pane's own view-projection and
      the string is drawn as flat overlay glyphs with the standard halo. **They are NOT occlusion-tested** —
@@ -3254,8 +3304,20 @@ Input (Freeview-like):
     test, so a drawn ghost is hot and shows `grab` too: the picture must not say "not clickable" about a
     press that selects. A user who
     is not editing points pays one property read per move, so §8's 16 ms hover budget is untouched.
+* **Mark tools** (2026-12-12; §8's Annotate menu, keys `w` arrow, `b` pen, `l` lasso, each a toggle like `m`).
+  While one is armed, a left drag in a **2D** pane draws instead of moving the cursor; the 3D pane behaves as if
+  nothing were armed. The drag is a `'stroke'` gesture in `input/gestures.ts`, offered only the presses
+  `pointToolTakesPress` offers the point tool, so `Shift`, `space` and `⌘`/`Ctrl` keep their §7.5 meanings.
+  A pen or lasso stroke keeps a move only once it is `STROKE_STEP_PX` (2 CSS px) from the last one, and on
+  release is decimated in screen space (Ramer–Douglas–Peucker at 1 CSS px, the tolerance doubled until at
+  most 400 points remain); a lasso closes on release. An arrow is press at the tail, release at the head, then
+  a label typed in the app's field (Enter keeps, `Esc` drops the whole arrow); one shorter than 4 CSS px, or
+  a pen or lasso with too few points or no area, was a click and leaves nothing. `Esc` drops the stroke in
+  progress, in the engine's keydown beside measure mode's. The tool stays armed after each stroke. Arming
+  one displaces measure mode and the point tool (`cleared` reason `'mark'`), and `setMarkTool(null)` disarms
+  only a mark tool.
 * Keys: `r` reset view, `1..6` presets, `c` toggle crosshair, `x` cycle layout, `o` orthographic, `m`
-  measure, `Esc` cancel a measurement, `[`/`]` cycle the active layer, `v` toggle its visibility,
+  measure, `w`/`b`/`l` arrow/pen/lasso, `Esc` cancel a measurement or a mark, `[`/`]` cycle the active layer, `v` toggle its visibility,
   `Shift+drag` its opacity, `Ctrl+↑/↓` reorder it, `,`/`.` step the active volume layer's 4D index (each step
   is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`).
 * Cut plane: sliders (normal preset + free normal + offset) and a draggable gizmo.
@@ -3321,10 +3383,15 @@ right column. **Status bar** along
 the bottom, with each active extension's cell **before** the per-dataset cells.
 
 **Annotation tools live behind one `Annotate ▾` menu** (2026-12-12), never a button each: a row per tool
-(today only `Distance / angle`, `M` — measure mode), with its key hint. While a tool is armed the trigger is
+(`Distance / angle`, `M` — measure mode — and the mark tools below), with its key hint. While a tool is armed the trigger is
 on and names it (`Measure ▾`); `Esc` behaves as the tool defines. The centre cluster already fills its row at
 1440 px and wraps at the 960 px floor, so a control per tool would grow the header (§13.3); `measure.spec.ts`
 pins the row count idle and armed at both sizes.
+
+Since 2026-12-12 the menu holds four tools — `Distance / angle` (`M`), `Arrow + label` (`W`), `Pen` (`B`),
+`Lasso` (`L`) — and a last row, **Clear all…**, which asks through the app's confirm dialog and then deletes
+every mark and measurement (disabled when there are none). There is no undo for a mark: the app has no core
+undo stack (only extensions keep one), so a mark is removed by its row's ✕.
 
 The theme is **not** a toolbar control: `system`/`light`/`dark` live in the settings dialog's Appearance tab
 (directed task: toolbar consolidation, 2026-08-28), so `⚙` is the single home for every standing preference
@@ -3373,6 +3440,10 @@ the cursor on the segment's midpoint (an angle's **vertex**), which is all it ta
 arrive at it together. The value is formatted by the **engine**'s `formatMeasurementHtml`, the same
 arithmetic the overlay label comes from: two answers to "how long is it" is the one failure a measurement
 tool cannot have. The panel renders nothing while the mode is off and nothing has been placed.
+
+**Marks panel** (2026-12-12, directly below): one row per `Scene.marks` entry — its kind, an arrow's label, a
+lasso's area in mm² (the engine's `formatMarkAreaHtml`, the overlay's arithmetic) or a pen's point count — and
+a delete. It renders nothing while no mark tool is armed and nothing has been drawn.
 
 **Colour bars** (required in screenshots): one per visible scalar layer — colormap, numeric ticks at the
 scale endpoints and at `mid` for heat, the threshold cut drawn as a notch, the field name, and units from
@@ -3727,6 +3798,7 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Points ghost | A points layer at `offPlaneOpacity: 0.6` over a **known** slice pixel: the off-slice point's pixel is `src·0.6 + dst·0.4` of the layer colour over the tag colour, computed from first principles, and the SAME source over the background where the fixture hides its other tag — so a "ghost" implemented as a fixed dimmed colour passes the first and fails the second. Absent, the same point draws nothing at all. `shape: 'dot'` ghosts at its constant 4 px radius at two zooms an order apart |
 | Point selection ring | The ring's **radius is measured off the framebuffer**, the way the scale bar's length is: every pixel of `OverlayTheme.select` around the point is `disc + 2 px` from its centre, for an on-slice disc and for a ghosted one (which has no cross-section, so only its full radius can produce a ring). A culled point and a stale index draw **no** ring, and a hover ring that names the selected point is dropped |
 | Names as labels | `labelSource: 'names'` drawn and **decoded back out of the framebuffer** with §11's glyph matcher; with `labelSource` absent the same layer decodes its `labels` array instead. A ghosted point's disc is drawn and its name is not, which is the 2D-rule divergence §4.4 and §7.2 state |
+| Mark tools | `marks.spec.ts`: real drags in an axial pane of `vol_asym.nii`. The stroke colour is at named pixels along a pen stroke, a lasso's four sides and an arrow's shaft and head, and **absent** one slice off; the lasso's area equals `300·240·mmPerPx²` from the pane geometry, and its label, decoded from the framebuffer, prints that number; the arrow's label decodes to the text committed; pen and lasso are drawn in the 3D pane; a two-run pen stroke keeps ≤ 4 points. Golden `scene-marks` |
 | Point tool | The drag is asserted as an identity derived from §3 rather than from the engine: a 40 px drag moves the contact `40 · mmPerPx ± 0.05 mm`, the same claim §11 makes of the measurement tool from the other side. Around it, the grammar: in `place` mode **every** click appends (three clicks, three points, none of them a hit test); in `select` mode a press at 0.9 r grabs and one at 1.1 r + the 8 px floor does not; exactly **one** `dragEnd` per drag from each of the three gesture exits, `pointercancel` included; the selection survives an `updateLayer` that replaces `points` and is `cleared` when its id is not in the new array; `Esc` walks `place` → `select` → off; and arming the point tool turns measure mode off |
 | Bounded local reads | `sampleVoxelBox` / `peakCentroid` against **numpy twice**: on `testdata/ct_shafts.nii.gz` (three depth electrodes, 3.5 mm pitch, anisotropic spacing so the per-axis half-extent differs, `HU + 1024` on disk so a forgotten `scl_inter` is off by exactly 1024) through `testdata/manifest.json`, and on `m2m_ernie/T1.nii.gz` through `scripts/refvalues/voxelbox_refvalues.json`. Box `ijk0`/`dims`/min/max/sum plus five spot values a transposed window cannot reproduce; the centroid to 1e-4 mm; and the property numpy cannot check — a click 0.8 mm off a contact lands within 0.15 mm of it. Two cases exist for the **parity** rule alone: `off-toward-neighbour`, a mislocalised click where Slicer's `rad_vox` and `ceil` answer 0.86 mm apart, and `default-radius`, the one T1 query with a non-integer radius (on 1 mm spacing every integer radius makes the two rules agree) |
 

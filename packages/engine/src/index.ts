@@ -132,6 +132,16 @@ export {
   pointsNeeded,
 } from './derived/measure';
 
+/** Mark arithmetic and the label charset (2026-12-12), for §8's marks panel and arrow field. */
+export {
+  decimateStroke,
+  formatMarkArea,
+  formatMarkAreaHtml,
+  polygonAreaMm2,
+} from './derived/marks';
+export { filterToFont } from './render/font';
+export { readMarks } from './scene/serialize';
+
 /**
  * §4.3's **bounded local reads** (2026-08-30) — the neighbourhood arithmetic §13's point tools snap
  * with.
