@@ -700,9 +700,10 @@ async function cardPixels(
 /**
  * §4.7: a card identifies its layer. The review scene — a volume, a head mesh at opacity 0.35 and
  * two eight-point `.geo` sets near the same positions, the second restyled and hidden in the layer
- * panel — once showed the second set's card empty: the shot drew the layer through its own eye.
+ * panel — once showed the second set's card empty (the shot drew the layer through its own eye) and
+ * the mesh as a dim blob (drawn at its opacity on black).
  */
-test('Compare cards: every layer is drawn on its card, eye off or not', async () => {
+test('Compare cards: every layer is drawn on its card, eye off or not, at full opacity', async () => {
   const target = test.info().project.name as LaunchTarget;
   const unavailable = target === 'packaged' ? packagedUnavailable() : null;
   test.skip(unavailable !== null, unavailable ?? '');
@@ -756,6 +757,12 @@ test('Compare cards: every layer is drawn on its card, eye off or not', async ()
     const red = await cardPixels(page, ids['placed.geo']!, 'red');
     expect(yellow.n, 'planned (yellow) pixels').toBeGreaterThanOrEqual(24);
     expect(red.n, 'placed (red, eye off) pixels').toBeGreaterThanOrEqual(24);
+    // §4.7: the mesh's card ignores its 0.35 opacity. Composited at 0.35 over the background (sRGB
+    // ≈ [10, 13, 18], luminance 12.6) no pixel could exceed 0.35 · 255 + 0.65 · 12.6 ≈ 97, so a
+    // mean above that over the mesh's pixels is only reachable at full opacity.
+    const meshLit = await cardPixels(page, ids['mesh_v2_binary.msh']!, 'lit');
+    expect(meshLit.n, 'mesh pixels in its card').toBeGreaterThan(1000);
+    expect(meshLit.meanLum, 'mean luminance of the mesh in its card').toBeGreaterThan(97.4);
     // The eye is the user's and stays off.
     expect(
       await page.evaluate(

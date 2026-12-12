@@ -2710,11 +2710,11 @@ export class TetravoxEngine implements Engine, PointerHost {
     const viewId = layer.kind === 'volume' && axial !== undefined ? axial.id : scene.view3d.id;
     const k = viewId === scene.view3d.id ? 1 : THUMB_SUPERSAMPLE;
     const savedProj = this.#lastViewProj.get(viewId);
-    // A card identifies its layer, so it is drawn even with its eye off (§4.7). The swap is silent
-    // and the original object goes back, so the strip sees no layer change.
-    const shown = !layer.visible;
+    // A card identifies its layer, so it is drawn even with its eye off and at full opacity (§4.7).
+    // The swap is silent and the original object goes back, so the strip sees no layer change.
+    const shown = !layer.visible || layer.opacity < 1;
     try {
-      if (shown) this.#putLayer({ ...layer, visible: true });
+      if (shown) this.#putLayer({ ...layer, visible: true, opacity: 1 });
       this.#thumbnailing = true;
       this.#store.replaceAnnotations(
         screenshotAnnotations({

@@ -145,6 +145,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 - **A hidden layer's Compare picture is no longer blank.** A layer you had hidden with its eye — an electrode set
   you were not looking at, say — showed an empty picture in the Compare strip; its picture now shows the layer, and
   the layer stays hidden in the panes until you drop it on one.
+- **A see-through layer's Compare picture is readable.** A head mesh set to 35 % opacity showed as a dim blob on
+  black in the Compare strip; every picture now shows its layer fully opaque, since it is there to tell the layers
+  apart. The layer keeps its opacity in the panes and the 3D view.
 
 ## [0.8.2] - 2026-11-07
 
