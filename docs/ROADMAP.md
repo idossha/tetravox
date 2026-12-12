@@ -187,6 +187,16 @@ macOS, with the packaging matrix carried in the workflow.
 - macOS signing is live in `release.yml`; in-app updates (ARCHITECTURE §12.4) ride on it since 2026-08-31.
 
 
+### Job schema: what the clinical viewing tools still cannot be told (2026-12-12)
+
+`docs/AUTOMATION.md` §2.3 documents what a job can set. Not yet reachable from a job file:
+
+- drawing a mark (arrow, pen, lasso) — a job opens a scene that carries `marks` instead;
+- a Compare pane's own opacity for an added layer, or a hand-made `SliceView.layerDisplay` — `show` takes only
+  the named looks;
+- a `sweep` through a Compare pane (the validator accepts `axial`, `coronal`, `sagittal`), or through an
+  unlinked pane's own point.
+
 ### 2026-09-04 — View controls and screenshot layout (§7.5, §8)
 
 - Direct anatomical slice buttons; 3D+1 retired from the UI with legacy-scene migration to 1+3.

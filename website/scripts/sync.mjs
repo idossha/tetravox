@@ -226,6 +226,7 @@ for (const page of DOC_PAGES) {
 const GUIDE_PAGES = [
   { heading: 'Opening data & formats', slug: 'opening-data' },
   { heading: 'The panes', slug: 'panes' },
+  { heading: 'Compare', slug: 'compare' },
   { heading: 'Volume layers', slug: 'volume-layers' },
   { heading: 'Atlases & regions', slug: 'atlases-regions' },
   { heading: 'Meshes', slug: 'meshes' },
@@ -234,7 +235,7 @@ const GUIDE_PAGES = [
   { heading: 'Isosurfaces', slug: 'isosurfaces' },
   { heading: 'Vector fields', slug: 'vector-fields' },
   { heading: 'Points & electrodes', slug: 'points-electrodes' },
-  { heading: 'Measurements', slug: 'measurements' },
+  { heading: 'Measurements & annotations', slug: 'measurements' },
   { heading: 'Extensions', slug: 'extensions' },
   { heading: 'sEEG contacts', slug: 'seeg-contacts' },
   { heading: 'Coordinates', slug: 'coordinates' },
