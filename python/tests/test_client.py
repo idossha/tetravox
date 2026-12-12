@@ -123,6 +123,69 @@ class TestJobDocument(unittest.TestCase):
             Job(files=["/a.nii"]).to_dict()  # no actions
 
 
+FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "clinical-viewing.job.json")
+
+
+class TestClinicalViewing(unittest.TestCase):
+    """Compare, looks, pane links, slab, volume render, hidden annotations (2026-12-12).
+
+    The expected document is `fixtures/clinical-viewing.job.json`, written by hand from
+    `docs/AUTOMATION.md` §2.3 rather than by this client; `packages/app/src/main/job.test.ts` runs the
+    app's own validator over the same file, so the two ends of the contract check one document.
+    """
+
+    def test_client_builds_the_documented_clinical_job(self) -> None:
+        raycast = {
+            "mode": "composite",
+            "scale": {"kind": "linear", "lo": 150, "hi": 1500},
+            "opacity": {"lo": 200, "hi": 1000, "max": 0.2},
+        }
+        job = (
+            Job(files=["/data/ct.nii.gz", "/data/T1.nii.gz"], window=(1600, 900))
+            .set(layout="compare")
+            .set(view="compare-a", mode="axial", show=[("ct.nii.gz", "brain")])
+            .set(view="compare-b", mode="axial", show=[{"layer": "ct.nii.gz", "look": "bone"}, "T1.nii.gz"])
+            .set(view="compare-b", linked=False)
+            .set(view="compare-a", view_cursor=(0, -10, 20))
+            .set(layer="T1.nii.gz", patch={"slab": {"mode": "max", "thicknessMm": 10}})
+            .set(layer="ct.nii.gz", patch={"raycast": raycast})
+            .set(annotations={"marks": False})
+            .screenshot("compare", background="black", crosshair=True, orientation_cube=True)
+        )
+        with open(FIXTURE, encoding="utf-8") as handle:
+            self.assertEqual(job.to_dict(), json.load(handle))
+
+    def test_a_show_entry_without_a_look_is_a_bare_selector(self) -> None:
+        action = Job(files=["/a.nii"]).set(view="compare-a", show=[{"layer": 1}, 0]).to_dict()["actions"][0]
+        self.assertEqual(action["show"], [{"layer": 1}, 0])
+
+    def test_refuses_what_the_schema_refuses_before_launching(self) -> None:
+        cases = {
+            "unknown look 'lung'": lambda j: j.set(view="compare-a", show=[("ct.nii.gz", "lung")]),
+            "layer must be an index or a name": lambda j: j.set(view="compare-a", show=[{"layer": True}]),
+            "expected a layer index or name": lambda j: j.set(view="compare-a", show=[{"look": "bone"}]),
+            "unknown mode 'oblique'": lambda j: j.set(view="compare-b", mode="oblique"),
+            "need view='compare-a'": lambda j: j.set(view="axial", show=[0]),
+            "cannot go with view_cursor": lambda j: j.set(view="axial", linked=True, view_cursor=(0, 0, 0)),
+        }
+        for message, build in cases.items():
+            with self.subTest(message), self.assertRaises(JobError) as caught:
+                build(Job(files=["/a.nii"]))
+            self.assertIn(message, str(caught.exception))
+
+    def test_orientation_cube_reaches_every_capture_include(self) -> None:
+        job = (
+            Job(files=["/a.nii"])
+            .screenshot("a", orientation_cube=True)
+            .orbit("o", orientation_cube=False)
+            .tween("t", orbit={"degrees": 30}, orientation_cube=True)
+        )
+        self.assertEqual(
+            [a["include"] for a in job.to_dict()["actions"]],
+            [{"orientationCube": True}, {"orientationCube": False}, {"orientationCube": True}],
+        )
+
+
 class TestFindApp(unittest.TestCase):
     def test_an_explicit_path_that_does_not_exist_is_an_error_naming_it(self) -> None:
         with self.assertRaises(JobError) as caught:

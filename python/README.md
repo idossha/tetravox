@@ -26,6 +26,33 @@ Set `TETRAVOX_APP` if the app is not in `/Applications` (macOS) or on `PATH`. Th
 the preset table and the dev-build recipe are in [`docs/AUTOMATION.md`](../docs/AUTOMATION.md).
 Runnable examples are in [`examples/capture/`](../examples/capture).
 
+## Reading a scan: Compare, looks, slab, volume render
+
+`set` reaches the clinical viewing tools. A Compare pane takes `mode` and `show`, and a `show` entry
+`(layer, look)` shows that volume in one of the Compare strip's looks (`tetravox.job.LOOKS`: `brain`,
+`soft-tissue`, `bone`, `bone-mip`, `contrast`, `hot`) in that pane only. The volume editor's settings
+are layer patches in the app's own vocabulary:
+
+```python
+from tetravox import Job
+
+result = (
+    Job(files=[ct], window=(1600, 900))
+    .set(layout="compare", cursor=(6, -10, 10))
+    .set(view="compare-a", mode="axial", show=[(ct_name, "brain")])
+    .set(view="compare-b", mode="coronal", show=[(ct_name, "bone-mip")])
+    .set(view="compare-b", linked=False)             # hold this pane on its own slice
+    .set(layer=ct_name, patch={"slab": {"mode": "max", "thicknessMm": 10}})
+    .set(layer=ct_name, patch={"raycast": {"mode": "mip"}})
+    .set(annotations={"marks": False})               # hide marks and measurements, as `h` does
+    .screenshot("compare.png", view="grid", background="black")
+    .run("figures/")
+)
+```
+
+`ct_name` is the layer's name — the file name, `"CT_Philips.nii.gz"`. The patch shapes, with the numbers each
+CT look uses, are in [`docs/AUTOMATION.md`](../docs/AUTOMATION.md) §2.3.
+
 ## Modules
 
 A **module** is a first-party tool inside the app with its own panel, keys and files — the sEEG
@@ -72,3 +99,7 @@ python -m unittest discover -s python/tests
 
 The end-to-end half runs one of `examples/capture/` against a real build and **skips** when there is
 no app (`TETRAVOX_APP`) or no data (`scripts/fetch-data.sh`).
+
+`tests/fixtures/clinical-viewing.job.json` is a job written by hand from the schema: `test_client.py`
+asserts the client builds exactly that document, and `packages/app/src/main/job.test.ts` runs the app's own
+validator over the same file.

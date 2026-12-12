@@ -163,7 +163,8 @@ export interface SetAction {
   radiological?: boolean;
   /** Refit the named view to the scene bounds (§4.7 `resetView`). */
   reset?: boolean;
-  annotations?: IncludeSpec;
+  /** The scene's chrome; `marks: false` hides every mark and measurement, as the `h` key does. */
+  annotations?: IncludeSpec & { marks?: boolean };
   /** A Compare pane's orientation (§4.5); `view` must be `compare-a` or `compare-b`. */
   mode?: (typeof SLICE_MODES)[number];
   /**
@@ -584,7 +585,8 @@ class Errors {
       this.push(path, `must be one of ${allowed.join(', ')}`);
     }
   }
-  include(path: string, value: unknown): void {
+  /** `extra`: keys only a `set`'s scene-wide `annotations` takes (`marks`, the `h` key's switch). */
+  include(path: string, value: unknown, extra: readonly string[] = []): void {
     if (value === undefined) return;
     if (!isBag(value)) {
       this.push(path, 'must be an object');
@@ -597,6 +599,7 @@ class Errors {
       'cornerInfo',
       'scaleBar',
       'orientationCube',
+      ...extra,
     ];
     for (const [key, v] of Object.entries(value)) {
       if (!keys.includes(key))
@@ -909,7 +912,7 @@ function validateAction(
       }
       errors.boolean(`${path}.radiological`, action['radiological']);
       errors.boolean(`${path}.reset`, action['reset']);
-      errors.include(`${path}.annotations`, action['annotations']);
+      errors.include(`${path}.annotations`, action['annotations'], ['marks']);
       errors.enum(`${path}.mode`, action['mode'], SLICE_MODES);
       const show = action['show'];
       const selector = (s: unknown): boolean => typeof s === 'number' || typeof s === 'string';

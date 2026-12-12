@@ -87,6 +87,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   before; label volumes and tensor views have no slab. A slab is saved with the scene and can be set from a
   `--job` file's `set` patch (`"slab": { "mode": "max", "thicknessMm": 10 }`).
 
+- **Jobs and the Python client reach the new viewing tools.** A `--job` file's `set` can now hide every mark
+  and measurement with `"annotations": { "marks": false }`, as the **h** key does. The Python client's
+  `set(show=[...])` takes `("ct.nii.gz", "bone")` to show a volume in one of the Compare looks in that pane,
+  checks the look and the pane's `mode` before the app launches, and every capture method takes
+  `orientation_cube=`. `docs/AUTOMATION.md` shows the slab, volume render and surface as `set` patches. Jobs
+  written before are unchanged.
+
 ### Changed
 
 - **A scan's panel is one panel with a 2D part and a 3D part.** **2D** is everything about the slice panes — the

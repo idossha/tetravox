@@ -8,6 +8,7 @@
  * is a validator the user cannot act on.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WINDOW,
@@ -520,6 +521,36 @@ describe('the Compare layout (§4.5, 2026-12-12)', () => {
   it('takes a `{ layer, look }` entry in `show` (§4.5)', () => {
     const show = ['ct.nii.gz', { layer: 'ct.nii.gz', look: 'bone' }, { layer: 1 }];
     expect(validateJob(jobWith({ type: 'set', view: 'compare-a', show })).errors).toEqual([]);
+  });
+});
+
+describe('the Python client`s clinical-viewing job', () => {
+  // Hand-written from docs/AUTOMATION.md §2.3; python/tests/test_client.py asserts the client emits
+  // exactly this document, so the client and this validator are held to one file.
+  it('passes the validator unchanged', () => {
+    const fixture = readFileSync(
+      new URL('../../../../python/tests/fixtures/clinical-viewing.job.json', import.meta.url),
+      'utf8'
+    );
+    expect(validateJob(JSON.parse(fixture)).errors).toEqual([]);
+  });
+});
+
+describe('annotations hidden (§4.5 `Annotations.marks`, 2026-12-12)', () => {
+  it('takes `marks` in a `set``s scene-wide annotations, as the `h` key sets it', () => {
+    expect(validateJob(jobWith({ type: 'set', annotations: { marks: false } })).errors).toEqual([]);
+    expect(validateJob(jobWith({ type: 'set', annotations: { marks: 'no' } })).errors).toEqual([
+      'actions[0].annotations.marks: must be true or false',
+    ]);
+  });
+
+  it('keeps it out of a screenshot`s `include`, which has no such chrome', () => {
+    const errors = validateJob(
+      jobWith({ type: 'screenshot', out: 'a.png', include: { marks: false } })
+    ).errors;
+    expect(errors).toEqual([
+      'actions[0].include.marks: unknown key (expected colorbar, orientationLabels, crosshair, cornerInfo, scaleBar, orientationCube)',
+    ]);
   });
 });
 

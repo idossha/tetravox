@@ -631,6 +631,7 @@ export class JobRunner {
         ...(typeof annotations['orientationCube'] === 'boolean'
           ? { orientationCube: annotations['orientationCube'] }
           : {}),
+        ...(typeof annotations['marks'] === 'boolean' ? { marks: annotations['marks'] } : {}),
       });
     }
     engine.requestRender();
