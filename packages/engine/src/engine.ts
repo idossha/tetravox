@@ -37,6 +37,7 @@ import type {
   LabelCentroid,
   LoadProgress,
   NewLayer,
+  NewMark,
   NewMeasurement,
   PickResult,
   PointSelection,
@@ -78,6 +79,14 @@ import { isoKeyPrefix } from './layers/iso';
 import type { Iso3dLayerRuntime } from './layers/iso3d';
 import { DerivedStore } from './derived/store';
 import { nextMeasurementName } from './derived/measure';
+import {
+  ARROW_MIN_PX,
+  STROKE_STEP_PX,
+  STROKE_TOLERANCE_PX,
+  decimateStroke,
+  polygonAreaMm2,
+} from './derived/marks';
+import { filterToFont } from './render/font';
 import { readGlyphInstances } from './derived/glyph-readback';
 import type { GlyphInstance } from './derived/glyph-readback';
 import { VolumeLayerRuntime, buildLabelPalette } from './layers/volume';
@@ -202,6 +211,8 @@ import type {
   Layer,
   LayerId,
   mat4,
+  Mark,
+  MarkId,
   Measurement,
   MeasurementId,
   MeshDataset,
@@ -235,7 +246,10 @@ import type {
 type Listener = (payload: never) => void;
 
 /** §7.5's click-consuming tools; `TetravoxEngine.#armed` holds at most one. */
-type ArmedTool = { kind: 'measure' } | { kind: 'point'; spec: PointToolSpec };
+type ArmedTool =
+  | { kind: 'measure' }
+  | { kind: 'point'; spec: PointToolSpec }
+  | { kind: 'mark'; tool: Mark['kind'] };
 
 /**
  * The gizmo's ring radius, as a fraction of the scene's bounding-box diagonal.
@@ -440,6 +454,19 @@ export class TetravoxEngine implements Engine, PointerHost {
    */
   #measureDraft: { viewId: ViewId; points: vec3[]; id: MeasurementId | null } | null = null;
   #measureSeq = 0;
+  /**
+   * The mark being drawn (2026-12-12): its points in world mm and in pane-local device px (the
+   * decimation's space), the plane's normal, and `waiting` once an arrow is drawn and wants a label.
+   */
+  #markDraft: {
+    kind: Mark['kind'];
+    viewId: ViewId;
+    normal: vec3;
+    screen: [number, number][];
+    points: vec3[];
+    waiting: boolean;
+  } | null = null;
+  #markSeq = 0;
 
   /**
    * §13's point highlight: which point is selected, and which one the pointer is over.
@@ -2295,6 +2322,10 @@ export class TetravoxEngine implements Engine, PointerHost {
       // pass. `null` until something sets them, which is every frame this engine drew before today.
       pointSelection: this.#pointSelection,
       pointHot: this.#pointHot,
+      markDraft:
+        this.#markDraft === null
+          ? null
+          : { kind: this.#markDraft.kind, points: this.#markDraft.points },
     };
   }
 
@@ -3168,10 +3199,16 @@ export class TetravoxEngine implements Engine, PointerHost {
    */
   #arm(next: ArmedTool | null): void {
     const prev = this.#armed;
-    // Only measure mode displaces the point tool today; a new tool needs its own §4.7 reason.
-    if (prev?.kind === 'point' && next?.kind !== 'point') this.#disarmPointTool('measure');
+    // Each tool that displaces the point tool has its own §4.7 reason.
+    if (prev?.kind === 'point' && next?.kind !== 'point') {
+      this.#disarmPointTool(next?.kind === 'mark' ? 'mark' : 'measure');
+    }
     // Leaving measure mode abandons the gesture in progress (see `setMeasureMode`).
     if (prev?.kind === 'measure' && next?.kind !== 'measure') this.#measureDraft = null;
+    // Leaving a mark tool, or switching to another, drops the stroke in progress.
+    if (prev?.kind === 'mark' && (next?.kind !== 'mark' || next.tool !== prev.tool)) {
+      this.cancelMark();
+    }
     this.#armed = next;
     this.requestRender();
   }
@@ -3291,6 +3328,170 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Marks — the Annotate menu's arrow, pen and lasso (2026-12-12). §4.5, §4.7, §7.5, §8.
+  // -------------------------------------------------------------------------------------------
+
+  setMarkTool(kind: Mark['kind'] | null): void {
+    if (kind === null) {
+      // Disarming one tool never disarms another (§7.5).
+      if (this.#armed?.kind === 'mark') this.#arm(null);
+      return;
+    }
+    if (this.#armed?.kind === 'mark' && this.#armed.tool === kind) return;
+    this.#arm({ kind: 'mark', tool: kind });
+  }
+
+  markTool(): Mark['kind'] | null {
+    return this.#armed?.kind === 'mark' ? this.#armed.tool : null;
+  }
+
+  addMark(spec: NewMark): Mark {
+    let id: MarkId;
+    do {
+      this.#markSeq += 1;
+      id = `mark${this.#markSeq}`;
+    } while (this.#scene.marks.some((m) => m.id === id));
+    const text = spec.text === undefined ? '' : filterToFont(spec.text).kept;
+    const mark: Mark = {
+      id,
+      kind: spec.kind,
+      points: spec.points.map((p) => [p[0], p[1], p[2]] as vec3),
+      normal: [spec.normal[0], spec.normal[1], spec.normal[2]],
+      ...(text !== '' ? { text } : {}),
+      ...(spec.viewId !== undefined ? { viewId: spec.viewId } : {}),
+    };
+    this.#store.addMark(mark);
+    this.#emitMarks();
+    return mark;
+  }
+
+  removeMark(id: MarkId): void {
+    if (!this.#scene.marks.some((m) => m.id === id)) return;
+    this.#store.removeMark(id);
+    this.#emitMarks();
+  }
+
+  cancelMark(): void {
+    const draft = this.#markDraft;
+    if (draft === null) return;
+    this.#markDraft = null;
+    if (draft.waiting) this.#emit('arrowLabel', null);
+    this.requestRender();
+  }
+
+  commitArrow(text: string): Mark | null {
+    const draft = this.#markDraft;
+    if (draft?.waiting !== true) return null;
+    this.#markDraft = null;
+    this.#emit('arrowLabel', null);
+    return this.addMark({
+      kind: 'arrow',
+      points: draft.points,
+      normal: draft.normal,
+      text,
+      viewId: draft.viewId,
+    });
+  }
+
+  /** {@link PointerHost}: a mark tool is armed, so a 2D left drag draws. */
+  get markArmed(): boolean {
+    return this.#armed?.kind === 'mark';
+  }
+
+  /** {@link PointerHost}: a stroke is in progress or an arrow waits for its label — what `Esc` drops. */
+  get markPending(): boolean {
+    return this.#markDraft !== null;
+  }
+
+  /** {@link PointerHost}: the press of a stroke, pane-local device px. */
+  beginMark(viewId: ViewId, x: number, y: number): void {
+    const armed = this.#armed;
+    if (armed?.kind !== 'mark') return;
+    // A press while an arrow waits for its label keeps that arrow, unlabelled.
+    if (this.#markDraft?.waiting === true) this.commitArrow('');
+    const view = this.#store.view(viewId);
+    const world = this.worldAtScreen(viewId, x, y);
+    if (view === undefined || !isSliceView(view) || world === null) return;
+    this.#markDraft = {
+      kind: armed.tool,
+      viewId,
+      normal: [view.normal[0], view.normal[1], view.normal[2]],
+      screen: [[x, y]],
+      points: [world],
+      waiting: false,
+    };
+    this.requestRender();
+  }
+
+  /** {@link PointerHost}: one move of a stroke, in the latched pane. */
+  extendMark(viewId: ViewId, x: number, y: number): void {
+    const draft = this.#markDraft;
+    if (draft === null || draft.waiting || draft.viewId !== viewId) return;
+    const world = this.worldAtScreen(viewId, x, y);
+    if (world === null) return;
+    if (draft.kind === 'arrow') {
+      draft.screen = [draft.screen[0]!, [x, y]];
+      draft.points = [draft.points[0]!, world];
+    } else {
+      // Thin on the way in so the draft stays cheap; `endMark` decimates properly.
+      const last = draft.screen[draft.screen.length - 1]!;
+      if (Math.hypot(x - last[0], y - last[1]) < STROKE_STEP_PX * this.#dpr()) return;
+      draft.screen.push([x, y]);
+      draft.points = [...draft.points, world];
+    }
+    this.requestRender();
+  }
+
+  /**
+   * {@link PointerHost}: the stroke's release (`commit`) or its cancellation. A pen or lasso is
+   * decimated and stored; an arrow waits for its label (`arrowLabel`). A stroke too small to be one
+   * — a click — leaves nothing.
+   */
+  endMark(commit: boolean): void {
+    const draft = this.#markDraft;
+    if (draft === null || draft.waiting) return;
+    if (!commit) {
+      this.cancelMark();
+      return;
+    }
+    const dpr = this.#dpr();
+    if (draft.kind === 'arrow') {
+      const [tail, head] = draft.screen;
+      if (
+        head === undefined ||
+        Math.hypot(head[0] - tail![0], head[1] - tail![1]) < ARROW_MIN_PX * dpr
+      ) {
+        this.cancelMark();
+        return;
+      }
+      draft.waiting = true;
+      const rect = this.paneRect(draft.viewId);
+      this.#emit('arrowLabel', {
+        viewId: draft.viewId,
+        x: ((rect?.x ?? 0) + tail![0]) / dpr,
+        y: ((rect?.y ?? 0) + tail![1]) / dpr,
+      });
+      this.requestRender();
+      return;
+    }
+    this.#markDraft = null;
+    const keep = decimateStroke(draft.screen, STROKE_TOLERANCE_PX * dpr);
+    const points = keep.map((i) => draft.points[i]!);
+    const spec: NewMark = { kind: draft.kind, points, normal: draft.normal, viewId: draft.viewId };
+    const big =
+      draft.kind === 'pen'
+        ? points.length >= 2
+        : points.length >= 3 && polygonAreaMm2(points, draft.normal) > 0;
+    if (big) this.addMark(spec);
+    else this.requestRender();
+  }
+
+  #emitMarks(): void {
+    this.#emit('marks', [...this.#scene.marks]);
+    this.requestRender();
+  }
+
+  // -------------------------------------------------------------------------------------------
   // §13's point highlight (2026-08-30). The render half of point editing: which point wears the
   // selection ring and which wears the hover one.
   // -------------------------------------------------------------------------------------------
@@ -3396,7 +3597,7 @@ export class TetravoxEngine implements Engine, PointerHost {
    * tell `Esc` (put it back) from measure mode (do not) from a scene load (wait for the layer),
    * and before this it could only guess from the layer list one event later.
    */
-  #disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host'): void {
+  #disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'mark'): void {
     const tool = this.#pointTool;
     if (tool === null) return;
     // §13 (2026-08-30, review): a drag still in flight is **committed** on the way out, never
@@ -3935,6 +4136,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       throw new DOMException('Scene load cancelled', 'AbortError');
     this.#cancelSceneLoad?.();
     this.#disarmPointTool('load');
+    this.cancelMark();
     const spec = migrateViewSpec(input);
     const idMap = new Map<DatasetId, DatasetId>();
     const layerMap = new Map<LayerId, LayerId>();
@@ -4124,6 +4326,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       check();
       attachReady(true);
       this.#emit('measurements', [...this.#scene.measurements]);
+      this.#emit('marks', [...this.#scene.marks]);
       this.#emit('cursor', this.#scene.cursor);
       const failures = results.flatMap((result, index) =>
         result.status === 'rejected'

@@ -62,7 +62,8 @@ cube, colour bars and crosshair as toggleable chrome; light and dark themes.
 `sphere.reg` and an fsaverage subject are both on disk. Typed entry converts back in any of them.
 
 **Tools.** A measurement tool (distance and angle in world mm, drawn in every pane that contains its points,
-saved in the scene), a region panel for label volumes / mesh tags / annots, a histogram widget with draggable
+saved in the scene), annotation marks (an arrow with a label, a freehand pen and a lasso that reports its area,
+drawn in 2D panes, shown in 3D, saved in the scene), a region panel for label volumes / mesh tags / annots, a histogram widget with draggable
 window and threshold handles, and a screenshot dialog writing DPI into the PNG.
 
 **Extensions.** A first-party extension surface (§13): a docked panel slot in the right column with one active

@@ -18,7 +18,7 @@ export const CELL_W = 6;
 export const CELL_H = 8;
 
 /** Every character the chrome can draw. Anything else renders as a blank cell. */
-const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:-+/()^abcdefghijklmnopqrstuvwxyz_';
+const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:-+/()^abcdefghijklmnopqrstuvwxyz_?!<>=%#'";
 
 // One string per glyph: 7 rows of 5 characters, '1' = on. Validated by `font.test.ts`.
 const BITS: string[] = [
@@ -96,6 +96,15 @@ const BITS: string[] = [
   '00000000001000110001011110000101110', // y
   '00000000001111100010001000100011111', // z
   '00000000000000000000000000000011111', // underscore
+  // Appended 2026-12-12 for arrow labels; appending keeps every older cell where it was.
+  '01110100010000100010001000000000100', // question
+  '00100001000010000100001000000000100', // exclamation
+  '00010001000100010000010000010000010', // less-than
+  '01000001000001000001000100010001000', // greater-than
+  '00000000001111100000111110000000000', // equals
+  '11000110010001000100010001001100011', // percent
+  '01010010101111101010111110101001010', // hash
+  '00100001000100000000000000000000000', // apostrophe
 ];
 
 /** `char -> cell index`, built once. */
@@ -131,6 +140,20 @@ export function cellOf(ch: string, exact = false): number {
   const blank = INDEX.get(' ') ?? 0;
   if (exact) return INDEX.get(ch) ?? INDEX.get(ch.toUpperCase()) ?? blank;
   return ch === '_' ? blank : (INDEX.get(ch.toUpperCase()) ?? blank);
+}
+
+/**
+ * `text` split into what the font can draw and the distinct characters it cannot — the arrow label
+ * field's filter (2026-12-12), so a label never holds a character that would draw as a blank.
+ */
+export function filterToFont(text: string): { kept: string; rejected: string[] } {
+  let kept = '';
+  const rejected: string[] = [];
+  for (const ch of text) {
+    if (INDEX.has(ch)) kept += ch;
+    else if (!rejected.includes(ch)) rejected.push(ch);
+  }
+  return { kept, rejected };
 }
 
 /** Width in atlas pixels of `text` at scale 1. */

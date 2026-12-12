@@ -46,6 +46,8 @@ export function Toolbar(): React.JSX.Element {
   const leftPanelWidth = useUi((s) => s.leftPanelWidth);
   const rightPanelWidth = useUi(rightPanelWidthNow);
   const measureMode = useUi((s) => s.measureMode);
+  const markTool = useUi((s) => s.markTool);
+  const annotationCount = useUi((s) => s.marks.length + s.measurements.length);
   const scaleBar = useUi((s) => s.scaleBar);
   const orientationCube = useUi((s) => s.orientationCube);
   const sceneFile = useUi((s) => s.sceneFile);
@@ -117,6 +119,35 @@ export function Toolbar(): React.JSX.Element {
       title: 'Two clicks in a pane give a length in mm, a third an angle. Esc cancels.',
       armed: measureMode,
       onSelect: () => controller.toggleMeasureMode(),
+    },
+    // 2026-12-12: the mark tools, drawn by dragging in a 2D pane.
+    {
+      id: 'arrow',
+      label: 'Arrow + label',
+      name: 'Arrow',
+      keyHint: 'W',
+      title:
+        'Drag from tail to head in a 2D pane, then type a label. Enter keeps it, Esc drops it.',
+      armed: markTool === 'arrow',
+      onSelect: () => controller.toggleMarkTool('arrow'),
+    },
+    {
+      id: 'pen',
+      label: 'Pen',
+      name: 'Pen',
+      keyHint: 'B',
+      title: 'Drag to draw in a 2D pane. Esc cancels the stroke.',
+      armed: markTool === 'pen',
+      onSelect: () => controller.toggleMarkTool('pen'),
+    },
+    {
+      id: 'lasso',
+      label: 'Lasso',
+      name: 'Lasso',
+      keyHint: 'L',
+      title: 'Drag a closed outline in a 2D pane; it shows its area in mm². Esc cancels.',
+      armed: markTool === 'lasso',
+      onSelect: () => controller.toggleMarkTool('lasso'),
     },
   ];
 
@@ -246,7 +277,13 @@ export function Toolbar(): React.JSX.Element {
           Bars
         </button>
 
-        <AnnotateMenu tools={annotateTools} />
+        <AnnotateMenu
+          tools={annotateTools}
+          clearAll={{
+            disabled: annotationCount === 0,
+            onSelect: () => void controller.clearAnnotations(),
+          }}
+        />
 
         {/* Directed task 10: the two §4.5 annotations that were named but never drawn. */}
         <button

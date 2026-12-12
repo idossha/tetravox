@@ -44,9 +44,11 @@ import type {
   Layer,
   LayerId,
   Layout,
+  Mark,
   Measurement,
   MeshDataset,
   NewLayer,
+  NewMark,
   NewMeasurement,
   OverlayTheme,
   PanePlacement,
@@ -90,6 +92,7 @@ import {
   // camera is pointing (2026-09-03).
   presetRotation,
   probeSpaces,
+  readMarks,
   toSpace as toCoordSpace,
 } from '@tetravox/engine';
 import type { CameraPreset } from '../keyboard/keymap';
@@ -226,6 +229,7 @@ export class NoGlEngine implements Engine {
       // Directed task 11: the stand-in holds measurements for real, because §8's panel is developed
       // against it and a stand-in that could not hold one would make the panel untestable.
       measurements: [],
+      marks: [],
     };
   }
 
@@ -548,7 +552,8 @@ export class NoGlEngine implements Engine {
   }
 
   /** Nothing to draw without GL. */
-  layerThumbnail(): Promise<Blob | null> {
+  layerThumbnail(layerId: string): Promise<Blob | null> {
+    void layerId;
     return Promise.resolve(null);
   }
 
@@ -636,6 +641,7 @@ export class NoGlEngine implements Engine {
     // §7.5's one-armed-mode invariant (2026-08-30): arming one click-consuming mode disarms the
     // other, here as in the real engine.
     if (on && this.pointToolSpec !== null) this.disarmPointTool('measure');
+    if (on) this.markToolKind = null;
     this.measureModeOn = on;
     this.requestRender();
   }
@@ -671,6 +677,51 @@ export class NoGlEngine implements Engine {
   /** Nothing is ever half-placed here — the stand-in has no pointer — so this is a no-op by design. */
   cancelMeasurement(): void {
     this.requestRender();
+  }
+
+  // -- marks (2026-12-12): the tool state and the list, for real; no pointer, so no drawing. ------
+
+  private markToolKind: Mark['kind'] | null = null;
+  private markSeq = 0;
+
+  setMarkTool(kind: Mark['kind'] | null): void {
+    if (kind === null) {
+      this.markToolKind = null;
+      return;
+    }
+    if (this.pointToolSpec !== null) this.disarmPointTool('mark');
+    this.measureModeOn = false;
+    this.markToolKind = kind;
+    this.requestRender();
+  }
+
+  markTool(): Mark['kind'] | null {
+    return this.markToolKind;
+  }
+
+  addMark(spec: NewMark): Mark {
+    this.markSeq += 1;
+    const [mark] = readMarks([{ ...spec, id: `mark${this.markSeq}` }]);
+    if (mark === undefined) throw new Error('malformed mark');
+    this.state.marks = [...this.state.marks, mark];
+    this.emit('marks', [...this.state.marks]);
+    this.requestRender();
+    return mark;
+  }
+
+  removeMark(id: string): void {
+    const next = this.state.marks.filter((m) => m.id !== id);
+    if (next.length === this.state.marks.length) return;
+    this.state.marks = next;
+    this.emit('marks', [...this.state.marks]);
+    this.requestRender();
+  }
+
+  cancelMark(): void {}
+
+  commitArrow(text: string): Mark | null {
+    void text;
+    return null;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -709,6 +760,7 @@ export class NoGlEngine implements Engine {
     }
     // §7.5's one-armed-mode invariant, the same way round as in the real engine.
     if (this.measureModeOn) this.setMeasureMode(false);
+    this.markToolKind = null;
     this.pointToolSpec = {
       layerId: spec.layerId,
       mode: spec.mode,
@@ -726,7 +778,7 @@ export class NoGlEngine implements Engine {
    * `?engine=mock` is what the app's E2E drives and a module reads the reason to decide whether to
    * arm again.
    */
-  private disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host'): void {
+  private disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'mark'): void {
     const tool = this.pointToolSpec;
     if (tool === null) return;
     // §13 (2026-08-30): a drag in flight is committed on the way out, never dropped — the real
@@ -1406,6 +1458,7 @@ export class NoGlEngine implements Engine {
         ...m,
         points: m.points.map((p) => [...p] as vec3),
       })),
+      ...(this.state.marks.length > 0 ? { marks: readMarks(this.state.marks) } : {}),
     };
   }
 
@@ -1447,6 +1500,8 @@ export class NoGlEngine implements Engine {
       points: m.points.map((p) => [...p] as vec3),
     }));
     this.emit('measurements', [...this.state.measurements]);
+    this.state.marks = readMarks(spec.marks);
+    this.emit('marks', [...this.state.marks]);
     this.emit('cursor', this.state.cursor);
     this.requestRender();
   }

@@ -23,7 +23,7 @@ import type { DerivedStore } from '../../derived/store';
 import type { GpuStore } from '../gpu';
 import type { DrawItem, LayerRuntime, PickItem } from '../../layers/runtime';
 import { pickableIn, visibleIn } from '../../layers/runtime';
-import type { LayerId, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
+import type { LayerId, Mark, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { GizmoSpec } from '../../overlay/gizmo';
 import type { OverlayTheme } from '../../overlay/theme';
@@ -136,6 +136,8 @@ export interface DrawInput {
    */
   pointSelection?: { layerId: LayerId; index: number } | null;
   pointHot?: { layerId: LayerId; index: number } | null;
+  /** The mark being drawn (2026-12-12; appended). Frame state, never `Scene`, as `measureDraft` is. */
+  markDraft?: { kind: Mark['kind']; points: readonly vec3[] } | null;
 }
 
 /** The derived pass's half of a frame. See `src/derived/store.ts`. */

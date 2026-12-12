@@ -38,6 +38,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   and moves with them; **c** or the toolbar's crosshair button hides and shows them all.
 - **CT window presets.** A CT volume (one with air, minimum at or below −500 HU) offers Brain, Subdural, Stroke, Soft
   tissue and Bone windows beside the percentile presets, and every volume shows its window as `W <width> L <level>`.
+- **Draw on the slices: arrows with labels, a pen and a lasso.** The toolbar's **Annotate ▾** menu has three new
+  tools — **Arrow + label** (`w`), **Pen** (`b`) and **Lasso** (`l`). Drag in a slice pane to draw; an arrow then
+  asks for a label (Enter keeps it, Esc drops the arrow), and a lasso shows the area it encloses in mm². Marks show
+  on the slice they were drawn on and always in the 3D view, appear in screenshots, are listed under **Marks** in the
+  right panel with a delete button each, and are saved with the scene. **Annotate ▸ Clear all…** deletes every mark
+  and measurement after asking. Scenes without marks open and save exactly as before; an older Tetravox opens a
+  scene with marks but does not show them.
 
 ### Changed
 

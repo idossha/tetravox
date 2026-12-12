@@ -16,6 +16,7 @@ import { cellIndexAt, layoutCellStyle, layoutGrid, paneShows } from '../lib/layo
 import { isEditableTarget } from '../keyboard/keymap';
 import { CompareStrip, LAYER_DRAG_TYPE } from './CompareStrip';
 import { useController, useUi } from './context';
+import { ArrowLabelField } from './ArrowLabelField';
 
 export interface ViewGridProps {
   canvas: HTMLCanvasElement;
@@ -86,7 +87,8 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
       // owns the canvas, not the document. `tabIndex={-1}` on the host makes it a legal focus
       // target, so focus lands somewhere meaningful instead of on `<body>`.
       const active = document.activeElement;
-      if (isEditableTarget(active)) {
+      // …except a press in the arrow label field, which sits in this host (2026-12-12).
+      if (isEditableTarget(active) && active !== event.target) {
         (active as HTMLElement).blur();
         host.focus({ preventScroll: true });
       }
@@ -178,6 +180,7 @@ export function ViewGrid({ canvas, dpr }: ViewGridProps): React.JSX.Element {
             </div>
           ))}
         </div>
+        <ArrowLabelField />
         {cells.length === 0 && (
           <p
             data-testid="view-grid-empty"

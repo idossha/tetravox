@@ -27,6 +27,7 @@ import type {
   LayerId,
   LayoutKind,
   LoadProgress,
+  Mark,
   MeshDataset,
   MeshLayer,
   NewLayer,
@@ -346,6 +347,9 @@ export class ShellController {
       // Directed task 11: the measurement list. Its own event, so a click in measure mode does not
       // rebuild the layer panel (see `EngineEvents.measurements`).
       engine.on('measurements', (measurements) => store.setState({ measurements })),
+      // 2026-12-12: the marks and the arrow waiting for its label, like `measurements`.
+      engine.on('marks', (marks) => store.setState({ marks })),
+      engine.on('arrowLabel', (arrowLabel) => store.setState({ arrowLabel })),
       engine.on('error', (error) => this.onEngineError(error)),
       // Modules (2026-08-30, §13.1), appended: §7.5's point tool, forwarded to the module in the
       // slot. Not a store projection — a `dragEnd` is an edge, and the store holds no point-tool
@@ -1457,13 +1461,14 @@ export class ShellController {
 
   setMeasureMode(on: boolean): void {
     this.engine.setMeasureMode(on);
-    this.store.setState({ measureMode: on });
+    this.store.setState({ measureMode: on, markTool: this.engine.markTool() });
     this.engine.requestRender();
   }
 
-  /** `Esc`. Nothing already placed is touched. */
+  /** `Esc`. Nothing already placed is touched — and the same for a mark being drawn (2026-12-12). */
   cancelMeasurement(): void {
     this.engine.cancelMeasurement();
+    this.engine.cancelMark();
   }
 
   /** §8's panel row delete button. */
@@ -1493,6 +1498,51 @@ export class ShellController {
    */
   clearMeasurements(): void {
     for (const m of [...this.store.getState().measurements]) this.engine.removeMeasurement(m.id);
+  }
+
+  // -- marks: the Annotate menu's arrow, pen and lasso (2026-12-12) -----------------------------
+
+  /** `w` / `b` / `l` and their Annotate rows: arm that tool, or disarm it when it is armed. */
+  toggleMarkTool(kind: Mark['kind']): void {
+    this.engine.setMarkTool(this.engine.markTool() === kind ? null : kind);
+    // Arming displaces measure mode in the engine (§7.5's one armed tool); the projection follows.
+    this.store.setState({
+      markTool: this.engine.markTool(),
+      measureMode: this.engine.measureMode(),
+    });
+  }
+
+  removeMark(id: string): void {
+    this.engine.removeMark(id);
+  }
+
+  /** The arrow label field's Enter (and its blur). */
+  commitArrow(text: string): void {
+    this.engine.commitArrow(text);
+  }
+
+  /** The arrow label field's Esc: the whole arrow goes. */
+  cancelArrow(): void {
+    this.engine.cancelMark();
+  }
+
+  /** Annotate ▸ Clear all…: every mark and measurement, after the app's confirm. */
+  async clearAnnotations(): Promise<void> {
+    const { marks, measurements } = this.store.getState();
+    if (marks.length + measurements.length === 0) return;
+    const choice = await this.confirmDialog(
+      'Clear all annotations?',
+      `This deletes ${marks.length} mark${marks.length === 1 ? '' : 's'} and ` +
+        `${measurements.length} measurement${measurements.length === 1 ? '' : 's'}.`,
+      ['Clear all', 'Cancel']
+    );
+    if (choice !== 0) return;
+    this.clearMarks();
+    this.clearMeasurements();
+  }
+
+  clearMarks(): void {
+    for (const m of [...this.store.getState().marks]) this.engine.removeMark(m.id);
   }
 
   /**
@@ -1856,6 +1906,8 @@ export class ShellController {
         return this.cancelMeasurement();
       case 'removeLastMeasurement':
         return this.removeLastMeasurement();
+      case 'toggleMarkTool':
+        return this.toggleMarkTool(command.tool);
       case 'resetAll':
         return this.resetAll();
     }
@@ -2204,6 +2256,9 @@ export class ShellController {
     // dataset to be dropped with (directed task 11).
     this.clearMeasurements();
     this.setMeasureMode(false);
+    this.clearMarks();
+    this.engine.setMarkTool(null);
+    this.store.setState({ markTool: null });
     // §13.2: an empty scene carries no module blocks, and the slot empties with it. This is also
     // what `applyScene` relies on to start from nothing before it adopts the file's own blocks.
     this.clearModules();

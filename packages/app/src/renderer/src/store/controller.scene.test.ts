@@ -13,7 +13,13 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CoordSpaceRef, DatasetRef, MeshLayer, ScreenshotOptions } from '@tetravox/engine';
+import type {
+  CoordSpaceRef,
+  DatasetRef,
+  MeshLayer,
+  ScreenshotOptions,
+  ViewSpec,
+} from '@tetravox/engine';
 import type { TetravoxBridge } from '../../../preload/index';
 import { NoGlEngine } from '../engine/mockEngine';
 import { ShellController } from './controller';

@@ -22,9 +22,11 @@ import type {
   Dataset,
   DatasetId,
   DatasetRef,
+  EngineEvents,
   Layer,
   LayerId,
   LayoutKind,
+  Mark,
   Measurement,
   ProbeResult,
   QualityLevel,
@@ -141,6 +143,11 @@ export interface UiState {
   measureMode: boolean;
   /** `Scene.measurements` (§4.5), from the `measurements` event — what §8's panel lists. */
   measurements: Measurement[];
+  /** `Scene.marks` (2026-12-12), from the `marks` event; the armed mark tool, a projection like `measureMode`. */
+  marks: Mark[];
+  markTool: Mark['kind'] | null;
+  /** The arrow waiting for its label, from the `arrowLabel` event: where the text field goes. */
+  arrowLabel: EngineEvents['arrowLabel'];
   /**
    * The 2D panes' scale bar and the 3D pane's orientation cube, mirrored from `Scene.annotations`
    * (directed task 10, 2026-08-28; appended, never renamed).
@@ -482,6 +489,9 @@ export const INITIAL_UI: UiState = {
   colorbars: true,
   measureMode: false,
   measurements: [],
+  marks: [],
+  markTool: null,
+  arrowLabel: null,
   scaleBar: true,
   orientationCube: true,
   jobMode: false,

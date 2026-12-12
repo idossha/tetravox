@@ -17,6 +17,7 @@ import {
   GLYPH_W,
   buildAtlas,
   cellOf,
+  filterToFont,
 } from '../../src/render/font';
 
 describe('the bitmap font', () => {
@@ -24,8 +25,9 @@ describe('the bitmap font', () => {
     expect(ATLAS_W).toBe(ATLAS_CELLS * CELL_W);
     expect(ATLAS_H).toBeGreaterThanOrEqual(GLYPH_H);
     // A-Z, 0-9, space, nine punctuation marks (`^` appended 2026-10-30 for `(V/m)^2`), and
-    // a-z plus `_` (2026-10-30) for field names and units drawn exactly.
-    expect(ATLAS_CELLS).toBe(46 + 26 + 1);
+    // a-z plus `_` (2026-10-30) for field names and units drawn exactly, and `?!<>=%#'`
+    // (2026-12-12) for arrow labels.
+    expect(ATLAS_CELLS).toBe(46 + 26 + 1 + 8);
   });
 
   it('keeps case and `_` only in exact text — the folded chrome every golden pins is unchanged', () => {
@@ -117,5 +119,36 @@ describe('the bitmap font', () => {
       expect(first, `cell ${cell} draws the same pixels as cell ${first}`).toBeUndefined();
       seen.set(key, cell);
     }
+  });
+
+  it('draws the arrow-label punctuation in folded and exact text alike, each with ink', () => {
+    const atlas = buildAtlas();
+    for (const ch of "?!<>=%#'") {
+      const cell = cellOf(ch);
+      expect(cell, ch).not.toBe(cellOf(' '));
+      expect(cellOf(ch, true), ch).toBe(cell);
+      let ink = 0;
+      for (let row = 0; row < ATLAS_H; row += 1) {
+        for (let col = 0; col < CELL_W; col += 1) {
+          if ((atlas[row * ATLAS_W + cell * CELL_W + col] ?? 0) === 0) continue;
+          ink += 1;
+          expect(col, `${ch} spills past its glyph box`).toBeLessThan(GLYPH_W);
+          expect(row, `${ch} spills past its glyph box`).toBeLessThan(GLYPH_H);
+        }
+      }
+      expect(ink, `${ch} has no ink`).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps what the font draws and names, once each, what it cannot', () => {
+    expect(filterToFont("Is it 5% (V/m)^2 <= 3? Yes! #1 'a_b'")).toEqual({
+      kept: "Is it 5% (V/m)^2 <= 3? Yes! #1 'a_b'",
+      rejected: [],
+    });
+    expect(filterToFont('café ~ naïve ~')).toEqual({
+      kept: 'caf  nave ',
+      rejected: ['é', '~', 'ï'],
+    });
+    expect(filterToFont('°')).toEqual({ kept: '', rejected: ['°'] });
   });
 });

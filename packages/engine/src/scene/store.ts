@@ -24,6 +24,8 @@ import type {
   Layer,
   LayerId,
   Layout,
+  Mark,
+  MarkId,
   Measurement,
   MeasurementId,
   Scene,
@@ -249,6 +251,20 @@ export class SceneStore {
     this.#scene.measurements = this.#scene.measurements.map((m) =>
       m.id === id ? { ...m, ...patch } : m
     );
+  }
+
+  // -- Marks (2026-12-12). Appended; the measurement trio's shape. ------------------------------
+
+  setMarks(marks: Mark[]): void {
+    this.#scene.marks = marks;
+  }
+
+  addMark(mark: Mark): void {
+    this.#scene.marks = [...this.#scene.marks, mark];
+  }
+
+  removeMark(id: MarkId): void {
+    this.#scene.marks = this.#scene.marks.filter((m) => m.id !== id);
   }
 
   /**

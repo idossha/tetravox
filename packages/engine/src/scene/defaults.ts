@@ -113,6 +113,7 @@ export function defaultScene(): Scene {
     // Directed task 11: a new scene has no measurements. Never `undefined` — every consumer reads
     // `scene.measurements.length`, and an optional field would push a guard into each of them.
     measurements: [],
+    marks: [],
   };
 }
 

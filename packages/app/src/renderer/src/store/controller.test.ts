@@ -681,7 +681,7 @@ describe('the Compare layout (§4.5, §8, 2026-12-12)', () => {
   it('asks the engine for no thumbnail outside Compare', async () => {
     const h = harness();
     const calls: string[] = [];
-    h.engine.layerThumbnail = (id) => {
+    h.engine.layerThumbnail = (id: string) => {
       calls.push(id);
       return Promise.resolve(null);
     };

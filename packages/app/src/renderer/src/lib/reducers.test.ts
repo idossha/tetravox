@@ -425,6 +425,14 @@ describe('resolveKey', () => {
     expect(key('ArrowDown')).toEqual({ kind: 'nudgeCursor', dx: 0, dy: -1 });
   });
 
+  it('maps w / b / l to the Annotate menu’s arrow, pen and lasso (2026-12-12)', () => {
+    expect(key('w')).toEqual({ kind: 'toggleMarkTool', tool: 'arrow' });
+    expect(key('b')).toEqual({ kind: 'toggleMarkTool', tool: 'pen' });
+    expect(key('L')).toEqual({ kind: 'toggleMarkTool', tool: 'lasso' });
+    expect(key('w', { metaKey: true })).toBeNull();
+    expect(key('l', { editable: true })).toBeNull();
+  });
+
   it('is silent while the user is typing a coordinate', () => {
     expect(key('x', { editable: true })).toBeNull();
     expect(key('.', { editable: true })).toBeNull();

@@ -27,6 +27,8 @@ import type {
   LayerId,
   Layout,
   LoadPhase,
+  Mark,
+  MarkId,
   Measurement,
   MeasurementId,
   MeshDataset,
@@ -290,6 +292,18 @@ export interface NewMeasurement {
   viewId?: ViewId;
 }
 
+/**
+ * A mark to place — {@link Engine.addMark}'s argument (2026-12-12). The engine assigns the id; the
+ * points must lie on the plane `normal` describes, as a drawn mark's do.
+ */
+export interface NewMark {
+  kind: Mark['kind'];
+  points: vec3[];
+  normal: vec3;
+  text?: string;
+  viewId?: ViewId;
+}
+
 export interface LoadProgress {
   datasetId: DatasetId;
   /** Source name is available while the dataset is still being parsed. */
@@ -402,8 +416,10 @@ export interface PointToolEvent {
    *   assumed anyway.
    * * `'selection'` — only the **selection** went; the tool is still armed. `setPointSelection(null)`
    *   and a `points` replacement that lost the selected id both land here.
+   * * `'mark'` — {@link Engine.setMarkTool} armed an annotation tool (2026-12-12); like `'measure'`,
+   *   the user picked the other tool, so wait for them.
    */
-  reason?: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'selection';
+  reason?: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'selection' | 'mark';
 }
 
 export interface EngineEvents {
@@ -444,6 +460,13 @@ export interface EngineEvents {
    * second during a drag. This says what happened, once, and `dragEnd` says when it is over.
    */
   pointTool: PointToolEvent;
+  /** `Scene.marks` changed (2026-12-12): one was drawn, labelled, deleted, or a scene loaded. */
+  marks: Mark[];
+  /**
+   * An arrow is drawn and waits for its label (2026-12-12): the pane and its tail, in **CSS px from
+   * the canvas's top-left**, where a host puts a text field. `null` when it is committed or dropped.
+   */
+  arrowLabel: { viewId: ViewId; x: number; y: number } | null;
   progress: LoadProgress;
   frame: { viewId: ViewId; cpuMs: number; gpuMs?: number; quality: QualityLevel['name'] };
   quality: QualityLevel;
@@ -551,6 +574,23 @@ export interface Engine {
   removeMeasurement(id: MeasurementId): void;
   /** `Esc`: abandon the measurement being placed. Nothing already placed is touched. */
   cancelMeasurement(): void;
+
+  // -- marks: the Annotate menu's arrow, pen and lasso (2026-12-12; §4.5, §7.5, §8) -------------
+  /**
+   * Arm an annotation tool, or disarm it with `null`. While one is armed a left drag in a **2D**
+   * pane draws that mark instead of moving the cursor; the 3D pane is untouched. Arming displaces
+   * measure mode and the point tool (§7.5's one armed tool); `null` disarms only a mark tool.
+   */
+  setMarkTool(kind: Mark['kind'] | null): void;
+  markTool(): Mark['kind'] | null;
+  /** Place a mark from world points — the programmatic twin of the drag. */
+  addMark(spec: NewMark): Mark;
+  /** Delete one. A no-op for an id nothing answers to. */
+  removeMark(id: MarkId): void;
+  /** `Esc`: drop the stroke in progress, or an arrow still waiting for its label. */
+  cancelMark(): void;
+  /** Commit the arrow waiting for its label with `text` (`''` = no label); `null` when none waits. */
+  commitArrow(text: string): Mark | null;
 
   // -- §13's point tool (2026-08-30; §4.4, §7.5, §13; `docs/DECISIONS.md`) ----------------------
   /**
@@ -943,6 +983,28 @@ export class MockEngine implements Engine {
     throw new Error('phase 1');
   }
   cancelMeasurement(): void {
+    throw new Error('phase 1');
+  }
+  setMarkTool(kind: Mark['kind'] | null): void {
+    void kind;
+    throw new Error('phase 1');
+  }
+  markTool(): Mark['kind'] | null {
+    throw new Error('phase 1');
+  }
+  addMark(spec: NewMark): Mark {
+    void spec;
+    throw new Error('phase 1');
+  }
+  removeMark(id: MarkId): void {
+    void id;
+    throw new Error('phase 1');
+  }
+  cancelMark(): void {
+    throw new Error('phase 1');
+  }
+  commitArrow(text: string): Mark | null {
+    void text;
     throw new Error('phase 1');
   }
   // §13's point tool (2026-08-30). Every member throws, like the rest of this class: its job is to
