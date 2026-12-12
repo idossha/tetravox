@@ -757,9 +757,10 @@ describe('pane look — SliceView.layerDisplay (§4.5, §4.6)', () => {
       ...mip,
     });
     // 2026-12-12: an added volume's opacity in this pane only.
-    expect(paneLayers({ ...view, layerDisplay: { layer1: { opacity: 0.3 } } }, layers)[0]).toEqual(
-      { ...vol, opacity: 0.3 }
-    );
+    expect(paneLayers({ ...view, layerDisplay: { layer1: { opacity: 0.3 } } }, layers)[0]).toEqual({
+      ...vol,
+      opacity: 0.3,
+    });
   });
 
   it('setView sets a look and `layerDisplay: undefined` removes the key', () => {
