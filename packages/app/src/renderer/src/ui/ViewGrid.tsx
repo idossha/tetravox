@@ -6,7 +6,7 @@
  * engine holds the element it was given at boot and React must not swap it under the engine.
  *
  * The pane overlays are **`pointer-events: none`**: §7.5's interaction (left-drag sets the cursor,
- * right-drag is window/level, wheel steps the slice, double-click picks) belongs to the engine and
+ * right-drag is window/level, wheel steps the slice, a 3D click picks) belongs to the engine and
  * lives on the canvas, and a div on top would swallow all of it. Active-pane focus is therefore
  * derived from the host rectangle by `cellIndexAt`, which is pure and tested.
  */

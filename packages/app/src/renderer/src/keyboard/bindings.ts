@@ -267,7 +267,7 @@ export const POINTER_GESTURES: readonly { title: string; gestures: PointerGestur
         description: 'Move the crosshair to the point under the pointer',
       },
       { chord: 'Wheel', description: 'Step the slice ±1' },
-      { chord: '⌘/Ctrl + wheel', description: 'Zoom about the pointer' },
+      { chord: '⌘/Ctrl + wheel, or pinch', description: 'Zoom about the pointer' },
       { chord: 'Right-drag', description: 'Window/level the active layer' },
       { chord: 'Middle-drag · Space + drag', description: 'Pan the pane — left-drag never pans' },
       { chord: 'Shift + drag', description: "Change the active layer's opacity" },
@@ -279,7 +279,7 @@ export const POINTER_GESTURES: readonly { title: string; gestures: PointerGestur
       { chord: 'Left-drag', description: 'Orbit (arcball)' },
       { chord: 'Right-drag', description: 'Pan' },
       { chord: 'Wheel', description: 'Dolly' },
-      { chord: 'Double-click', description: 'Pick, and move the cursor to the hit point' },
+      { chord: 'Click or double-click', description: 'Pick, and move the cursor to the hit point' },
     ],
   },
   {

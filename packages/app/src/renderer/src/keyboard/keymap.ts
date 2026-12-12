@@ -258,7 +258,7 @@ export const KEYMAP_HELP =
 export const POINTER_HELP =
   '2D: left click/drag cursor · wheel slice · ⌘/Ctrl+wheel or pinch zoom about the pointer · ' +
   '+ / − zoom · r fit · middle-drag, space+drag or two-finger drag pan · right-drag window/level · ' +
-  'Shift+drag opacity — 3D: left orbit · right pan · wheel dolly · double-click pick';
+  'Shift+drag opacity — 3D: left orbit · right pan · wheel dolly · click pick';
 
 /**
  * §7.5's **oblique affordances**, for the same help sheet.

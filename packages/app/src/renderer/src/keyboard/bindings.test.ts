@@ -13,9 +13,12 @@
  *     app implements. The coverage assertion below is what turns that into a failing test.
  */
 
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Command } from './keymap';
-import { PRESET_KEYS, resolveKey } from './keymap';
+import { POINTER_HELP, PRESET_KEYS, resolveKey } from './keymap';
 import {
   POINTER_GESTURES,
   coveredCommandKinds,
@@ -174,6 +177,41 @@ describe('the pointer gestures', () => {
     expect(gestures.find((g) => g.chord.startsWith('Middle-drag'))?.description).toContain(
       'never pans'
     );
+  });
+});
+
+describe('the 3D pick', () => {
+  // §7.5 (2026-12-11, `d806c30`): a click that does not travel past `CLICK_SLOP_PX` picks
+  // (`input/pointer.ts`, the orbit `click`), and the double-click handler still does.
+  it('is a click, and a double-click still picks', () => {
+    const pane = POINTER_GESTURES.find((g) => g.title === '3D pane')!;
+    const pick = pane.gestures.find((g) => g.description.startsWith('Pick'));
+    expect(pick?.chord).toBe('Click or double-click');
+    expect(POINTER_HELP).toContain('click pick');
+    expect(POINTER_HELP).not.toContain('double-click pick');
+  });
+
+  it('the user guide’s pointer table says exactly what the help sheet says', () => {
+    const guide = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../../../../../../docs/USER_GUIDE.md'),
+      'utf8'
+    );
+    const table = guide.split('**Pointer gestures**')[1]!.split('\n\n')[1]!;
+    const norm = (t: string): string => t.replace(/`/g, '').replace(/’/g, "'").trim();
+    let where = '';
+    const rows = table
+      .split('\n')
+      .slice(2)
+      .map((line) => {
+        const [w, chord, action] = line.split('|').slice(1, 4).map(norm);
+        if (w !== '') where = w!;
+        return `${where} | ${chord} | ${action}`;
+      });
+    const sheet = POINTER_GESTURES.flatMap((g) =>
+      g.gestures.map((x) => `${g.title} | ${norm(x.chord)} | ${norm(x.description)}`)
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows).toEqual(sheet);
   });
 });
 
