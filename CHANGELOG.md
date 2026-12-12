@@ -130,6 +130,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   built, that line says so in place of the old pop-up message, and **Use suggested level** puts the level back on
   the scan's boundary in one click. A level you set yourself, or one saved in a scene, is kept. Standalone
   isosurface layers behave as before.
+- **A Compare strip picture shows only its own layer.** A point set's picture could also show another scan's 3D
+  surface (for example a CT's metal); it now shows only the points. Panes and the 3D view also stop drawing a
+  scan's surface where that scan is hidden.
 
 ## [0.8.2] - 2026-11-07
 

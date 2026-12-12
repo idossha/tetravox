@@ -683,6 +683,9 @@ derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleL
   of the surface on screen as `reduction` and a refusal as `refused`; §8 shows both inline under the Surface's
   controls, and an owned surface's refusal is **not** a toast. A standalone `IsosurfaceLayer` is not coarsened
   and still refuses (a fallback with no editor to say so is a surface that silently means something else).
+* **A pane that hides a volume hides its surfaces** (2026-12-12). §7.2 draws a volume's owned runtimes only where
+  the volume itself is `visibleIn` the view — a Compare pane, a 3D view's `layerVisibility`, a `layerThumbnail` of
+  another layer.
 
 **`VolumeLayer.raycast` — the volume itself in the 3D pane** (2026-12-12). Present, a 3D pane raycasts the
 volume's box (§7.3.1); absent, nothing is raycast, which is every scene written before the field. `mode: 'mip'`

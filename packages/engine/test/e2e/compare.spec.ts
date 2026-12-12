@@ -263,13 +263,25 @@ test('@angle compare: a point set and a 3D surface have thumbnails with somethin
 }) => {
   // Both go through the 3D view (`layerThumbnail`), which no other test photographs. Each is drawn in
   // a pure primary, so lit or not its pixels are told from the black background and the white badge
-  // by hue. `ct_shafts.nii.gz`'s shafts are above 500 HU (`testdata/manifest.json`).
+  // by hue. `ct_shafts.nii.gz`'s shafts are above 500 HU (`testdata/manifest.json`). The volume's
+  // own Surface, in pure blue at the same level, must be in neither: a thumbnail is its layer alone
+  // (2026-12-12 — the point set's card drew the CT's metal surface).
   await page.goto('/test/pages/scene.html');
   await page.waitForFunction(() => window.__tvxEngine !== undefined);
   const shots = await page.evaluate(async (url) => {
     const engine = window.__tvxEngine!;
     const ds = await engine.addDataset({ kind: 'path', path: url });
-    engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+    const volume = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+    engine.updateLayer(volume.id, {
+      iso3d: {
+        enabled: true,
+        iso: 500,
+        color: [0, 0, 1, 1],
+        opacity: 1,
+        smooth: true,
+        faceMode: 'both',
+      },
+    });
     engine.setLayout({ kind: 'compare', cells: ['compare-a', 'compare-b'] });
     await engine.whenSettled();
     const c = engine.scene.cursor;
@@ -292,13 +304,15 @@ test('@angle compare: a point set and a 3D surface have thumbnails with somethin
     };
     return { points: await bytes(points.id), iso: await bytes(iso.id) };
   }, fixture('ct_shafts.nii.gz'));
-  const hue = (bytes: number[], c: 0 | 1): number =>
+  const hue = (bytes: number[], c: 0 | 1 | 2): number =>
     countPixels(
       decodePng(Uint8Array.from(bytes)),
       (...rgb) => rgb[c]! > 40 && rgb.slice(0, 3).every((v, i) => i === c || v < 20)
     );
   expect(hue(shots.points, 0), 'red point-set pixels in its thumbnail').toBeGreaterThan(20);
   expect(hue(shots.iso, 1), 'green isosurface pixels in its thumbnail').toBeGreaterThan(20);
+  expect(hue(shots.points, 2), "the volume's blue Surface in the point set's thumbnail").toBe(0);
+  expect(hue(shots.iso, 2), "the volume's blue Surface in the isosurface's thumbnail").toBe(0);
 });
 
 test('compare: golden — two panes, sagittal ramp and coronal white, with chrome', async ({

@@ -198,8 +198,11 @@ export function collectDrawItems(input: DrawInput, view: View): DrawItem[] {
     const runtime = input.runtimes.get(layer.id);
     if (runtime !== undefined)
       for (const item of runtime.drawItems(view)) out.push(asIn(item, layer));
+    // A volume's own 3D surfaces are hidden with it in a pane that hides it: a Compare thumbnail of
+    // another layer drew them (2026-12-12).
     const owned = input.ownedRuntimes?.get(layer.id);
-    if (owned !== undefined) for (const rt of owned) out.push(...rt.drawItems(view));
+    if (owned !== undefined && visibleIn(layer, view))
+      for (const rt of owned) out.push(...rt.drawItems(view));
   }
   return out;
 }
