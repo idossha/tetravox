@@ -334,20 +334,7 @@ fn too_many(max: usize) -> Error {
     ))
 }
 
-/// The seven edge directions a Freudenthal tet edge can take from its lower corner, as corner
-/// ordinal bits: every tet in [`CUBE_TETS`] is a chain `0 ⊂ a ⊂ b ⊂ 7`, so an edge's far corner
-/// always has the near corner's bits plus some of its own.
-const EDGE_DIRS: usize = 7;
-
-fn marching_cubes_inner(
-    vol: &Volume,
-    vol_index: usize,
-    iso: f32,
-    smooth: bool,
-    label: Option<f32>,
-    max_triangles: usize,
-    p: &mut dyn ProgressSink,
-) -> Result<SurfaceBuffers> {
+fn check_frame(vol: &Volume, vol_index: usize) -> Result<()> {
     let [nx, ny, nz] = vol.dims;
     let voxels = nx * ny * nz;
     if vol_index >= vol.nvols || voxels == 0 {
@@ -361,12 +348,21 @@ fn marching_cubes_inner(
             "marching_cubes: volume is shorter than its dims".into(),
         ));
     }
-    let base = vol_index * voxels;
-    let plane = nx * ny;
-    // One z-plane of samples, read once, and how each compares with `iso`: the dtype match and
-    // slope/intercept would otherwise run eight times per cell, and most cells are rejected on the
-    // flags alone. Bit 0: `v <= iso`; bit 1: `v >= iso`; bit 2: `v - iso` is not finite.
-    let fill = |out: &mut Vec<f32>, flags: &mut Vec<u8>, k: usize| {
+    Ok(())
+}
+
+/// One z-plane of physical samples, read once, and how each compares with `iso`: the dtype match and
+/// slope/intercept would otherwise run eight times per cell, and most cells are rejected on the
+/// flags alone. Bit 0: `v <= iso`; bit 1: `v >= iso`; bit 2: `v - iso` is not finite.
+fn plane_reader(
+    vol: &Volume,
+    vol_index: usize,
+    iso: f32,
+    label: Option<f32>,
+) -> impl Fn(&mut Vec<f32>, &mut Vec<u8>, usize) + '_ {
+    let plane = vol.dims[0] * vol.dims[1];
+    let base = vol_index * plane * vol.dims[2];
+    move |out: &mut Vec<f32>, flags: &mut Vec<u8>, k: usize| {
         out.resize(plane, 0.0);
         crate::voxel::raw_run(&vol.data, base + k * plane, out);
         flags.clear();
@@ -383,7 +379,208 @@ fn marching_cubes_inner(
                     | u8::from(!(*v - iso).is_finite()) << 2,
             );
         }
-    };
+    }
+}
+
+/// Exactly how many triangles `marching_cubes_inner` would emit at `iso`, stopping as soon as the
+/// count passes `max`. Flags only — no positions, no allocation past two planes — so asking costs a
+/// fraction of a build, and a level inside noise is answered without growing its surface.
+fn count_triangles(vol: &Volume, vol_index: usize, iso: f32, max: usize) -> usize {
+    // Per cell: which corners are `>= iso`, as corner-ordinal bits → the cell's triangle count.
+    // `tet_polygon` cuts a tet with 1 or 3 corners `>= iso` into one triangle and with 2 into two.
+    let mut per_cell = [0u8; 256];
+    for (mask, n) in per_cell.iter_mut().enumerate() {
+        for t in CUBE_TETS {
+            *n += match t.iter().filter(|&&c| mask >> c & 1 == 1).count() {
+                1 | 3 => 1,
+                2 => 2,
+                _ => 0,
+            };
+        }
+    }
+    let [nx, ny, nz] = vol.dims;
+    let fill = plane_reader(vol, vol_index, iso, None);
+    let (mut lower, mut upper) = (Vec::new(), Vec::new());
+    let (mut lower_f, mut upper_f) = (Vec::new(), Vec::new());
+    fill(&mut lower, &mut lower_f, 0);
+    let mut n = 0usize;
+    for k in 0..nz.saturating_sub(1) {
+        fill(&mut upper, &mut upper_f, k + 1);
+        for j in 0..ny.saturating_sub(1) {
+            for i in 0..nx.saturating_sub(1) {
+                let (r0, r1) = (j * nx + i, (j + 1) * nx + i);
+                let c = [
+                    lower_f[r0],
+                    lower_f[r0 + 1],
+                    lower_f[r1],
+                    lower_f[r1 + 1],
+                    upper_f[r0],
+                    upper_f[r0 + 1],
+                    upper_f[r1],
+                    upper_f[r1 + 1],
+                ];
+                if c.iter().fold(0, |a, &f| a | f) != 3 {
+                    continue;
+                }
+                let ge = c
+                    .iter()
+                    .enumerate()
+                    .fold(0usize, |m, (b, &f)| m | usize::from(f >> 1 & 1) << b);
+                n += usize::from(per_cell[ge]);
+            }
+        }
+        if n > max {
+            return n;
+        }
+        std::mem::swap(&mut lower, &mut upper);
+        std::mem::swap(&mut lower_f, &mut upper_f);
+    }
+    n
+}
+
+/// Frame `vol_index` averaged over `f`×`f`×`f` blocks, as a one-frame f32 volume in the **same world
+/// space**: the reduced voxel `(I, J, K)` sits at the centre of the block it averages. Trailing
+/// voxels that do not fill a block are dropped, so every reduced sample is a full block's mean and
+/// sits exactly where its affine says. `None` when a reduced axis would have fewer than two samples.
+fn block_mean(vol: &Volume, vol_index: usize, f: usize) -> Option<Volume> {
+    let [nx, ny, nz] = vol.dims;
+    let [mx, my, mz] = [nx / f, ny / f, nz / f];
+    if mx < 2 || my < 2 || mz < 2 {
+        return None;
+    }
+    let plane = nx * ny;
+    let base = vol_index * plane * nz;
+    let mut row = vec![0.0f32; plane];
+    let mut sum = vec![0.0f64; mx * my];
+    let mut cnt = vec![0u32; mx * my];
+    let mut data = Vec::with_capacity(mx * my * mz);
+    for kk in 0..mz {
+        sum.fill(0.0);
+        cnt.fill(0);
+        for k in kk * f..kk * f + f {
+            crate::voxel::raw_run(&vol.data, base + k * plane, &mut row);
+            for j in 0..my * f {
+                for i in 0..mx * f {
+                    let v = row[j * nx + i] * vol.scl_slope + vol.scl_inter;
+                    if v.is_finite() {
+                        let at = (j / f) * mx + i / f;
+                        sum[at] += f64::from(v);
+                        cnt[at] += 1;
+                    }
+                }
+            }
+        }
+        // A block with no finite sample stays non-finite, so its cells are skipped as before.
+        data.extend(sum.iter().zip(&cnt).map(|(&s, &c)| {
+            if c == 0 {
+                f32::NAN
+            } else {
+                (s / f64::from(c)) as f32
+            }
+        }));
+    }
+    let a = &vol.affine;
+    let half = (f as f64 - 1.0) / 2.0;
+    let mut affine = *a;
+    for r in 0..3 {
+        for c in 0..3 {
+            affine[r][c] = a[r][c] * f as f64;
+        }
+        affine[r][3] = a[r][3] + (a[r][0] + a[r][1] + a[r][2]) * half;
+    }
+    Some(Volume {
+        dims: [mx, my, mz],
+        nvols: 1,
+        affine,
+        spacing: vol.spacing.map(|s| s * f as f64),
+        datatype: tvx_nifti::DataType::F32,
+        data: tvx_nifti::VolumeData::F32(data),
+        scl_slope: 1.0,
+        scl_inter: 0.0,
+        cal_min: 0.0,
+        cal_max: 0.0,
+        intent_code: 0,
+        intent_name: String::new(),
+        descrip: String::new(),
+        xyz_units: vol.xyz_units,
+        is_label: false,
+        header_json: String::new(),
+    })
+}
+
+/// [`marching_cubes`], except that a level whose surface would pass the triangle cap is built over
+/// the volume block-averaged by the smallest factor in `2..=max_reduction` that fits (§6.3,
+/// 2026-12-12). Returns the surface and the factor it was built at — 1 is full resolution and the
+/// same surface `marching_cubes` returns. The factor is chosen by counting, never by building and
+/// failing; averaging also suppresses the noise that made the full-resolution count explode.
+/// `Error::Unsupported` only when no factor up to `max_reduction` fits. A reduced surface's
+/// `owner_elm` numbers the reduced grid's cells.
+pub fn marching_cubes_fit(
+    vol: &Volume,
+    vol_index: usize,
+    iso: f32,
+    smooth: bool,
+    max_reduction: usize,
+    p: &mut dyn ProgressSink,
+) -> Result<(SurfaceBuffers, usize)> {
+    fit_inner(
+        vol,
+        vol_index,
+        iso,
+        smooth,
+        max_reduction,
+        MAX_ISO_TRIANGLES,
+        p,
+    )
+}
+
+fn fit_inner(
+    vol: &Volume,
+    vol_index: usize,
+    iso: f32,
+    smooth: bool,
+    max_reduction: usize,
+    max: usize,
+    p: &mut dyn ProgressSink,
+) -> Result<(SurfaceBuffers, usize)> {
+    check_frame(vol, vol_index)?;
+    if count_triangles(vol, vol_index, iso, max) <= max {
+        let s = marching_cubes_inner(vol, vol_index, iso, smooth, None, max, p)?;
+        return Ok((s, 1));
+    }
+    for f in 2..=max_reduction {
+        if p.aborted() {
+            return Err(Error::Cancelled);
+        }
+        let Some(small) = block_mean(vol, vol_index, f) else {
+            break;
+        };
+        if count_triangles(&small, 0, iso, max) <= max {
+            let s = marching_cubes_inner(&small, 0, iso, smooth, None, max, p)?;
+            return Ok((s, f));
+        }
+    }
+    Err(too_many(max))
+}
+
+/// The seven edge directions a Freudenthal tet edge can take from its lower corner, as corner
+/// ordinal bits: every tet in [`CUBE_TETS`] is a chain `0 ⊂ a ⊂ b ⊂ 7`, so an edge's far corner
+/// always has the near corner's bits plus some of its own.
+const EDGE_DIRS: usize = 7;
+
+fn marching_cubes_inner(
+    vol: &Volume,
+    vol_index: usize,
+    iso: f32,
+    smooth: bool,
+    label: Option<f32>,
+    max_triangles: usize,
+    p: &mut dyn ProgressSink,
+) -> Result<SurfaceBuffers> {
+    check_frame(vol, vol_index)?;
+    let [nx, ny, nz] = vol.dims;
+    let plane = nx * ny;
+    let fill = plane_reader(vol, vol_index, iso, label);
     let a = &vol.affine;
     let world = |i: usize, j: usize, k: usize| -> [f32; 3] {
         let (x, y, z) = (i as f64, j as f64, k as f64);
@@ -663,6 +860,153 @@ mod tests {
             seen.sort_unstable();
             seen.dedup();
             assert_eq!(seen.len(), n, "iso {iso}: duplicated vertices");
+        }
+    }
+
+    /// The count that picks a reduction is the build's own triangle count, exactly, at levels that
+    /// cut every case: noise at its median, near its ends, and a level equal to a sample value.
+    #[test]
+    fn counting_agrees_with_building() {
+        let vol = noise(12);
+        for iso in [0.5, 40.5, 127.5, 128.0, 250.5] {
+            let built = marching_cubes_inner(&vol, 0, iso, true, None, usize::MAX, &mut NoProgress)
+                .unwrap()
+                .owner_elm
+                .len();
+            assert_eq!(
+                count_triangles(&vol, 0, iso, usize::MAX),
+                built,
+                "iso {iso}"
+            );
+        }
+    }
+
+    /// A float32 volume holding `f` evaluated at each voxel's world position.
+    fn ramp(dims: [usize; 3], affine: [[f64; 4]; 4], f: impl Fn([f64; 3]) -> f32) -> Volume {
+        let mut v = noise(2);
+        let [nx, ny, nz] = dims;
+        let mut data = Vec::with_capacity(nx * ny * nz);
+        for k in 0..nz {
+            for j in 0..ny {
+                for i in 0..nx {
+                    let (x, y, z) = (i as f64, j as f64, k as f64);
+                    let w = [0, 1, 2].map(|r| {
+                        affine[r][0] * x + affine[r][1] * y + affine[r][2] * z + affine[r][3]
+                    });
+                    data.push(f(w));
+                }
+            }
+        }
+        v.dims = dims;
+        v.affine = affine;
+        v.datatype = DataType::F32;
+        v.data = VolumeData::F32(data);
+        v
+    }
+
+    /// A block mean of a field linear in world space is that field at the block's centre, so a
+    /// reduced sample read back through the reduced affine equals the field at its own position —
+    /// on an oblique, offset, anisotropic affine, with trailing voxels dropped.
+    #[test]
+    fn a_block_mean_sits_where_its_affine_says() {
+        let affine = [
+            [0.9, 0.2, 0.0, -30.0],
+            [-0.1, 1.1, 0.3, 12.5],
+            [0.0, -0.2, 2.0, 7.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let field = |w: [f64; 3]| (0.5 * w[0] - 0.25 * w[1] + 0.125 * w[2]) as f32;
+        let vol = ramp([11, 9, 7], affine, field);
+        for f in [2, 3] {
+            let r = block_mean(&vol, 0, f).unwrap();
+            assert_eq!(r.dims, [11 / f, 9 / f, 7 / f]);
+            let VolumeData::F32(d) = &r.data else {
+                unreachable!()
+            };
+            for (n, &got) in d.iter().enumerate() {
+                let (i, j, k) = (
+                    n % r.dims[0],
+                    n / r.dims[0] % r.dims[1],
+                    n / (r.dims[0] * r.dims[1]),
+                );
+                let (x, y, z) = (i as f64, j as f64, k as f64);
+                let a = &r.affine;
+                let w = [0, 1, 2].map(|q| a[q][0] * x + a[q][1] * y + a[q][2] * z + a[q][3]);
+                assert!(
+                    (got - field(w)).abs() < 1e-4,
+                    "f {f} voxel {n}: {got} vs {}",
+                    field(w)
+                );
+            }
+        }
+        assert!(block_mean(&vol, 0, 4).is_none(), "7 / 4 leaves one plane");
+    }
+
+    /// Past the cap, the surface is built at the smallest factor whose count fits — chosen by
+    /// counting — and with `max_reduction = 1` the old refusal stands.
+    #[test]
+    fn a_level_past_the_cap_is_built_coarser_not_refused() {
+        let vol = noise(24);
+        let n = count_triangles(&vol, 0, 127.5, usize::MAX);
+        let cap = n / 4;
+        let (s, f) = fit_inner(&vol, 0, 127.5, true, 8, cap, &mut NoProgress).unwrap();
+        assert!(f >= 2, "factor {f}");
+        assert!(!s.owner_elm.is_empty() && s.owner_elm.len() <= cap);
+        for g in 2..f {
+            let small = block_mean(&vol, 0, g).unwrap();
+            assert!(
+                count_triangles(&small, 0, 127.5, usize::MAX) > cap,
+                "{g} would have fit"
+            );
+        }
+        let e = fit_inner(&vol, 0, 127.5, true, 1, cap, &mut NoProgress);
+        assert!(matches!(e, Err(Error::Unsupported(_))), "{e:?}");
+        // Under the cap it is `marching_cubes`, bit for bit.
+        let (full, one) = fit_inner(&vol, 0, 127.5, true, 8, n, &mut NoProgress).unwrap();
+        let want = marching_cubes_inner(&vol, 0, 127.5, true, None, n, &mut NoProgress).unwrap();
+        assert_eq!(one, 1);
+        assert_eq!(full.positions, want.positions);
+        assert_eq!(full.indices, want.indices);
+    }
+
+    /// A reduced sphere stays a sphere in the same world space: every vertex is within one reduced
+    /// voxel of the analytic radius, and the vertices' centre is the sphere's.
+    #[test]
+    fn a_reduced_sphere_stays_on_the_analytic_sphere() {
+        let (c, radius) = ([3.0, -4.0, 5.5], 14.0);
+        let affine = [
+            [1.0, 0.0, 0.0, c[0] - 24.0],
+            [0.0, 1.0, 0.0, c[1] - 24.0],
+            [0.0, 0.0, 1.0, c[2] - 24.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let dist = |w: [f64; 3]| {
+            let d = [w[0] - c[0], w[1] - c[1], w[2] - c[2]];
+            (radius - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()) as f32
+        };
+        let vol = ramp([49, 49, 49], affine, dist);
+        let n = count_triangles(&vol, 0, 0.0, usize::MAX);
+        for (cap, want_f) in [(n, 1), (n / 3, 2), (n / 8, 3)] {
+            let (s, f) = fit_inner(&vol, 0, 0.0, true, 8, cap, &mut NoProgress).unwrap();
+            assert_eq!(f, want_f, "cap {cap}");
+            let (mut mean, verts) = ([0.0f64; 3], s.positions.len() / 3);
+            for p in s.positions.chunks_exact(3) {
+                let d = [0, 1, 2].map(|a| f64::from(p[a]) - c[a]);
+                let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                assert!(
+                    (r - radius).abs() < f as f64,
+                    "factor {f}: vertex at radius {r}"
+                );
+                for a in 0..3 {
+                    mean[a] += d[a] / verts as f64;
+                }
+            }
+            // Exact at full resolution; a reduced grid is not symmetric about the centre and moves
+            // it by ~0.1 mm, while a dropped half-block offset would move it by `(f − 1) / 2`.
+            let tol = 0.01 + 0.25 * (f - 1) as f64;
+            for m in mean {
+                assert!(m.abs() < tol, "factor {f}: centre off by {mean:?}");
+            }
         }
     }
 }

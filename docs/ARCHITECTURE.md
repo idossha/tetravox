@@ -2173,6 +2173,10 @@ pub fn marching_cubes_label(vol: &Volume, vol_index: usize, label: f32, smooth: 
                             p: &mut dyn ProgressSink) -> Result<SurfaceBuffers>;
 pub fn marching_tets(mesh: &Mesh, node_field: &[f32], iso: f32, mask: Option<&BitMask>,
                      p: &mut dyn ProgressSink) -> Result<SurfaceBuffers>;
+/// 2026-12-12: `marching_cubes`, or past the cap the same level over the frame block-averaged by the smallest
+/// factor in 2..=max_reduction that fits; returns the factor (1 = full resolution, identical to marching_cubes).
+pub fn marching_cubes_fit(vol: &Volume, vol_index: usize, iso: f32, smooth: bool, max_reduction: usize,
+                          p: &mut dyn ProgressSink) -> Result<(SurfaceBuffers, usize)>;
 pub fn surface_contours(mesh: &Mesh, plane: &Plane, mask: Option<&BitMask>) -> Result<Vec<f32>>;
 pub fn labeled_surface_contours(mesh: &Mesh, plane: &Plane, mask: Option<&BitMask>,
                                  labels: &[f32]) -> Result<(Vec<f32>, Vec<u32>)>;
@@ -2261,6 +2265,17 @@ Rules:
   written straight into the payload's arrays — no triangle soup, no key array, no sort. Triangles, their
   order, every position and normal are bit-identical to the soup-and-sort weld; welded vertices are numbered
   in first-use order instead of key order. The unsmoothed surface is byte-identical.
+* **`marching_cubes_fit` chooses its factor by counting, never by building and failing** (2026-12-12). The count
+  reads the same comparison flags the build does and adds each crossed cell's triangles from a 256-entry table
+  (a Freudenthal tet with 1 or 3 corners `>= iso` is one triangle, with 2 it is two), stopping as soon as it passes
+  the cap: no positions, no allocation past two planes. Past the cap, the frame is averaged over `f`×`f`×`f`
+  blocks of finite physical samples (a block with none stays non-finite) for `f = 2, 3, …`, and the first whose
+  count fits is built. Trailing voxels that do not fill a block are dropped, so the reduced voxel `(I, J, K)` is
+  the exact mean of a full block and its affine is `A · diag(f)` with the translation moved to the block's centre,
+  `t + A · ((f−1)/2)·(1, 1, 1)`: the reduced surface is in the same world space (a sphere's reduced vertices are
+  within one reduced voxel of the analytic radius, `march::tests`). Averaging, not striding, because it suppresses
+  the noise that made the full count explode and keeps a thin bright structure that a stride could step over.
+  A reduced surface's `owner_elm` numbers the reduced grid's cells.
 * **Determinism.** Geometry outputs are byte-identical across native and wasm builds; they use only
   `+ − × ÷ sqrt` and integer ops. Any function using a transcendental is marked `#[doc(hidden)] //
   non-portable` and excluded from cross-build golden tests. No `HashMap` iteration order appears in any
@@ -2449,7 +2464,11 @@ returns with no chunk after 64 MiB, so other ops run within a chunk's time.
 // `{ fields: MeshFieldMeta[]; labelTables?: Record<name, LabelEntryT[]> }`, never the whole meta.
 #[wasm_bindgen] pub fn mesh_attach_field(handle: u32, bytes: Vec<u8>, name: &str) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn volume_marching_cubes(handle: u32, vol_index: u32, iso: f32, smooth: bool,
-                                             on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
+                                             on_progress: &js_sys::Function,
+                                             max_reduction: Option<u32>)   // trailing: 2026-12-12
+                                             -> Result<JsValue, JsValue>;
+// max_reduction absent: §6.3's marching_cubes, refused past the cap. Present: marching_cubes_fit, and the
+// SurfacePayload carries `reduction` when the factor is more than 1.
 #[wasm_bindgen] pub fn volume_marching_cubes_label(handle: u32, vol_index: u32, label: f32, smooth: bool,
                                                    on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_marching_tets(handle: u32, source: &str, name: &str, component: &str,
@@ -2646,7 +2665,8 @@ export interface SurfacePayload { variant: SurfaceVariant;
   indices?: Uint32Array; nodeIndex?: Uint32Array;    // indexed only
   corner?: Uint8Array;                               // deindexed only: 0|1|2
   ownerElm: Uint32Array; faceTag: Int32Array; edgeMask?: Uint8Array;   // 1/triangle
-  perTag: { tag; first; count: number }[]; orient; bounds }
+  perTag: { tag; first; count: number }[]; orient; bounds;
+  reduction?: number }                               // 2026-12-12: marchingCubes with maxReduction, factor > 1
 
 export type CutResult =
   | { mode: 'buffers';  cuts: CutPayload[] }
@@ -2713,7 +2733,7 @@ Every op runs on its dataset's worker. `handle` is that worker's single dataset 
 | `field` | `{ handle; source; name; component }` | `{ values: Float32Array; stats; n; partial }` | **ordering is part of the contract.** `node` ⇒ one value per INTERNAL node index. `elm` ⇒ `[tris…, tets…]` in the **file's element order**, so row `i` is the file's `i`-th element and, when `identityElementNumbers`, its Gmsh number is `i + 1` — which is what makes `ownerElm`/`ownerTet` a usable key. The tet block is **un-permuted** on the way out |
 | `elmToNode` | `{ handle; direction: 'elmToNode' \| 'nodeToElm'; name }` | `{ name; values; stats }` | `nodeToElm` uses `field`'s element order |
 | `locate` | `{ handle; world }` | `{ hit: ProbeHitT \| null }` | one round trip; `elementId` is always a Gmsh element number. Latest-wins on its own key |
-| `marchingCubes` | `{ handle; volumeIndex; iso; smooth }` | `SurfacePayload` | |
+| `marchingCubes` | `{ handle; volumeIndex; iso; smooth; maxReduction? }` | `SurfacePayload` | `maxReduction` appended 2026-12-12: absent refuses past §6.3's cap as before; present builds over a block-averaged grid (§6.3 `marching_cubes_fit`) |
 | `marchingCubesLabel` | `{ handle; volumeIndex; label; smooth }` | `SurfacePayload` | §4.4's `VolumeLayer.iso3d` on a label volume |
 | `marchingTets` | `{ handle; source; name; component; iso; maskId? }` | `SurfacePayload` | |
 | `contours` | `{ handle; plane: PlaneT; maskId?; annotation?; field?: { name; component } }` | `{ segments: Float32Array; labels?; values?: Float32Array }` | 6 floats per segment; `values` contains two interpolated node-field values per segment, in endpoint order, for the scalar-coloured outline — present only when `field` was asked for. **Stored triangles only.** A tri-less tet mesh answers with **zero** segments, legitimately — its `contoursIn2D` tissue boundaries are `cut` → `boundarySegments`, which arrive with `fillIn2D`'s polygons on the same latest-wins key. Two producers, not interchangeable |

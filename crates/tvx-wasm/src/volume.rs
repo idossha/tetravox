@@ -4,6 +4,7 @@
 use tvx_core::Result;
 use tvx_nifti::{DataType, GpuCaps, GpuFormat, GpuPayload, SpaceUnit, Volume, VolumeData};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 use crate::{handles, jsv};
 
@@ -209,16 +210,29 @@ pub fn label_centroids(handle: u32, vol_index: usize) -> Result<JsValue> {
 }
 
 /// `volume_marching_cubes` (§6.4) → a §6.5.1 `SurfacePayload`.
+///
+/// `max_reduction` (2026-12-12): absent is plain `marching_cubes`, refused past §6.3's cap; present, a level
+/// past the cap is built over a block-averaged grid (`marching_cubes_fit`) and the payload carries
+/// `reduction`, the factor, when it is more than 1.
 pub fn marching_cubes(
     handle: u32,
     vol_index: usize,
     iso: f32,
     smooth: bool,
+    max_reduction: Option<u32>,
     p: &mut dyn tvx_core::ProgressSink,
 ) -> Result<JsValue> {
     handles::with_volume(handle, |v| {
-        let s = crate::geom::marching_cubes(v, vol_index, iso, smooth, p)?;
-        Ok(crate::surface::to_js(&s))
+        let Some(max) = max_reduction else {
+            let s = crate::geom::marching_cubes(v, vol_index, iso, smooth, p)?;
+            return Ok(crate::surface::to_js(&s));
+        };
+        let (s, f) = crate::geom::marching_cubes_fit(v, vol_index, iso, smooth, max as usize, p)?;
+        let o = crate::surface::to_js(&s);
+        if f > 1 {
+            jsv::set_u32(o.unchecked_ref(), "reduction", f as u32);
+        }
+        Ok(o)
     })
 }
 
