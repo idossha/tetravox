@@ -4,6 +4,7 @@
  */
 
 import type { mat4, Scale, vec3, VolumeLayer, VolumeRaycastOpacity } from '../scene/types';
+import { RAYCAST_MAX_STEPS } from '../shaders/raycast';
 
 /** The wanted step: half the smallest voxel edge, in mm (§7.3.1). */
 export function raycastStepMm(spacing: vec3): number {
@@ -81,4 +82,87 @@ export function rampOpacity(v: number, r: VolumeRaycastOpacity): number {
 /** Opacity correction: the alpha of `stepMm` of material whose 1 mm opacity is `perMm`. */
 export function stepAlpha(perMm: number, stepMm: number): number {
   return perMm >= 1 ? 1 : 1 - Math.pow(1 - perMm, stepMm);
+}
+
+/** §7.3.1's step count over a segment: equal steps no longer than `stepMm`, at most the cap. */
+export function raycastSteps(lengthMm: number, stepMm: number): number {
+  // The 1e-3 keeps a whole number of steps whole through float rounding, as in the shader.
+  return Math.max(1, Math.min(Math.ceil(lengthMm / stepMm - 1e-3), RAYCAST_MAX_STEPS));
+}
+
+/** §4.2's value gate as the slice binds it (`bindSliceSampling`), in physical units. */
+export interface ValueGate {
+  clearBelow: number;
+  lo: number;
+  hi: number;
+  softEdge: number;
+  hide: boolean;
+  symmetric: boolean;
+  clipMax: number;
+}
+
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** `VALUE_GATE` on the CPU: the gated value and its alpha, or `null` where the shader discards. */
+export function applyGate(value: number, g: ValueGate): { v: number; alpha: number } | null {
+  let v = value;
+  if (!(v > g.clearBelow)) return null;
+  const gv = g.symmetric ? Math.abs(v) : v;
+  let alpha = 1;
+  if (g.hide) {
+    const ramp = g.softEdge * (g.hi - g.lo);
+    if (ramp <= 0) {
+      if (gv < g.lo || gv > g.hi) return null;
+    } else {
+      alpha = smoothstep(g.lo, g.lo + ramp, gv) * (1 - smoothstep(g.hi - ramp, g.hi, gv));
+      if (alpha <= 0) return null;
+    }
+  } else if (g.symmetric) {
+    v = Math.sign(v) * Math.min(g.hi, Math.max(g.lo, Math.abs(v)));
+  } else {
+    v = Math.min(g.hi, Math.max(g.lo, v));
+  }
+  if (Math.abs(v) > g.clipMax) return null;
+  return { v, alpha };
+}
+
+/**
+ * Which of a ray's `n` steps a click on its pixel lands on (§7.3.1, §7.5), or `null` when the pixel
+ * draws nothing. `sample(i)` is step `i`'s gated value and its `lut.a · gateAlpha`, `null` where the
+ * gate fails. MIP: the first step holding the maximum, the one the shader keeps. Composite: the first
+ * step at which the accumulated opacity reaches half of what the whole ray accumulates, stopping at
+ * 0.99 as the shader does. `minAlpha` is the least pixel alpha (before layer opacity) that picks.
+ */
+export function raycastPickStep(
+  n: number,
+  sample: (i: number) => { v: number; alpha: number } | null,
+  composite: { ramp: VolumeRaycastOpacity; stepMm: number } | null,
+  minAlpha: number
+): number | null {
+  if (composite === null) {
+    let best = -1;
+    let bestV = 0;
+    let bestA = 0;
+    for (let i = 0; i < n; i += 1) {
+      const s = sample(i);
+      if (s === null) continue;
+      if (best < 0 || s.v > bestV) [best, bestV, bestA] = [i, s.v, s.alpha];
+    }
+    return best >= 0 && bestA > 0 && bestA >= minAlpha ? best : null;
+  }
+  const acc: [number, number][] = [];
+  let a = 0;
+  for (let i = 0; i < n && a < 0.99; i += 1) {
+    const s = sample(i);
+    if (s === null) continue;
+    const perMm = rampOpacity(s.v, composite.ramp);
+    if (perMm <= 0) continue;
+    a += (1 - a) * stepAlpha(perMm, composite.stepMm) * s.alpha;
+    acc.push([i, a]);
+  }
+  if (a <= 0 || a < minAlpha) return null;
+  return acc.find(([, ai]) => ai >= 0.5 * a)?.[0] ?? null;
 }

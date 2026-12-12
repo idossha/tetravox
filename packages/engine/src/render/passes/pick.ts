@@ -26,18 +26,22 @@ import type { ShaderDefines } from '../../gl/program';
 import { GL_STATE } from '../../gl/state';
 import type { GlState } from '../../gl/state';
 import { activeClipPlanes, capDraws, clipVariant, culls, packClipPlanes } from './mesh';
-import { collectPickItems } from './pass';
+import { collectDrawItems, collectPickItems } from './pass';
 import type { DrawInput, Pass, PassContext } from './pass';
 import { bindSliceSampling } from './slice';
 import { slabApplies } from './slab';
 import type { SliceQuad } from './slice';
 import { MESH_PICK_VS, PICK_FS, SLICE_PICK_GATED_FS, SLICE_PICK_VS } from '../../shaders';
 import { TRACTS_FS, TRACTS_VS } from '../../shaders/tracts';
-import type { IsoDrawItem, TractsDrawItem } from '../../layers/runtime';
+import { PICK_OPACITY_MIN, pickableIn, visibleIn } from '../../layers/runtime';
+import type { IsoDrawItem, RaycastDrawItem, TractsDrawItem } from '../../layers/runtime';
+import { isSliceView } from '../../scene/store';
+import { raycastScale } from '../raycast-math';
+import { raycastPick } from '../raycast-pick';
 import { bindTractUniforms, drawTractGeometry, tractDefines } from './tracts';
 import { identity4, invert4, transformPoint } from '../../view/m4';
 import { sliceBasis } from '../../view/geometry';
-import type { mat4, SliceView, View } from '../../scene/types';
+import type { mat4, SliceView, vec3, View } from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { PickResult } from '../../api';
 
@@ -198,7 +202,11 @@ export class PickPass implements Pass {
         if (best === null || dist < best.dist) best = { id, depth, dist };
       }
     }
-    if (best === null) return null;
+    return this.#nearerRaycast(ctx, best === null ? null : this.#resolve(ctx, best));
+  }
+
+  #resolve(ctx: PickContext, best: { id: number; depth: number }): PickResult | null {
+    const { rect, viewProj, input, px, py } = ctx;
     const un = unpackId(best.id);
     if (un === null) return null;
     const layer = input.scene.layers[un.layerIndex];
@@ -231,6 +239,61 @@ export class PickPass implements Pass {
               : 'tet',
       world,
       depth: z,
+    };
+  }
+
+  /**
+   * §7.3.1's raycasts, picked on the CPU (`render/raycast-pick.ts`): a volume render answers where
+   * its ray lands before the geometry hit, and its ray ends at that hit, as the picture's ends at
+   * opaque depth. Nearest wins across raycast layers.
+   */
+  #nearerRaycast(ctx: PickContext, hit: PickResult | null): PickResult | null {
+    const { view, rect, viewProj, input, px, py } = ctx;
+    if (isSliceView(view)) return hit;
+    const items = collectDrawItems(input, view).filter(
+      (i): i is RaycastDrawItem =>
+        i.kind === 'raycast' && pickableIn(i.layer) && visibleIn(i.layer, view)
+    );
+    if (items.length === 0) return hit;
+    const inv = invert4(viewProj);
+    const ndc: [number, number] = [
+      (2 * (px + 0.5)) / rect.width - 1,
+      (2 * (py + 0.5)) / rect.height - 1,
+    ];
+    const near = transformPoint(inv, [ndc[0], ndc[1], -1]);
+    const far = transformPoint(inv, [ndc[0], ndc[1], 1]);
+    const ray = [0, 1, 2].map((k) => (far[k] ?? 0) - (near[k] ?? 0));
+    const dot = (a: readonly number[], b: readonly number[]): number =>
+      (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);
+    const tHit =
+      hit === null
+        ? 1
+        : dot(
+            [0, 1, 2].map((k) => (hit.world[k] ?? 0) - (near[k] ?? 0)),
+            ray
+          ) / dot(ray, ray);
+    let best: { item: RaycastDrawItem; world: vec3; t: number } | null = null;
+    for (const item of items) {
+      const { layer, ds, gpu } = item;
+      const lut = input.store.lut(raycastScale(layer), layer.colormap, layer.colormapNegative);
+      const linear = layer.interpolation === 'linear' && !gpu.integer && gpu.filterable;
+      const r = raycastPick(
+        { layer, ds, linear, lut },
+        inv,
+        ndc,
+        best?.t ?? tHit,
+        PICK_OPACITY_MIN / layer.opacity
+      );
+      if (r !== null && (best === null || r.t < best.t)) best = { item, ...r };
+    }
+    if (best === null) return hit;
+    return {
+      layerId: best.item.layer.id,
+      datasetId: best.item.ds.id,
+      elementId: 0,
+      elementKind: 'volume',
+      world: best.world,
+      depth: transformPoint(viewProj, best.world)[2] * 0.5 + 0.5,
     };
   }
 

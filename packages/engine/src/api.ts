@@ -75,13 +75,14 @@ export type CameraPreset = 1 | 2 | 3 | 4 | 5 | 6 | 'A' | 'P' | 'L' | 'R' | 'S' |
 export interface PickResult {
   layerId: LayerId;
   datasetId: DatasetId;
-  /** Gmsh element number (§6.2), plane index for slice quads, 0 for an isosurface. */
+  /** Gmsh element number (§6.2), plane index for slice quads, 0 for an isosurface or a raycast. */
   elementId: number;
   /**
    * `'slice'` from the layer kind; `'tri'` vs `'tet'` from payload bit 24, written by the shader
-   * (§7.2.3). A volume layer's own 3D surface reports that layer with `'tri'`.
+   * (§7.2.3). A volume layer's own 3D surface reports that layer with `'tri'`, and its volume render
+   * with `'volume'` (§7.3.1, 2026-12-12).
    */
-  elementKind: 'tri' | 'tet' | 'slice' | 'streamline';
+  elementKind: 'tri' | 'tet' | 'slice' | 'streamline' | 'volume';
   world: vec3;
   depth: number;
 }

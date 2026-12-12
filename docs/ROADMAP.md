@@ -21,8 +21,9 @@ FA filtering. Ordinary volume frames remain the default. See the 2026-09-19 deci
 value along each ray through the volume's box that passes the layer's gate, in the layer's own LUT, on every
 §6.1 format row. **Composite** accumulates front to back through an opacity ramp of its own (per mm, so
 independent of the step), editable in the panel. Rays end at opaque geometry through a copy of the pane's
-depth. Translucent meshes in front are composited under the volume (§7.2's stated limit), and the raycast
-is not pickable. The render may carry its own colour window (`raycast.scale`), set by the panel's looks
+depth. Translucent meshes in front are composited under the volume (§7.2's stated limit). A click on the
+render moves the cursor to the point it shows (MIP: the maximum; Translucent: where half the pixel's opacity has
+gathered), `volume-raycast-pick.spec.ts`, `volume-render-click.spec.ts`. The render may carry its own colour window (`raycast.scale`), set by the panel's looks
 (Auto, Bone, Skin, Metal). `volume-raycast.spec.ts`, `ct-one-layer.spec.ts`.
 
 **Volume controls (§8).** Three groups — Window, Slices, 3D — with one presets menu (percentiles and the Hounsfield CT

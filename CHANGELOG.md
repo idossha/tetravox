@@ -49,7 +49,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   electrode surface can sit inside it on the same layer. Without a look the render uses the slices' window, as
   before, and **Look ▸ Slice window** goes back to it after a look. The exact numbers are under **More**. **Clear background** keeps the dark padding out of it. Meshes,
   electrodes and 3D surfaces inside the volume hide what is behind them; a see-through mesh in front of the volume
-  is still drawn under it, and clicking the volume does not move the crosshair. Label volumes are not offered it.
+  is still drawn under it. **Click the render to move the crosshair there**, as on a surface: in MIP to the
+  brightest point under the pointer, in Translucent to where the picture becomes solid (where half of what you see
+  has built up). A surface in front of the render wins the click. Label volumes are not offered it.
   The setting is saved with the scene and a `--job` file's `set` patch can write it (`raycast` with its `mode`,
   `scale` and `opacity`).
 - **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice

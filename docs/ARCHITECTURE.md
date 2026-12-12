@@ -2899,8 +2899,8 @@ Rules:
    depth, so the copy is pass 1's opaque work only. **Stated limits:** a **translucent** mesh or surface is
    drawn before the raycast and does not write depth, so the volume composites **over** it even where the
    mesh is in front — the raycast is not interleaved with pass 2's sorted geometry, and pass 1/2 are not
-   split for it; two raycast volumes composite in layer order, not by depth; and the raycast is not
-   pickable — §7.2.3 is unchanged, so a click reaches whatever geometry is under it.
+   split for it; and two raycast volumes composite in layer order, not by depth. The raycast is pickable
+   (2026-12-12, §7.3.1's **Pick**; until then a click went through it to whatever geometry was under it).
 
 3. **Overlay** — crosshair, cut-plane gizmo, contours on slices, glyph labels, a points layer's 3D text
    labels, measurements, annotations, orientation letters, corner info, RAD/NEU badge, colour bars, scale
@@ -3062,6 +3062,9 @@ Rules:
   layer's `pickable`. The opacity test is on the surface's own opacity (layer × `iso3d.opacity` × region). The
   draw reproduces the main pass's: world-space positions, no clip, culled only for `faceMode: 'cull'`
   (`render/passes/pick.ts`'s `#drawIso`, `MESH_PICK_VS` with `TVX_NO_OWNER`).
+* **Volume raycasts participate** (2026-12-12) after the GPU pass, on the CPU (§7.3.1's **Pick**): a hit
+  nearer than the GPU's, or on a pixel the GPU missed, answers as the volume layer with `elementKind:
+  'volume'`.
 * **2D views use no GPU pick**: cursor = pointer ray ∩ that view's derived slice plane, on the CPU.
 * Cost: `gl.scissor` a 9×9 rect around the pointer with the *unmodified* projection, then a 9×9 `readPixels`;
   resolve by taking the nearest non-zero id within a 3–5 px radius. The sync stall is on demand and outside
@@ -3194,6 +3197,23 @@ flips with the affine's handedness and the eye can be inside the box.
 * Scalar, non-RGB, non-tensor volumes only; the label path's integer texture never reaches this program.
 * The CPU statement of the ray set-up is `render/raycast-math.ts#rayThroughBox`; the shader is its
   transliteration, and `test/e2e/volume-raycast.spec.ts` is what pins the GLSL.
+* **Pick** (2026-12-12): a click on a raycast lands on the point the picture shows, through the same
+  `pick` as geometry (§7.2.3), with `elementKind: 'volume'` and `elementId` 0. The clicked pixel's ray is
+  marched **on the CPU** over `VolumeDataset.data` (§4.3 keeps it on the UI thread for probes; one ray of at
+  most `RAYCAST_MAX_STEPS` samples is a probe, not geometry), with this section's step count, the slice's gate
+  (`render/raycast-math.ts#applyGate`, `VALUE_GATE`'s statement) and LUT alpha, the render's own window and
+  ramp, and the texture's filter and edge clamp (`render/raycast-pick.ts`). **MIP** lands on the first step
+  holding the maximum — the sample the shader keeps. **Composite** lands on the first step at which the
+  accumulated opacity reaches **half of what the whole ray accumulates** (stopping at 0.99 as the shader does):
+  the depth at which the pixel's colour is half formed, which is on an opaque boundary for a dense ramp and
+  inside a haze for a thin one. A pixel whose drawn alpha (`A` or `lut.a · gateAlpha`, times layer opacity)
+  is below `pickOpacityMin` picks nothing. **Depth:** the GPU pick runs first; its hit's point projected on
+  the ray ends the march, as opaque depth ends the picture's ray, so a pickable surface or mesh in front wins
+  and a render in front of it wins. Raycast layers follow §7.2.3's `visible && pickable && opacity ≥
+  pickOpacityMin` and the pane's `layerVisibility`; nearest wins between them. **Stated limit:** geometry
+  the GPU pick does not draw — a layer with `pickable: false`, a points layer — does not end the march,
+  although it ends the picture's ray; a click there reaches the render behind it, as it reaches geometry
+  behind such a layer today. Pinned by `render/raycast-pick.test.ts` and `test/e2e/volume-raycast-pick.spec.ts`.
 
 ### 7.4 Mesh shaders
 
@@ -4117,6 +4137,7 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Mark tools | `marks.spec.ts`: real drags in an axial pane of `vol_asym.nii`. The stroke colour is at named pixels along a pen stroke, a lasso's four sides and an arrow's shaft and head, and **absent** one slice off; the lasso's area equals `300·240·mmPerPx²` from the pane geometry, and its label, decoded from the framebuffer, prints that number; the arrow's label decodes to the text committed; pen and lasso are drawn in the 3D pane; a two-run pen stroke keeps ≤ 4 points. Golden `scene-marks` |
 | Point tool | The drag is asserted as an identity derived from §3 rather than from the engine: a 40 px drag moves the contact `40 · mmPerPx ± 0.05 mm`, the same claim §11 makes of the measurement tool from the other side. Around it, the grammar: in `place` mode **every** click appends (three clicks, three points, none of them a hit test); in `select` mode a press at 0.9 r grabs and one at 1.1 r + the 8 px floor does not; exactly **one** `dragEnd` per drag from each of the three gesture exits, `pointercancel` included; the selection survives an `updateLayer` that replaces `points` and is `cleared` when its id is not in the new array; `Esc` walks `place` → `select` → off; and arming the point tool turns measure mode off |
 | Raycast MIP | `testdata/raycast_box.nii.gz` seen along −z through an orthographic camera: the constant column is exactly `LUT(100.5)`, the layered column (100.5, 127.5, 50.5 in ray order) is `LUT(127.5)` — not its first value, not its last — and outside the box and over cleared zero voxels is the background, on R16, R32F and R8 (`forceCaps`), every expected number from `testdata/manifest.json`'s nibabel read-back. Absent `raycast` and a label volume draw nothing. **Composite:** nearest sampling, the constant column at the ramp's top is `c·α + bg·(1 − α)` with `α = 1 − exp(−σL)` and `L` the manifest's path length, on `raycast_box` (1 mm voxels) and `raycast_box_fine` (0.5 mm, so half the step) within 1–2 codes on all three formats, and the two pixels agree. **Depth:** an opaque point inside each column, 4 mm under its top face — the layered column's 100.5 | 127.5 boundary — makes the MIP read `LUT(100.5)` and the composite `c·α(4 mm) + point·(1 − α)`, with and without MSAA, and the frame raises no GL error. **Own window** (2026-12-12): with `raycast.scale` the MIP columns are `LUT` over that window, not the layer's, and re-windowing the layer leaves them byte-identical; golden `volume-raycast-own-window` |
+| Raycast pick | In-page 48³ volumes seen along −z through an orthographic camera (`test/e2e/volume-raycast-pick.spec.ts`): a click on a MIP of `100 − \|p − B\|` sets the cursor to the pixel's ray at B's depth within 0.5 mm; a Translucent ball of radius R with a step ramp of density `d` lands `ln(1 − A/2) / ln(1 − d)` below its top, `A = 1 − (1 − d)^chord`, within 1 mm; an opaque `iso3d` sphere in front of the render wins the click and, hidden in the pane, does not; `pickable: false`, hidden and `layerVisibility` answer nothing. No golden |
 | Bounded local reads | `sampleVoxelBox` / `peakCentroid` against **numpy twice**: on `testdata/ct_shafts.nii.gz` (three depth electrodes, 3.5 mm pitch, anisotropic spacing so the per-axis half-extent differs, `HU + 1024` on disk so a forgotten `scl_inter` is off by exactly 1024) through `testdata/manifest.json`, and on `m2m_ernie/T1.nii.gz` through `scripts/refvalues/voxelbox_refvalues.json`. Box `ijk0`/`dims`/min/max/sum plus five spot values a transposed window cannot reproduce; the centroid to 1e-4 mm; and the property numpy cannot check — a click 0.8 mm off a contact lands within 0.15 mm of it. Two cases exist for the **parity** rule alone: `off-toward-neighbour`, a mislocalised click where Slicer's `rad_vox` and `ceil` answer 0.86 mm apart, and `default-radius`, the one T1 query with a non-integer radius (on 1 mm spacing every integer radius makes the two rules agree) |
 
 ---
