@@ -29,7 +29,8 @@ FreeSurfer, SimNIBS, ITK-SNAP and generic formats.
 **Volumes.** Slice compositing with N layers per plane, the full `Scale` model (linear and heat with
 min/mid/max, negative branch, `truncate`, `inverse`), thresholds with a soft edge, 15 colormaps plus
 user-defined ones, label fill/outline/both over a dense-index palette, per-region show/hide/opacity/recolour,
-4D frame stepping, and `showIn3D` slice planes in the 3D pane. A volume layer carries its own 3D isosurfaces,
+4D frame stepping, `showIn3D` slice planes in the 3D pane, and MIP / MinIP / mean slab projection in the
+slice panes. A volume layer carries its own 3D isosurfaces,
 one per visible region for a label volume.
 
 **Surfaces.** A triangle-only file (GIfTI, FreeSurfer, STL/PLY/OBJ/OFF, `.vtp`) is a `surface` layer with its

@@ -172,3 +172,5 @@ export {
   pointIdAt,
 } from './layers/points';
 export type { PanePlacement, PointPaneHit } from './layers/points';
+/** §7.3's thick slab (2026-12-12): the tap cap and the panel's thickness range. */
+export { SLAB_MAX_TAPS, slabApplies, slabRangeMm, slabTaps } from './render/passes/slab';

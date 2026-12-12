@@ -19,6 +19,13 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   and moves with them; **c** or the toolbar's crosshair button hides and shows them all.
 - **CT window presets.** A CT volume (one with air, minimum at or below −500 HU) offers Brain, Subdural, Stroke, Soft
   tissue and Bone windows beside the percentile presets, and every volume shows its window as `W <width> L <level>`.
+- **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's panel has a **Slab** row: pick MIP to follow
+  vessels or electrode shafts through several millimetres, MinIP for dark veins and airways, or Mean to quiet
+  noise, and set the thickness in mm, centred on the slice. The thickness runs from one voxel up to 63 voxels; the
+  field shows that ceiling. The 3D view's slice planes show the same slab. The info panel still reads the voxel
+  under the crosshair, and while a slab is on it says so beside the value. Off is the plain slice, exactly as
+  before; label volumes and tensor views have no slab. A slab is saved with the scene and can be set from a
+  `--job` file's `set` patch (`"slab": { "mode": "max", "thicknessMm": 10 }`).
 
 ### Changed
 

@@ -18,8 +18,9 @@ import type {
   VolumeClearBackground,
   VolumeDataset,
   VolumeLayer,
+  VolumeSlab,
 } from '@tetravox/engine';
-import { backgroundLevel, isColormapName, sampleColormap } from '@tetravox/engine';
+import { backgroundLevel, isColormapName, sampleColormap, slabRangeMm } from '@tetravox/engine';
 import type { ValueWindow } from '../../histogram/presets';
 import { normalizeWindow } from '../../histogram/presets';
 
@@ -104,6 +105,29 @@ export function patchClearBackground(
 export function clearBackgroundValue(layer: VolumeLayer, ds: VolumeDataset): number {
   const v = layer.clearBackground?.value;
   return v !== undefined && Number.isFinite(v) ? v : backgroundLevel(ds.stats);
+}
+
+/** §4.4's `slab`: the panel's mode selector adds `'off'`, which is the field absent. */
+export type SlabChoice = 'off' | VolumeSlab['mode'];
+
+/** The thickness a slab starts at when it is switched on, clamped to the volume's range. */
+export const SLAB_DEFAULT_MM = 10;
+
+/**
+ * §4.4's `slab` mode and thickness. `'off'` drops the field (the plain slice); a thickness is
+ * clamped to `slabRangeMm` — one smallest voxel up to the tap cap — and a non-finite one is the default.
+ */
+export function patchSlab(
+  layer: VolumeLayer,
+  ds: VolumeDataset,
+  patch: { mode?: SlabChoice; thicknessMm?: number }
+): Pick<VolumeLayer, 'slab'> {
+  const mode = patch.mode ?? layer.slab?.mode ?? 'off';
+  if (mode === 'off') return { slab: undefined };
+  const { min, max } = slabRangeMm(ds);
+  const want = patch.thicknessMm ?? layer.slab?.thicknessMm ?? SLAB_DEFAULT_MM;
+  const t = Number.isFinite(want) ? want : SLAB_DEFAULT_MM;
+  return { slab: { mode, thicknessMm: Math.min(max, Math.max(min, t)) } };
 }
 
 /** The threshold window the histogram draws handles for. */

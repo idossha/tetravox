@@ -455,11 +455,17 @@ export interface VolumeLayer extends LayerBase {
   precision: 'auto' | 'f32';                            // 'f32' forces R32F, guarded by caps.floatLinear
   iso3d?: VolumeIso3d;                                  // the volume's 3D SURFACE — additive, optional
   clearBackground?: VolumeClearBackground;              // Freeview's "Clear background" — additive; absent = off
+  slab?: VolumeSlab;                                    // 2026-12-12: thick-slab projection in slice panes; absent = one sample
 }
 
 export interface VolumeClearBackground {
   enabled: boolean;
   value?: number;                                       // physical units; absent = backgroundLevel(stats)
+}
+
+export interface VolumeSlab {
+  mode: 'max' | 'min' | 'mean';                         // MIP, MinIP, mean of the physical values
+  thicknessMm: number;                                  // centred on the plane; clamped by §7.3's tap cap
 }
 
 export interface VolumeIso3d {
@@ -746,6 +752,18 @@ the engine keys on — `ProbeRow.labelId`, `nearestPoint`, the instance row. It 
 deleting the second of twelve contacts renumbers ten of them, so a selection or an undo step holding an index
 afterwards names the wrong electrode. `id` is the identity a tool selects by and survives an insertion, a
 deletion, and a wholesale `points` replacement.
+
+**`VolumeLayer.slab` — a thick slab instead of a plane, in the slice panes** (2026-12-12). A scalar volume
+can show each 2D pane as the maximum (MIP: vessels, electrode shafts), minimum (MinIP: veins, airways) or
+mean (noise) of its **physical** values along the plane normal over `thicknessMm`, centred on the plane. The
+projected value is what `scale`, `threshold` and `clearBackground` then see. Absent is the single-sample
+slice and the plain slice program, so no existing scene or §11 golden changes. Label volumes, tensor glyphs
+and RGB volumes ignore it, because a maximum of label ids or of packed colours names nothing. A `showIn3D`
+plane is drawn by the same program with that plane's normal, so it shows **the same slab image** as the pane
+it mirrors: two different pictures of one plane, depending on the pane, would be the less defensible choice.
+§7.3 has the taps and the cap. **The probe still reads the centre voxel**: §8's readout says so beside the
+value instead of reporting a projected number the info panel cannot reproduce from the retained array.
+Plain JSON, saved with the scene and settable by a `--job` `set` patch like any other layer field.
 
 ### 4.5 Views, layout, scene
 
@@ -2924,6 +2942,23 @@ scalar isosurfaces, retaining those settings for a return to scalar mode. Probe 
 physical tensor components. Layer settings serialize with the scene. Six-frame files never opt in
 implicitly, even when a SYMMATRIX header provides an order hint: a volume count is not a tensor intent.
 
+**Thick slab (2026-12-12, §4.4's `slab`).** A third variant key of the slice program, `SLAB`, replaces the
+scalar decode with `SLAB_DECODE` (`shaders/chunks/slab.ts`); without it the preprocessed source is the
+plain slice, token for token, so no golden moves. `render/passes/slab.ts` decides everything on the CPU from
+the plane's own normal `n` (the 2D pane's view, or the `showIn3D` plane): the voxel size along it is
+`1 / |M⁻¹ n|`, the outer two taps sit exactly at ±`thicknessMm`/2, and `taps = ceil(thickness / voxel) + 1`,
+so neighbouring taps are never more than a voxel apart and an oblique plane needs nothing special. A slab
+under one voxel is a single tap at the plane, the plain slice. **The cap is `SLAB_MAX_TAPS` = 64 taps**; a
+thicker slab is clamped to 63 voxels along the normal, and §8's field stops there. 64 was measured against
+§9.1 row 24; 128 costs 1.4× as much on the same bench. Each tap is decoded by the ladder's own multiply
+(`textureLod` level 0, since the loop is non-uniform control flow) and projected before the LUT, so every
+§6.1 row works unchanged; a tap outside `[0,1]³` is **skipped**, not read as zero or clamped to the edge.
+The pick program runs the same body (§7.2.3), so a pixel the slab draws is pickable and one it gates out is
+not, in 2D and 3D alike. Pinned by `slab.test.ts` (taps, clamp, voxel along an oblique normal) and
+`slice-slab.spec.ts` (`vol_slab.nii.gz`, a z-ramp with one bright voxel: max / min / mean at z0 ± T/2 and z0,
+the voxel found inside the slab and not outside, skipped edge taps, under-a-voxel equals the plain slice,
+an oblique normal, pick, `showIn3D`, on R16 / R32F / R8, plus the `slice-slab-mip` golden).
+
 ### 7.4 Mesh shaders
 
 * **Two geometry variants per mesh layer, both built in the worker:**
@@ -3414,6 +3449,12 @@ apply smooth shading and two-sided faces; these modes have no UI toggles. User i
 `docs/DECISIONS.md` (2026-09-11); behavioral proof is
 `packages/app/e2e/props-volume.spec.ts`.
 
+**Slab** (2026-12-12): scalar volumes get a `Slab` row — Off / MIP / MinIP / Mean and a thickness in mm,
+from one smallest voxel to 63 of them (§7.3's cap), with the ceiling shown beside the field. Off removes
+`slab`; a mode change keeps the thickness. While a slab is on, each of that layer's info-panel rows carries a
+`slab` line naming the mode and thickness and that the value is the centre voxel's. DOM only: the GL corner
+annotation is unchanged. Pinned by `patches.test.ts` and `props-volume.spec.ts`.
+
 **Mesh controls** (2026-09-11): show the controls for the selected color source: Tissue, Field,
 Solid color, or an attached annotation. Field controls also remain visible when a tissue uses a field
 color override. Field selection resets to magnitude, linear field bounds and unrestricted visibility;
@@ -3580,6 +3621,7 @@ targets.
 | 21 | `tracks_ifod2_200k.tck` (396 MB, 200 k streamlines, 33 M points) at the default budget, open to first frame | < 8 s (A) |
 | 22 | Orbit 8 M tract points at 1 px, 2×DPR | ≤ 16 ms (A); `lineWidthPx > 1` is a user's choice and not held to this |
 | 23 | `meshSample` on a head mesh, per million points | < 10 s; `volumeSample` < 500 ms |
+| 24 | Slice scrub with a `slab` at the 64-tap cap on a 256³ volume, three 2D panes, 2×DPR 1440p | row 14's bar: 60 fps at full quality (A). 2.3 ms median `[M2Max]` (`docs/BENCHMARKS.md`, 2026-12-12) |
 
 `scripts/bench.ts` pins `QualityLevel` to **full** so adaptive fallback cannot silently satisfy a bar it was
 meant to be measured against, runs the cut at 20 offsets along the normal, and reports the indexed and

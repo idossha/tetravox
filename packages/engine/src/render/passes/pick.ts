@@ -29,6 +29,7 @@ import { activeClipPlanes, capDraws, clipVariant, culls, packClipPlanes } from '
 import { collectPickItems } from './pass';
 import type { DrawInput, Pass, PassContext } from './pass';
 import { bindSliceSampling } from './slice';
+import { slabApplies } from './slab';
 import type { SliceQuad } from './slice';
 import { MESH_PICK_VS, PICK_FS, SLICE_PICK_GATED_FS, SLICE_PICK_VS } from '../../shaders';
 import { TRACTS_FS, TRACTS_VS } from '../../shaders/tracts';
@@ -385,11 +386,14 @@ export class PickPass implements Pass {
     // to reproduce and the safe thing is to leave the quad unpickable rather than pick a fragment
     // the frame discarded.
     if (item.gpu === undefined) return;
-    const prog = this.#slice.get({ IS_LABEL: item.gpu.integer ? 1 : 0 });
+    const prog = this.#slice.get({
+      IS_LABEL: item.gpu.integer ? 1 : 0,
+      SLAB: !item.gpu.integer && slabApplies(item.layer, item.ds),
+    });
     prog.use();
     prog.mat4('uViewProj', viewProj);
     // The same threshold, `truncate` clip, palette alpha and 4-tap outline test the frame applied.
-    bindSliceSampling(gl, prog, { ...item, gpu: item.gpu }, input);
+    bindSliceSampling(gl, prog, { ...item, gpu: item.gpu }, input, plane.normal);
     const planeIndex = input.scene.slices.findIndex((s) => s.id === plane.id);
     const loc = prog.loc('uId');
     if (loc !== null) gl.uniform1ui(loc, packId(layerIndex, 0, Math.max(0, planeIndex)) >>> 0);

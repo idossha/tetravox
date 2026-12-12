@@ -565,6 +565,19 @@ export interface VolumeLayer extends LayerBase {
    * Ignored for label volumes and tensor glyphs.
    */
   clearBackground?: VolumeClearBackground;
+  /**
+   * Thick-slab projection in slice panes (§7.3, 2026-12-12): maximum, minimum or mean of the
+   * physical values along the plane normal over `thicknessMm` centred on the plane, before the
+   * scale and threshold. **Absent = the single-sample slice**, the previous picture. Ignored for
+   * label volumes and tensor glyphs. A `showIn3D` plane shows the same slab image.
+   */
+  slab?: VolumeSlab;
+}
+
+/** §4.4's `VolumeLayer.slab`. Plain JSON. */
+export interface VolumeSlab {
+  mode: 'max' | 'min' | 'mean';
+  thicknessMm: number;
 }
 
 /** §4.4's `VolumeLayer.clearBackground`. Plain JSON. */

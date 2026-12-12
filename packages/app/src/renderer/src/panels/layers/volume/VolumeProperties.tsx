@@ -17,7 +17,7 @@ import { useController, useUi } from '../../../ui/context';
 import { ScalarDisplayControls } from '../../histogram/ScalarDisplayControls';
 import { TensorControls } from './TensorControls';
 import { RegionPanel } from '../../regions/RegionPanel';
-import { iso3dLabels } from '@tetravox/engine';
+import { iso3dLabels, SLAB_MAX_TAPS, slabRangeMm } from '@tetravox/engine';
 import { hexToVec4, vec4ToHex } from '../mesh/state';
 import {
   effectiveIso3d,
@@ -35,11 +35,13 @@ import {
   patchClearBackground,
   effectiveInterpolation,
   forcedNearest,
+  patchSlab,
   patchThreshold,
   scaleWindow,
   volumeIndexPatch,
   withWindow,
 } from './patches';
+import type { SlabChoice } from './patches';
 
 /** The one-line summary shown under every volume row. */
 export function volumeSummary(dataset: Dataset, layer: Layer): string {
@@ -172,6 +174,11 @@ export function VolumeProperties({
         </p>
       )}
 
+      {/* ---- §4.4 slab: MIP / MinIP / mean over a thickness in the 2D panes -------------------- */}
+      {!ds.isLabel && vl.tensor === undefined && ds.dtype !== 'rgb24' && ds.dtype !== 'rgba32' && (
+        <SlabRow layer={vl} dataset={ds} patch={patch} />
+      )}
+
       {/* ---- label display ---------------------------------------------------------------------- */}
       {ds.isLabel && vl.tensor === undefined && (
         <>
@@ -260,6 +267,58 @@ export function VolumeProperties({
       {/* ---- R5's Region panel: where visibleLabels and labelOpacity are edited ------------------ */}
       {ds.isLabel && vl.tensor === undefined && <RegionPanel layerId={vl.id} />}
     </div>
+  );
+}
+
+/** §4.4's `slab`. The thickness is clamped to the tap cap, and the hint says where that is. */
+function SlabRow({
+  layer,
+  dataset,
+  patch,
+}: {
+  layer: VolumeLayer;
+  dataset: VolumeDataset;
+  patch: (p: Partial<VolumeLayer>) => void;
+}): React.JSX.Element {
+  const range = slabRangeMm(dataset);
+  return (
+    <Row label="Slab">
+      <select
+        data-testid={`volume-slab-mode-${layer.id}`}
+        aria-label="Slab projection"
+        title="Project a thick slab around each 2D slice: maximum, minimum or mean intensity"
+        value={layer.slab?.mode ?? 'off'}
+        onChange={(e) =>
+          patch(patchSlab(layer, dataset, { mode: e.currentTarget.value as SlabChoice }))
+        }
+        className="tvx-input min-w-0 flex-1 px-1 py-0.5 text-[10px]"
+      >
+        <option value="off">Off</option>
+        <option value="max">MIP</option>
+        <option value="min">MinIP</option>
+        <option value="mean">Mean</option>
+      </select>
+      {layer.slab !== undefined && (
+        <span
+          className="flex shrink-0 items-center gap-1 font-mono"
+          title={`Slab thickness, centred on the slice: ${range.min.toFixed(2)} to ${range.max.toFixed(1)} mm (at most ${SLAB_MAX_TAPS} samples along the view's normal)`}
+        >
+          <NumberField
+            testId={`volume-slab-thickness-${layer.id}`}
+            value={layer.slab.thicknessMm}
+            min={range.min}
+            max={range.max}
+            step={range.min}
+            width="w-12"
+            onCommit={(thicknessMm) => patch(patchSlab(layer, dataset, { thicknessMm }))}
+          />
+          mm
+          <span data-testid={`volume-slab-max-${layer.id}`} className="text-tvx-dim">
+            ≤{range.max.toFixed(0)}
+          </span>
+        </span>
+      )}
+    </Row>
   );
 }
 

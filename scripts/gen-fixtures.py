@@ -1354,6 +1354,17 @@ def generate(out: Path) -> dict:
     aff_bg[:3, 3] = (-7.5, -6.5, -1.5)
     write_nifti(out / "vol_bgfill.nii.gz", bg, aff_bg, gzip_it=True)
 
+    # §7.3's thick slab (2026-12-12): a ramp along z, 100 per 1 mm slice, so an axial slab's max,
+    # min and mean are the ramp at z0 + T/2, z0 - T/2 and z0, and one bright voxel at k = 16 is what a
+    # MIP must find inside the slab and must not find outside it. The negative minimum keeps it off
+    # the label path.
+    sl = np.empty((10, 8, 24), dtype=np.int16)
+    sl[:] = (100 * np.arange(24) - 1000).astype(np.int16)
+    sl[SLAB_BRIGHT] = 4000
+    aff_sl = np.eye(4)
+    aff_sl[:3, 3] = (-4.5, -3.5, -11.5)
+    write_nifti(out / "vol_slab.nii.gz", sl, aff_sl, gzip_it=True)
+
     # §13's electrode tables (2026-08-30): the contacts of the CT phantom above, missed by a
     # deterministic sub-millimetre offset so a snap has something to find, plus one deliberately
     # awkward table for the reader's tolerance.  Both are text and together under 2 kB.
@@ -1748,6 +1759,31 @@ def _ct_cases(contacts):
 # Where inside a box a value is sampled, as a fraction of its size — corners and centre, so a
 # transposed or flipped window cannot agree with these five numbers.
 BOX_SPOT_FRACTIONS = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.5, 0.5, 0.5)]
+
+
+SLAB_BRIGHT = (2, 2, 16)
+
+
+def inspect_slab(out: Path) -> dict:
+    """§7.3's slab expectations, read BACK by nibabel: the z column away from the bright voxel, and
+    the bright voxel itself, both physical and with their world positions."""
+    img = nib.load(str(out / "vol_slab.nii.gz"))
+    phys = np.asarray(img.get_fdata(), dtype=np.float64)
+    aff = img.affine
+    column = [f(phys[0, 0, k]) for k in range(phys.shape[2])]
+    return {
+        "vol_slab.nii.gz": {
+            "reader": "nibabel get_fdata (scl_slope 1, scl_inter 0 on disk)",
+            "zColumnVoxel": [0, 0],
+            "zColumn": column,
+            "zWorld": [f((aff @ [0, 0, k, 1])[2]) for k in range(phys.shape[2])],
+            "bright": {
+                "voxel": list(SLAB_BRIGHT),
+                "physical": f(phys[SLAB_BRIGHT]),
+                "world": fl((aff @ [*SLAB_BRIGHT, 1])[:3]),
+            },
+        }
+    }
 
 
 def inspect_voxel_box(out: Path) -> dict:
@@ -3036,6 +3072,7 @@ def main() -> int:
     }
     manifest["gifti"] = {p.name: inspect_gifti(p) for p in sorted(out.glob("*.gii"))}
     manifest["voxelBox"] = inspect_voxel_box(out)
+    manifest["slab"] = inspect_slab(out)
     manifest["seeg"] = inspect_seeg(out)
     manifest["tracts"] = inspect_tracts(out)
     manifest["freesurfer"] = inspect_fs(out)

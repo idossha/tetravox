@@ -56,6 +56,7 @@ vs. physical rule and the colour range.
 | `labels_float32.nii.gz` | **float32 label volume**, `intent_code = 1002` — an `is_label` heuristic that requires an integer dtype misreads it (§6.1) |
 | `vol_ramp4.nii` | §11's 4x4x4 `v = i` analytic pixel fixture |
 | `vol_asym.nii` | §11's orientation fixture: a bright 3^3 cube in the **left**-anterior-superior octant only |
+| `vol_slab.nii.gz` | §7.3's slab fixture: 10x8x24, 1 mm, a z-ramp of 100 per slice plus one bright voxel at (2, 2, 16) — **the only case where a slab's max, min and mean differ from the plain slice by a known amount**, and where a MIP must find a voxel off the plane. Read back under `slab` |
 
 Every affine is oblique (a 30° x 30° rotation, 1.5/2.0/3.0 mm spacing), with an exact sform
 beside a float32-quaternion qform, so `maxAbsSformQformDelta` is non-zero and §3's ordering is

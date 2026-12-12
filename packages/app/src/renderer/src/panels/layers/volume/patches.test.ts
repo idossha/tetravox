@@ -26,7 +26,9 @@ import {
   colormapStops,
   effectiveInterpolation,
   forcedNearest,
+  patchSlab,
   patchThreshold,
+  SLAB_DEFAULT_MM,
   scaleWindow,
   thresholdWindow,
   volumeIndexPatch,
@@ -285,5 +287,34 @@ describe('§4.4 clearBackground', () => {
     expect(
       clearBackgroundValue(volumeLayer({ clearBackground: { enabled: true, value: NaN } }), ds)
     ).toBe(level);
+  });
+});
+
+describe('§4.4 slab', () => {
+  // 0.8 × 1 × 3 mm: the range is one smallest voxel (0.8) up to 63 of them (the 64-tap cap).
+  const ds = volumeDataset({ spacing: [0.8, 1, 3] });
+
+  it('switching a mode on from absent starts at the default thickness; Off drops the field', () => {
+    expect(patchSlab(volumeLayer(), ds, { mode: 'max' })).toEqual({
+      slab: { mode: 'max', thicknessMm: SLAB_DEFAULT_MM },
+    });
+    const on = volumeLayer({ slab: { mode: 'mean', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { mode: 'off' })).toEqual({ slab: undefined });
+    expect(patchSlab(volumeLayer(), ds, { thicknessMm: 5 })).toEqual({ slab: undefined });
+  });
+
+  it('a mode change keeps the thickness; a thickness edit keeps the mode', () => {
+    const on = volumeLayer({ slab: { mode: 'mean', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { mode: 'min' })).toEqual({ slab: { mode: 'min', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { thicknessMm: 7.5 })).toEqual({
+      slab: { mode: 'mean', thicknessMm: 7.5 },
+    });
+  });
+
+  it('clamps the thickness to one voxel .. the tap cap, and a non-finite one to the default', () => {
+    const on = volumeLayer({ slab: { mode: 'max', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { thicknessMm: 0.1 }).slab?.thicknessMm).toBe(0.8);
+    expect(patchSlab(on, ds, { thicknessMm: 500 }).slab?.thicknessMm).toBeCloseTo(63 * 0.8, 9);
+    expect(patchSlab(on, ds, { thicknessMm: NaN }).slab?.thicknessMm).toBe(SLAB_DEFAULT_MM);
   });
 });
