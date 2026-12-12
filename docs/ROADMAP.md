@@ -17,6 +17,13 @@ interpretation, independent axis convention, direction-coloured ellipsoid slices
 FA filtering. Ordinary volume frames remain the default. See the 2026-09-19 decision and
 `tests/tensors.rs` / `tensor.spec.ts`.
 
+**Volume raycast (§7.3.1).** A scalar volume layer's **Render 3D: MIP** draws, in the 3D pane, the largest
+value along each ray through the volume's box that passes the layer's gate, in the layer's own LUT, on every
+§6.1 format row. **Composite** accumulates front to back through an opacity ramp of its own (per mm, so
+independent of the step), editable in the panel. Rays end at opaque geometry through a copy of the pane's
+depth. Translucent meshes in front are composited under the volume (§7.2's stated limit), and the raycast
+is not pickable. `volume-raycast.spec.ts`.
+
 **Volume controls (§8).** Grouped contrast/visibility with 1–99%, 50–99.9%, 95–99.9% presets (plus Hounsfield CT windows on a CT) and a `W L` readout; labels use
 region controls. Intent is recorded in `docs/DECISIONS.md`; verification is in
 `packages/app/e2e/props-volume.spec.ts`.
@@ -129,7 +136,6 @@ macOS, with the packaging matrix carried in the workflow.
   `outline` identically, so it is a **sampler** item, not an outline-formula one. Integer 3D textures cannot
   be mipmapped, so the options are (a) a 2×2 rotated-grid supersample of the centre label sample when
   `pxInVoxels > 1`, or (b) a worker-precomputed filterable coverage volume. **Prefer (a) first and measure.**
-- Volume raycasting (MIP + composite with a transfer function) for 3D voxel rendering.
 - Clip planes on isosurfaces — §7.2's iso draw disables clip distances today.
 - `capDecimation` as a live quality knob: `plane_cut` must be able to emit fewer cap triangles.
 - `mosaic` layout (`{plane, startMm, stepMm, rows, cols}`).

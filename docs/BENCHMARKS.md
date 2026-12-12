@@ -93,6 +93,25 @@ the cut source drops the repeat, which is what keeps three panes from costing th
 Orbiting ernie's tag surfaces: plain 1.18 M-tri pass 2.32 ms, with the wireframe 2.24 ms.
 Six clip planes: `discard` 2.89 ms vs `gl_ClipDistance` 2.07 ms.
 
+**Volume raycast — §9.1 row 24** (2026-12-12, `[Metal]`, engine harness, M2 Max). `m2m_ernie/T1.nii.gz`
+(256 × 256 × 208) after `resetView` in a 1536 × 1536 pane, 35 orbit frames, each `renderNow` + a 1-px
+`readPixels` (wall clock, so it includes the GPU). Reproduce with `volume-raycast-realdata.spec.ts`
+(`TETRAVOX_TESTDATA` set, `chromium-angle`).
+
+| | Median | Worst |
+|---|---|---|
+| Empty 3D pane | 0.4 ms | |
+| MIP | **4.8 ms** | 5.5 ms |
+
+Composite, and the depth copy every raycast now pays (same harness, 2026-12-12, three runs, the default
+ramp — 0.1/mm, so early termination rarely fires inside a head):
+
+| | Median | Worst |
+|---|---|---|
+| Empty 3D pane | 0.5 ms | |
+| MIP, ray ending at the depth copy | **5.0 – 5.3 ms** | 5.9 – 6.1 ms |
+| Composite | **5.8 – 6.0 ms** | 6.2 – 7.4 ms |
+
 ## Tractograms — §9.1 rows 21–23
 
 `tracks_ifod2_200k.tck` (396 MB, 200,000 streamlines, 32.8 M points), offscreen on ANGLE/Metal, 1500 × 950, DPR 1.
