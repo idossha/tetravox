@@ -815,6 +815,7 @@ export interface SliceView {
 }
 export interface VolumeDisplayOverride {         // each field present replaces the layer's, in that pane
   scale?: Scale; colormap?: ColormapName | string; slab?: VolumeSlab;
+  opacity?: number;                              // 2026-12-12: a volume added on top, in that pane only
 }
 // The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) },
 // p = paneCursor(view, scene.cursor) = view.cursor ?? scene.cursor. Absent everywhere = one point.
@@ -838,6 +839,7 @@ export interface Annotations {
   orientationLabels: boolean; cornerInfo: boolean; conventionBadge: true;   // badge is not optional
   scaleBar: boolean; colorbars: boolean; crosshair: boolean;
   orientationCube: boolean;      // the 3D pane's clickable A/P/L/R/S/I cube
+  marks?: boolean;               // 2026-12-12: false hides every mark and measurement; absent = shown
 }
 
 export interface QualityLevel {
@@ -890,6 +892,9 @@ export interface Mark {
   text?: string;                                    // an arrow's label, in the overlay font's charset
   viewId?: ViewId;
 }
+
+/** One mark or measurement, by id: what a click selects and `Delete` removes (2026-12-12). */
+export interface AnnotationRef { kind: 'mark' | 'measurement'; id: MarkId | MeasurementId }
 ```
 
 **A measurement is scene state.** Not a layer: it has no dataset, nothing colours it, and nothing about it
@@ -906,6 +911,13 @@ toggles. Its points are world RAS mm on the plane of the pane it was drawn in, a
 `normal`, so a 2D pane draws it only when its own plane is that plane (normals parallel, every point within
 `MEASURE_SLAB_MM`) and a lasso's area is the shoelace sum in that plane's own 2D coordinates
 (`derived/marks.ts`). It is a vector outline only: a lasso never makes a voxel mask.
+
+**`Annotations.marks: false` hides every mark and measurement** (2026-12-12) in every pane, the 3D one included,
+and in `screenshot`, which keeps the flag through its `include` override, so a capture matches the screen. It is
+a view toggle: nothing is deleted, a hidden annotation answers no `annotationAt`, and a draft being drawn is still
+drawn. It lives in `Annotations` because it is the same kind of thing as `crosshair` — what the panes show — and
+so it is saved with the scene like them; absent is shown, so every scene saved before it opens as it was, and an
+older build ignores the key and shows them.
 
 `Scene` is the **runtime** graph: it holds TypedArrays, GPU handles and worker handles, and is *not*
 JSON-serialisable. GL objects live in an engine-private map keyed by `DatasetId`, declared in
@@ -956,8 +968,10 @@ the key, so the newer build reopens the pane unlinked where it was. A malformed 
 on the left and Soft tissue on the right. Each field present replaces the layer's for that pane's draw, colour bar
 and pick; an absent field, an absent entry and an absent map are the layer's own look, so every scene saved before
 the field draws exactly as before. The three fields are the display a reader compares side by side; threshold,
-opacity, interpolation, clear-background and the label fields stay the layer's, because they say which voxels
-exist or how the data is sampled, not how it looks. A label, tensor or RGB volume ignores the entry, as it ignores
+interpolation, clear-background and the label fields stay the layer's, because they say which voxels exist or how
+the data is sampled, not how it looks. **`opacity`** (2026-12-12) is the fourth: §8's Compare adds a volume on top
+of another in one pane (fusion), and how strongly it covers the one below is that pane's choice — the same CT at
+40 % over the MRI on the left and alone on the right. A label, tensor or RGB volume ignores the entry, as it ignores
 those fields on the layer. **One substitution decides it**: `paneLayers(view, scene.layers)` (`view/geometry.ts`),
 which the renderer applies in the same `paneInput` that hands an unlinked pane its point, and `collectDrawItems` /
 `collectPickItems` take a volume item's layer from that substituted list — so the slice pass, the slab, the colour
@@ -1091,7 +1105,7 @@ leaves no panes behind (`roundtrip`: `serialize.test.ts`, `test/e2e/compare.spec
 `slices` or `compare.panes` only while it holds one, so a scene without looks saves byte for byte as before; read
 back through `remapViews`, which remaps its layer ids like `layerVisibility`'s, drops an entry naming no restored
 layer, and keeps only the well-formed fields of each look (a linear or heat `scale` of finite numbers, a string
-`colormap`, a `slab` of a known mode and positive finite thickness) — a file is untrusted, and a bad look costs that
+`colormap`, a `slab` of a known mode and positive finite thickness, an `opacity` in 0..1) — a file is untrusted, and a bad look costs that
 look, never the load. An older build ignores it and keeps it on re-save (§4.5).
 
 **`SliceView.cursor` — an unlinked pane's own point** (2026-12-12, §4.5). Written on the pane in `slices` or
@@ -1343,6 +1357,9 @@ export interface Engine {
   layerThumbnail(layerId: LayerId, opts?: { width?: number; height?: number;
                                             display?: VolumeDisplayOverride }): Promise<Blob | null>;
                                                 //   2026-12-12: one layer alone, PNG, default 96×64 device px
+  frameLayer(viewId: ViewId, layerId: LayerId): void;          // 2026-12-12: fit a slice pane to one layer
+  annotationAt(x: number, y: number): AnnotationRef | null;   // 2026-12-12: canvas CSS px, top-left
+  setAnnotationSelection(ref: AnnotationRef | null): void;    // 2026-12-12: drawn in OverlayTheme.select
 }
 
 export function create(canvas: HTMLCanvasElement, opts?: EngineOptions): Engine;
@@ -1383,14 +1400,32 @@ shared one, as before.
 **`setSliceMode` and `layerThumbnail` are §8's Compare layout** (2026-12-12). `setSliceMode` was already on
 the concrete engine (§7.5's way back from oblique); a Compare pane's orientation picker needs it, and the preset
 `{normal, up}` is engine geometry the app may not re-derive. `layerThumbnail` draws one layer **alone**, with no
-chrome: a volume cut axially through its own dataset's centre, any other kind in the 3D view, both framed on that
-dataset. It reuses `screenshot`'s technique — the drawing buffer is resized to the requested size, the frame
+chrome: a volume cut axially through the centre of what it draws, any other kind in the 3D view. **Since
+2026-12-12 both are framed on what the layer shows** (`view/frame.ts`): a volume on its voxels above the background
+plateau `clearBackground` uses (the whole volume when it has none), a point set on its points and labels (a Gmsh
+electrode net has no triangles, so its dataset box was empty and its points fell outside the frame — the black
+"Planned sites" card), anything else on its dataset; the slice is fitted to that box's in-plane extent and the 3D
+camera to its extent as seen from the camera, not to the corner-to-corner diagonal. A volume is drawn at 4× per
+side and box-averaged down, so a noisy scan minified onto a card shows its local mean rather than one sample per
+card pixel (a bone-kernel CT under an 80 HU window read as white speckle). A thumbnail carries no RAD/NEU badge and
+no marks, measurements or rings: §8's chrome is required on panes, and a thumbnail is a picture of a layer, not a
+pane. It reuses `screenshot`'s technique — the drawing buffer is resized to the requested size, the frame
 drawn and read, and every override (layout, cursor, annotations, the view's camera and `layerVisibility`)
 restored inside one task, so the panes on screen never show it — and it re-draws while that draw started
 worker requests, so the image is the settled one. It is not live: the app asks for one per layer while in
 Compare, and again when the layer object changes (§8). `null` for an unknown layer. `display` (2026-12-12) draws
 a volume in that §4.5 per-pane look, set on the shot's view for the shot only, so the strip can show a preset as
 it will look; absent is the layer's own look.
+
+**`frameLayer`** (2026-12-12) is §8's Compare drop: the slice pane's camera fits that same box in its own plane,
+centred on it, `mmPerPx` clamped to §7.5's range and remembered as the pane's fit; the orientation is untouched.
+The pane's point — its own when unlinked, the shared cursor when linked — moves to the box centre **only when it
+lies outside the box**, so a crosshair inside the scan stays where the user put it and a pane is never framed on a
+scan whose slice it cannot show. Moving the shared cursor moves every linked pane, which is what linked means.
+**`annotationAt` / `setAnnotationSelection`** (2026-12-12) are §7.5's annotation selection: the hit test is the
+draw's own placement (`placeOnPane` in `render/passes/overlay.ts`), within `ANNOTATION_HIT_CSS_PX` = 6 CSS px of a
+drawn segment, nearest wins, and the selection is frame state (never `Scene`) drawn in `OverlayTheme.select`;
+an id that no longer exists draws nothing. The host owns which one is selected and what `Delete` does.
 
 **The mark members (2026-12-12) are measure mode's shape plus one hand-off.** The engine owns the tool and turns
 the drag into world points; the label of an arrow is typed into a DOM field the **app** owns, because the
@@ -3405,7 +3440,9 @@ Input (Freeview-like):
 * **2D** — left-click/drag sets the cursor, and a click that lands on a surface **contour** also makes that
   surface the active layer (`contourAtScreen`, §7.4); wheel = slice ±1 (⌘/Ctrl+wheel = zoom); right-drag =
   window/level on the **active** layer, falling back to the topmost non-label volume layer — on that pane's
-  own look of it when the pane has one with a `scale` (§4.5, 2026-12-12); middle/space-drag
+  own look of it when the pane has one with a `scale` (§4.5, 2026-12-12). **Both only among the layers that
+  pane draws** (2026-12-12): a Compare pane showing the CT alone re-windows the CT, never the hidden MRI that
+  happens to be active; middle/space-drag
   = pan; arrows nudge the cursor; PgUp/PgDn slice.
 * **3D** — left-drag orbit, right pan, wheel dolly, and a **left click** = `setCursorFromPick`
   (2026-12-11; until then only a double-click did it). A click is a left press released within
@@ -4143,7 +4180,8 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Points ghost | A points layer at `offPlaneOpacity: 0.6` over a **known** slice pixel: the off-slice point's pixel is `src·0.6 + dst·0.4` of the layer colour over the tag colour, computed from first principles, and the SAME source over the background where the fixture hides its other tag — so a "ghost" implemented as a fixed dimmed colour passes the first and fails the second. Absent, the same point draws nothing at all. `shape: 'dot'` ghosts at its constant 4 px radius at two zooms an order apart |
 | Point selection ring | The ring's **radius is measured off the framebuffer**, the way the scale bar's length is: every pixel of `OverlayTheme.select` around the point is `disc + 2 px` from its centre, for an on-slice disc and for a ghosted one (which has no cross-section, so only its full radius can produce a ring). A culled point and a stale index draw **no** ring, and a hover ring that names the selected point is dropped |
 | Names as labels | `labelSource: 'names'` drawn and **decoded back out of the framebuffer** with §11's glyph matcher; with `labelSource` absent the same layer decodes its `labels` array instead. A ghosted point's disc is drawn and its name is not, which is the 2D-rule divergence §4.4 and §7.2 state |
-| Mark tools | `marks.spec.ts`: real drags in an axial pane of `vol_asym.nii`. The stroke colour is at named pixels along a pen stroke, a lasso's four sides and an arrow's shaft and head, and **absent** one slice off; the lasso's area equals `300·240·mmPerPx²` from the pane geometry, and its label, decoded from the framebuffer, prints that number; the arrow's label decodes to the text committed; pen and lasso are drawn in the 3D pane; a two-run pen stroke keeps ≤ 4 points. Golden `scene-marks` |
+| Mark tools | `marks.spec.ts`: real drags in an axial pane of `vol_asym.nii`. The stroke colour is at named pixels along a pen stroke, a lasso's four sides and an arrow's shaft and head, and **absent** one slice off; the lasso's area equals `300·240·mmPerPx²` from the pane geometry, and its label, decoded from the framebuffer, prints that number; the arrow's label decodes to the text committed; pen and lasso are drawn in the 3D pane; a two-run pen stroke keeps ≤ 4 points. Golden `scene-marks`. Selection and hiding (2026-12-12): `annotationAt` names the stroke on it and 5 px off it, the measurement on its line and nothing between; the selected stroke is `OverlayTheme.select` at a named pixel with no pen-coloured pixel left; `marks: false` leaves no pen pixel on screen or in a screenshot, keeps the mark and answers no hit. Golden `scene-marks-selected` |
+| Thumbnails | `compare.spec.ts` (2026-12-12): an in-page 512² × 3 volume of 0.5 mm voxels, a 60 mm disc of a 40 ± 60 voxel checkerboard on a −1000 plateau. In a 0–80 window its thumbnail's disc radius is 26–32 px (framed on the disc over 94 % of 64 px, not on the 256 mm volume), fewer than 2 % of the inner pixels stray more than 28 from mid-gray (one sample per pixel: 58 %), the badge corner is background, and a measurement and a mark on its plane leave the bytes unchanged. Sixteen points on an 80 mm ring outside their dataset's box give ≥ 24 pixels of their colour. `frameLayer` fits the disc to 94 % of the pane and moves the cursor only from outside it. No golden: a thumbnail is not on the canvas the golden harness photographs |
 | Point tool | The drag is asserted as an identity derived from §3 rather than from the engine: a 40 px drag moves the contact `40 · mmPerPx ± 0.05 mm`, the same claim §11 makes of the measurement tool from the other side. Around it, the grammar: in `place` mode **every** click appends (three clicks, three points, none of them a hit test); in `select` mode a press at 0.9 r grabs and one at 1.1 r + the 8 px floor does not; exactly **one** `dragEnd` per drag from each of the three gesture exits, `pointercancel` included; the selection survives an `updateLayer` that replaces `points` and is `cleared` when its id is not in the new array; `Esc` walks `place` → `select` → off; and arming the point tool turns measure mode off |
 | Raycast MIP | `testdata/raycast_box.nii.gz` seen along −z through an orthographic camera: the constant column is exactly `LUT(100.5)`, the layered column (100.5, 127.5, 50.5 in ray order) is `LUT(127.5)` — not its first value, not its last — and outside the box and over cleared zero voxels is the background, on R16, R32F and R8 (`forceCaps`), every expected number from `testdata/manifest.json`'s nibabel read-back. Absent `raycast` and a label volume draw nothing. **Composite:** nearest sampling, the constant column at the ramp's top is `c·α + bg·(1 − α)` with `α = 1 − exp(−σL)` and `L` the manifest's path length, on `raycast_box` (1 mm voxels) and `raycast_box_fine` (0.5 mm, so half the step) within 1–2 codes on all three formats, and the two pixels agree. **Depth:** an opaque point inside each column, 4 mm under its top face — the layered column's 100.5 | 127.5 boundary — makes the MIP read `LUT(100.5)` and the composite `c·α(4 mm) + point·(1 − α)`, with and without MSAA, and the frame raises no GL error. **Own window** (2026-12-12): with `raycast.scale` the MIP columns are `LUT` over that window, not the layer's, and re-windowing the layer leaves them byte-identical; golden `volume-raycast-own-window` |
 | Raycast pick | In-page 48³ volumes seen along −z through an orthographic camera (`test/e2e/volume-raycast-pick.spec.ts`): a click on a MIP of `100 − \|p − B\|` sets the cursor to the pixel's ray at B's depth within 0.5 mm; a Translucent ball of radius R with a step ramp of density `d` lands `ln(1 − A/2) / ln(1 − d)` below its top, `A = 1 − (1 − d)^chord`, within 1 mm; an opaque `iso3d` sphere in front of the render wins the click and, hidden in the pane, does not; `pickable: false`, hidden and `layerVisibility` answer nothing. No golden |

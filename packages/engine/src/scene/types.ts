@@ -1172,6 +1172,8 @@ export interface VolumeDisplayOverride {
   scale?: Scale;
   colormap?: ColormapName | string;
   slab?: VolumeSlab;
+  /** 2026-12-12: the layer's opacity in this pane only — a volume added on top of another. */
+  opacity?: number;
 }
 // The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) }, where
 // p = view.cursor ?? scene.cursor (`paneCursor`, view/geometry.ts).
@@ -1245,6 +1247,11 @@ export interface Annotations {
    * same picture it was saved as.
    */
   orientationCube: boolean;
+  /**
+   * 2026-12-12: `false` hides every mark and measurement in every pane and in screenshots; nothing
+   * is deleted. Absent = shown, so every scene saved before it draws its annotations as before.
+   */
+  marks?: boolean;
 }
 
 export interface QualityLevel {
@@ -1372,6 +1379,12 @@ export interface Mark {
   text?: string;
   /** The pane it was drawn in. */
   viewId?: ViewId;
+}
+
+/** One mark or one measurement, by id: what a click selects and `Delete` removes (2026-12-12). */
+export interface AnnotationRef {
+  kind: 'mark' | 'measurement';
+  id: MarkId | MeasurementId;
 }
 
 // ---------------------------------------------------------------------------------------------

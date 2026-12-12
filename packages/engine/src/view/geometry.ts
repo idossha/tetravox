@@ -130,6 +130,7 @@ export function paneLayers(view: object, layers: Layer[]): Layer[] {
       ...(o.scale !== undefined && { scale: o.scale }),
       ...(o.colormap !== undefined && { colormap: o.colormap }),
       ...(o.slab !== undefined && { slab: o.slab }),
+      ...(o.opacity !== undefined && { opacity: o.opacity }),
     };
   });
   return changed ? out : layers;

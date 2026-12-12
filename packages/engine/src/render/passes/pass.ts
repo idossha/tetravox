@@ -23,7 +23,17 @@ import type { DerivedStore } from '../../derived/store';
 import type { GpuStore } from '../gpu';
 import type { DrawItem, LayerRuntime, PickItem } from '../../layers/runtime';
 import { pickableIn, visibleIn } from '../../layers/runtime';
-import type { Layer, LayerId, Mark, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
+import type {
+  AnnotationRef,
+  Layer,
+  LayerId,
+  Mark,
+  mat4,
+  Scene,
+  vec3,
+  View,
+  ViewId,
+} from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { GizmoSpec } from '../../overlay/gizmo';
 import type { OverlayTheme } from '../../overlay/theme';
@@ -138,6 +148,13 @@ export interface DrawInput {
   pointHot?: { layerId: LayerId; index: number } | null;
   /** The mark being drawn (2026-12-12; appended). Frame state, never `Scene`, as `measureDraft` is. */
   markDraft?: { kind: Mark['kind']; points: readonly vec3[] } | null;
+  /**
+   * §4.7's `layerThumbnail` is drawing (2026-12-12): no badge, no marks, measurements or rings. A
+   * thumbnail is a picture of one layer, never a pane, so the pane chrome §8 requires is not on it.
+   */
+  thumbnail?: boolean;
+  /** The selected mark or measurement, drawn in `OverlayTheme.select` (2026-12-12). */
+  annotationSelection?: AnnotationRef | null;
 }
 
 /** The derived pass's half of a frame. See `src/derived/store.ts`. */

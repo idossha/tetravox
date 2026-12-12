@@ -19,6 +19,7 @@
 import type {
   // §13's point tool (2026-08-30): a placement template carries a colour.
   vec4,
+  AnnotationRef,
   Annotations,
   Dataset,
   DatasetId,
@@ -859,6 +860,18 @@ export interface Engine {
     layerId: LayerId,
     opts?: { width?: number; height?: number; display?: VolumeDisplayOverride }
   ): Promise<Blob | null>;
+
+  // 2026-12-12, additive: §8's Compare drop and §7.5's annotation selection.
+  /**
+   * Fit a slice pane to what one layer shows (a volume's voxels above its background, a point set's
+   * points, else its dataset), centred on it, orientation kept; the pane's point moves to the box
+   * centre only when it lies outside the box (the shared cursor for a linked pane).
+   */
+  frameLayer(viewId: ViewId, layerId: LayerId): void;
+  /** The mark or measurement drawn under a canvas point (CSS px, top-left origin), or `null`. */
+  annotationAt(x: number, y: number): AnnotationRef | null;
+  /** Draw this mark or measurement selected (`OverlayTheme.select`); `null` for none. */
+  setAnnotationSelection(ref: AnnotationRef | null): void;
 }
 
 export function create(canvas: HTMLCanvasElement, opts?: EngineOptions): Engine {
@@ -1235,5 +1248,18 @@ export class MockEngine implements Engine {
     void layerId;
     void opts;
     throw new Error('phase 1');
+  }
+  frameLayer(viewId: ViewId, layerId: LayerId): void {
+    void viewId;
+    void layerId;
+    throw new Error('phase 1');
+  }
+  annotationAt(x: number, y: number): AnnotationRef | null {
+    void x;
+    void y;
+    return null;
+  }
+  setAnnotationSelection(ref: AnnotationRef | null): void {
+    void ref;
   }
 }

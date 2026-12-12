@@ -23,6 +23,7 @@ import type { PlacedMark } from '../../src/overlay/marks';
 import { overlayMetrics } from '../../src/overlay/builder';
 import { MEASURE_SLAB_MM } from '../../src/overlay/measure';
 import { CELL_W } from '../../src/render/font';
+import { decodePng } from '../helpers/png';
 
 const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
 const fixture = (name: string): string => `/@fs${REPO}testdata/${name}`;
@@ -41,6 +42,8 @@ const rgba = (c: readonly number[]): Rgba => [
 const ARROW = rgba(DEFAULT_OVERLAY_THEME.arrow);
 const PEN = rgba(DEFAULT_OVERLAY_THEME.pen);
 const LASSO = rgba(DEFAULT_OVERLAY_THEME.lasso);
+const SELECT = rgba(DEFAULT_OVERLAY_THEME.select);
+const MEASURE = rgba(DEFAULT_OVERLAY_THEME.measure);
 
 type Vec3 = [number, number, number];
 interface MarkOut {
@@ -412,4 +415,123 @@ test('marks golden: an arrow, a pen stroke and a lasso in one pane', async ({ pa
     await engine.whenSettled();
   });
   await expectGolden(page, 'scene-marks');
+});
+
+test('marks golden: the selected pen stroke drawn in the select colour', async ({ page }) => {
+  await setup(page);
+  await page.evaluate(async () => {
+    const engine = window.__tvxEngine!;
+    const [cx, cy, z] = engine.scene.cursor;
+    const at = (x: number, y: number): [number, number, number] => [cx + x, cy + y, z];
+    const n: [number, number, number] = [0, 0, 1];
+    engine.addMark({ kind: 'arrow', points: [at(-2.5, -2), at(-0.5, 1)], normal: n, text: 'A' });
+    const pen = engine.addMark({
+      kind: 'pen',
+      points: [at(0.5, 2.5), at(1.5, 3), at(2.5, 2.2), at(3.2, 3.1)],
+      normal: n,
+    });
+    engine.setAnnotationSelection({ kind: 'mark', id: pen.id });
+    await engine.whenSettled();
+  });
+  await expectGolden(page, 'scene-marks-selected');
+});
+
+test.describe('@angle annotation selection and hiding (2026-12-12)', () => {
+  test('a click finds the mark or measurement drawn there; selected draws in the select colour', async ({
+    page,
+  }) => {
+    await setup(page);
+    await arm(page, 'pen');
+    await drag(page, [
+      [150, 300],
+      [450, 300],
+    ]);
+    await arm(page, null);
+    // A measurement along y = 500, placed in world mm through the pane's own pixel → world map.
+    const ids = await page.evaluate(async () => {
+      const engine = window.__tvxEngine!;
+      const view = engine.views.find((v) => v.id === 'axial') as unknown as {
+        camera: { mmPerPx: number; center: [number, number] };
+      };
+      const c = engine.scene.cursor;
+      const mm = view.camera.mmPerPx;
+      // The cursor projects at the pane centre plus the pan (`overlay.ts`'s crosshair rule).
+      const cx = 384 - view.camera.center[0] / mm;
+      const cy = 384 - view.camera.center[1] / mm;
+      const at = (x: number, y: number): [number, number, number] => [
+        c[0] + (x + 0.5 - cx - 0.5) * mm,
+        c[1] - (y - cy) * mm,
+        c[2],
+      ];
+      const m = engine.addMeasurement({
+        kind: 'distance',
+        points: [at(150, 500), at(450, 500)],
+      } as never);
+      await engine.whenSettled();
+      return { mark: engine.scene.marks[0]!.id, measurement: m.id };
+    });
+    const hit = (x: number, y: number): Promise<unknown> =>
+      page.evaluate(([px, py]) => window.__tvxEngine!.annotationAt(px!, py!), [x, y]);
+    // On the stroke, within 6 px of it, and on the measurement; nothing between them.
+    expect(await hit(300, 300)).toEqual({ kind: 'mark', id: ids.mark });
+    expect(await hit(300, 305)).toEqual({ kind: 'mark', id: ids.mark });
+    expect(await hit(300, 500)).toEqual({ kind: 'measurement', id: ids.measurement });
+    expect(await hit(300, 400)).toBeNull();
+
+    await page.evaluate(async (id) => {
+      window.__tvxEngine!.setAnnotationSelection({ kind: 'mark', id });
+      await window.__tvxEngine!.whenSettled();
+    }, ids.mark);
+    await expectPixel(page, 300, 300, SELECT, 2);
+    expect(await countColour(page, PEN)).toBe(0);
+    // The measurement keeps its own colour.
+    expect(await countColour(page, MEASURE)).toBeGreaterThan(100);
+  });
+
+  test('`annotations.marks: false` hides every mark and measurement, on screen and in a screenshot', async ({
+    page,
+  }) => {
+    await setup(page);
+    await arm(page, 'pen');
+    await drag(page, [
+      [150, 300],
+      [450, 300],
+    ]);
+    await arm(page, null);
+    expect(await countColour(page, PEN)).toBeGreaterThan(300);
+    const out = await page.evaluate(async () => {
+      const engine = window.__tvxEngine!;
+      engine.setAnnotations({ marks: false });
+      await engine.whenSettled();
+      const blob = await engine.screenshot({
+        target: 'grid',
+        include: {
+          colorbar: false,
+          orientationLabels: false,
+          cornerInfo: false,
+          crosshair: false,
+          scaleBar: false,
+          orientationCube: false,
+        },
+      } as never);
+      return {
+        bytes: Array.from(new Uint8Array(await blob.arrayBuffer())),
+        hit: engine.annotationAt(300, 300),
+        kept: engine.scene.marks.length,
+      };
+    });
+    expect(await countColour(page, PEN)).toBe(0);
+    expect(out.hit).toBeNull();
+    expect(out.kept).toBe(1);
+    const png = decodePng(Uint8Array.from(out.bytes));
+    let pen = 0;
+    for (let i = 0; i < png.pixels.length; i += 4)
+      if ([0, 1, 2].every((c) => Math.abs(png.pixels[i + c]! - PEN[c]!) <= 3)) pen += 1;
+    expect(pen, 'pen pixels in the screenshot').toBe(0);
+    await page.evaluate(async () => {
+      window.__tvxEngine!.setAnnotations({ marks: true });
+      await window.__tvxEngine!.whenSettled();
+    });
+    expect(await countColour(page, PEN)).toBeGreaterThan(300);
+  });
 });

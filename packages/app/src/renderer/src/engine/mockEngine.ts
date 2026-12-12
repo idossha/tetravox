@@ -27,6 +27,7 @@
  */
 
 import type {
+  AnnotationRef,
   Annotations,
   Camera3D,
   Capabilities,
@@ -561,6 +562,23 @@ export class NoGlEngine implements Engine {
   layerThumbnail(layerId: string): Promise<Blob | null> {
     void layerId;
     return Promise.resolve(null);
+  }
+
+  /** No geometry to fit without data: the view is left as it is. */
+  frameLayer(viewId: ViewId, layerId: string): void {
+    void layerId;
+    this.requestRender(viewId);
+  }
+
+  /** Nothing is drawn, so nothing is under a point. */
+  annotationAt(x: number, y: number): AnnotationRef | null {
+    void x;
+    void y;
+    return null;
+  }
+
+  setAnnotationSelection(ref: AnnotationRef | null): void {
+    void ref;
   }
 
   setRadiological(on: boolean): void {

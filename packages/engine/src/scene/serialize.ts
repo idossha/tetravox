@@ -545,6 +545,7 @@ function readLayerDisplay(
       sl.thicknessMm > 0
     )
       look.slab = sl;
+    if (finite(o.opacity) && o.opacity! >= 0 && o.opacity! <= 1) look.opacity = o.opacity!;
     if (Object.keys(look).length > 0) out[next] = look;
   }
   return Object.keys(out).length > 0 ? out : undefined;

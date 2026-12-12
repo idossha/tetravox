@@ -57,6 +57,7 @@ import { Renderer } from './render/renderer';
 import {
   OPAQUE_BLACK,
   OPAQUE_WHITE,
+  boxDownsample,
   composeScreenshot,
   encodeImage,
   encodePng,
@@ -111,6 +112,8 @@ import {
 } from './view/coord-spaces';
 import { viewports } from './view/layout';
 import type { ViewportRect } from './view/layout';
+import { boxCentre, framedCamera3D, framedSliceCamera, layerFrameBounds } from './view/frame';
+import { annotationAt as annotationAtPane } from './render/passes/overlay';
 import {
   camera3dMatrices,
   centredOnCursor,
@@ -205,6 +208,7 @@ import {
 } from './datasets/source';
 import { runTractSample, tractSampleName } from './compute/tract-sample';
 import type {
+  AnnotationRef,
   Annotations,
   Dataset,
   DatasetId,
@@ -263,6 +267,10 @@ type ArmedTool =
 const GIZMO_RADIUS_FRACTION = 0.22;
 /** Radians per device pixel of a rotate-handle drag. A 180 degree turn is ~350 px, like the orbit. */
 const GIZMO_RAD_PER_PX = 0.009;
+/** A volume thumbnail is drawn this many times larger per side and box-averaged down (§4.7). */
+const THUMB_SUPERSAMPLE = 4;
+/** How near a click must land to a mark or measurement's drawn line to select it (§7.5). */
+export const ANNOTATION_HIT_CSS_PX = 6;
 
 interface DatasetRuntime {
   worker: Worker;
@@ -480,6 +488,10 @@ export class TetravoxEngine implements Engine, PointerHost {
    * Frame state, never `Scene`: the same reason `#measureDraft` and the gizmo are here.
    */
   #pointSelection: { layerId: LayerId; index: number } | null = null;
+  /** §7.5's selected mark or measurement (2026-12-12): frame state, never `Scene`. */
+  #annotationSelection: AnnotationRef | null = null;
+  /** True only inside `#shootLayer`, so the overlay draws a thumbnail, not a pane. */
+  #thumbnailing = false;
   #pointHot: { layerId: LayerId; index: number } | null = null;
 
   // -- §13's point tool (2026-08-30). §4.7's members; the grammar is §7.5's. --------------------
@@ -2350,6 +2362,8 @@ export class TetravoxEngine implements Engine, PointerHost {
         this.#markDraft === null
           ? null
           : { kind: this.#markDraft.kind, points: this.#markDraft.points },
+      thumbnail: this.#thumbnailing,
+      annotationSelection: this.#annotationSelection,
     };
   }
 
@@ -2598,7 +2612,11 @@ export class TetravoxEngine implements Engine, PointerHost {
     const sceneAnnotations = this.#store.scene.annotations;
     const size = { width: this.#canvas.width, height: this.#canvas.height };
     try {
-      this.#store.replaceAnnotations(screenshotAnnotations(opts.include));
+      // A capture matches the screen: annotations hidden there stay hidden here (2026-12-12).
+      this.#store.replaceAnnotations({
+        ...screenshotAnnotations(opts.include),
+        ...(sceneAnnotations.marks === false && { marks: false }),
+      });
       if (plan.renderWidth !== size.width || plan.renderHeight !== size.height) {
         this.#canvas.width = plan.renderWidth;
         this.#canvas.height = plan.renderHeight;
@@ -2640,10 +2658,12 @@ export class TetravoxEngine implements Engine, PointerHost {
 
   /**
    * §4.7's `layerThumbnail` (2026-12-12): one layer alone, no chrome, for §8's Compare strip. A
-   * volume is cut axially through its dataset's centre, anything else is drawn in the 3D view, both
-   * framed on that dataset. Like `screenshot`, the canvas is resized and every override restored
-   * inside one task, so the panes on screen never show it; it is re-shot while the draw itself
-   * started worker requests (a mesh's first 3D geometry), so the image is the settled one.
+   * volume is cut axially through the centre of what it draws and fitted to it in-plane, anything
+   * else is drawn in the 3D view framed on what it shows (`view/frame.ts`). A volume is drawn at
+   * `THUMB_SUPERSAMPLE`× and box-averaged down, so a noisy scan minified onto a card is its local
+   * mean, not one sample per pixel. Like `screenshot`, the canvas is resized and every override
+   * restored inside one task, so the panes on screen never show it; it is re-shot while the draw
+   * itself started worker requests (a mesh's first 3D geometry), so the image is the settled one.
    */
   async layerThumbnail(
     layerId: LayerId,
@@ -2672,13 +2692,15 @@ export class TetravoxEngine implements Engine, PointerHost {
       view3d: scene.view3d,
       canvas: { width: this.#canvas.width, height: this.#canvas.height },
     };
-    const b = this.#store.dataset(layer.datasetId)?.bounds ?? this.#store.bounds();
-    const centre = planeAnchor(b);
+    const b = layerFrameBounds(layer, this.#store.dataset(layer.datasetId)) ?? this.#store.bounds();
+    const centre = boxCentre(b);
     const alone = Object.fromEntries(scene.layers.map((l) => [l.id, l.id === layer.id]));
     const axial = scene.slices.find((s) => s.mode === 'axial') ?? scene.slices[0];
     const viewId = layer.kind === 'volume' && axial !== undefined ? axial.id : scene.view3d.id;
+    const k = viewId === scene.view3d.id ? 1 : THUMB_SUPERSAMPLE;
     const savedProj = this.#lastViewProj.get(viewId);
     try {
+      this.#thumbnailing = true;
       this.#store.replaceAnnotations(
         screenshotAnnotations({
           colorbar: false,
@@ -2693,33 +2715,31 @@ export class TetravoxEngine implements Engine, PointerHost {
       if (viewId === scene.view3d.id) {
         this.#store.setView3D({
           ...scene.view3d,
-          camera: fitCamera(scene.view3d.camera, b),
+          camera: framedCamera3D(scene.view3d.camera, b, width * k, height * k),
           layerVisibility: alone,
         });
       } else if (axial !== undefined) {
         this.#store.setCursor(centre);
-        const framed = {
-          ...axial,
-          camera: { center: axial.camera.center, mmPerPx: fitMmPerPx(b, Math.min(width, height)) },
-        };
-        const camera = centredOnCursor(
-          framed,
-          centre,
-          planeAnchor(this.#store.bounds()),
-          scene.radiological
-        );
         this.#store.setView(viewId, {
-          camera,
+          camera: framedSliceCamera(
+            axial,
+            b,
+            planeAnchor(this.#store.bounds()),
+            scene.radiological,
+            width * k,
+            height * k
+          ),
           layerVisibility: alone,
           cursor: undefined,
           layerDisplay: display === undefined ? undefined : { [layer.id]: display },
         });
       }
-      this.#canvas.width = width;
-      this.#canvas.height = height;
+      this.#canvas.width = width * k;
+      this.#canvas.height = height * k;
       this.renderNow();
-      return frameImage(this.#gl, width, height);
+      return boxDownsample(frameImage(this.#gl, width * k, height * k), k);
     } finally {
+      this.#thumbnailing = false;
       this.#store.setLayout(saved.layout);
       this.#store.setCursor(saved.cursor);
       this.#store.replaceAnnotations(saved.annotations);
@@ -2731,6 +2751,69 @@ export class TetravoxEngine implements Engine, PointerHost {
       if (savedProj === undefined) this.#lastViewProj.delete(viewId);
       else this.#lastViewProj.set(viewId, savedProj);
     }
+  }
+
+  /**
+   * §4.7 (2026-12-12): frame a slice pane on what one layer shows — §8's Compare drop. The camera
+   * fits that box in the pane's own plane, centred on it; the pane's point (its own when unlinked,
+   * the shared cursor when linked) moves to the box centre only when it lies outside the box, so a
+   * crosshair inside the scan stays where the user put it. The orientation is untouched.
+   */
+  frameLayer(viewId: ViewId, layerId: LayerId): void {
+    const view = this.#store.view(viewId);
+    const layer = this.#store.layer(layerId);
+    if (view === undefined || !isSliceView(view) || layer === undefined) return;
+    const box = layerFrameBounds(layer, this.#store.dataset(layer.datasetId));
+    if (box === null) return;
+    const rect = this.paneRect(viewId);
+    const camera = framedSliceCamera(
+      view,
+      box,
+      planeAnchor(this.#store.bounds()),
+      this.#scene.radiological,
+      rect?.width ?? 512,
+      rect?.height ?? 512
+    );
+    const point = paneCursor(view, this.#scene.cursor);
+    const inside = [0, 1, 2].every((i) => point[i]! >= box.min[i]! && point[i]! <= box.max[i]!);
+    if (!inside && view.cursor !== undefined)
+      this.setView(viewId, { camera, cursor: boxCentre(box) });
+    else {
+      this.setView(viewId, { camera });
+      if (!inside) this.setCursor(boxCentre(box));
+    }
+    this.#viewFit.set(viewId, camera.mmPerPx);
+  }
+
+  /**
+   * §7.5 (2026-12-12): the mark or measurement drawn under a canvas point (CSS px, top-left), within
+   * `ANNOTATION_HIT_CSS_PX`, nearest wins — what a click selects. `null` over nothing, over a pane
+   * not drawn yet, and while annotations are hidden.
+   */
+  annotationAt(x: number, y: number): AnnotationRef | null {
+    const dpr = this.#dpr();
+    const pane = this.paneAt(x * dpr, y * dpr);
+    if (pane === null) return null;
+    const view = this.#store.view(pane.viewId);
+    const rect = this.#lastRects.get(pane.viewId);
+    const viewProj = this.#lastViewProj.get(pane.viewId);
+    if (view === undefined || rect === undefined || viewProj === undefined) return null;
+    const scene = { ...this.#scene, cursor: paneCursor(view, this.#scene.cursor) };
+    return annotationAtPane(
+      view,
+      rect,
+      viewProj,
+      scene,
+      pane.x,
+      pane.y,
+      ANNOTATION_HIT_CSS_PX * dpr
+    );
+  }
+
+  /** §7.5 (2026-12-12): which mark or measurement is drawn selected; `null` for none. */
+  setAnnotationSelection(ref: AnnotationRef | null): void {
+    this.#annotationSelection = ref;
+    this.requestRender();
   }
 
   // -----------------------------------------------------------------------------------------
@@ -2923,10 +3006,10 @@ export class TetravoxEngine implements Engine, PointerHost {
    * not a physical value, so windowing it would slide the palette off the regions it names.
    */
   windowLevelDrag(viewId: ViewId, nx: number, ny: number): void {
-    const target = this.#windowLevelTarget();
+    const view = this.#store.view(viewId);
+    const target = this.#windowLevelTarget(view);
     if (target === null) return;
     // §4.5: a pane showing the layer in its own window re-windows that, the picture under the drag.
-    const view = this.#store.view(viewId);
     const display = view !== undefined && isSliceView(view) ? view.layerDisplay : undefined;
     const own = display?.[target.id];
     if (own?.scale !== undefined) {
@@ -2937,10 +3020,17 @@ export class TetravoxEngine implements Engine, PointerHost {
     this.updateLayer(target.id, { scale: windowLevel(target.scale, nx, ny) as Scale });
   }
 
-  #windowLevelTarget(): { id: LayerId; scale: Scale } | null {
+  /**
+   * The active layer when the pane draws it, else the topmost scalar volume the pane draws
+   * (2026-12-12): a right-drag in a Compare pane that shows only the CT never re-windows the hidden
+   * MRI that happens to be active.
+   */
+  #windowLevelTarget(view: View | undefined): { id: LayerId; scale: Scale } | null {
+    const drawn = (l: Layer): boolean => (view === undefined ? l.visible : visibleIn(l, view));
     const active = this.#scene.layers.find((l) => l.id === this.#scene.activeLayerId);
     if (
       active !== undefined &&
+      drawn(active) &&
       (active.kind === 'volume' || active.kind === 'mesh' || active.kind === 'surface')
     ) {
       const ds = this.#scene.datasets.get(active.datasetId);
@@ -2951,7 +3041,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     }
     for (let i = this.#scene.layers.length - 1; i >= 0; i -= 1) {
       const l = this.#scene.layers[i];
-      if (l === undefined || l.kind !== 'volume' || !l.visible || l.tensor !== undefined) continue;
+      if (l === undefined || l.kind !== 'volume' || !drawn(l) || l.tensor !== undefined) continue;
       const ds = this.#scene.datasets.get(l.datasetId);
       if (ds === undefined || ds.kind !== 'volume' || ds.isLabel) continue;
       return { id: l.id, scale: l.scale };

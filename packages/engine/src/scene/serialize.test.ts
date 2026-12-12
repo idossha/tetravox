@@ -756,6 +756,10 @@ describe('pane look — SliceView.layerDisplay (§4.5, §4.6)', () => {
       ...vol,
       ...mip,
     });
+    // 2026-12-12: an added volume's opacity in this pane only.
+    expect(paneLayers({ ...view, layerDisplay: { layer1: { opacity: 0.3 } } }, layers)[0]).toEqual(
+      { ...vol, opacity: 0.3 }
+    );
   });
 
   it('setView sets a look and `layerDisplay: undefined` removes the key', () => {
@@ -808,8 +812,40 @@ describe('pane look — SliceView.layerDisplay (§4.5, §4.6)', () => {
       },
     });
     const junk = spec.slices.map((s) => (s.id === 'axial' ? { ...s, layerDisplay: 7 } : s));
+    // A pane's opacity (2026-12-12) is kept only as a number in 0..1.
+    const fused = {
+      a: { opacity: 0.4 },
+      b: { opacity: 1.5 },
+      c: { opacity: 'half', colormap: 'hot' },
+    } as never;
+    const withOpacity = spec.slices.map((s) =>
+      s.id === 'axial' ? { ...s, layerDisplay: fused } : s
+    );
+    expect(
+      remapViews({ ...spec, slices: withOpacity }, ids).slices.find((s) => s.id === 'axial')!
+        .layerDisplay
+    ).toEqual({ a: { opacity: 0.4 }, c: { colormap: 'hot' } });
     expect('layerDisplay' in remapViews({ ...spec, slices: junk as never }, ids).slices[0]!).toBe(
       false
     );
+  });
+});
+
+describe('Annotations.marks — hiding every mark and measurement (§4.5, 2026-12-12)', () => {
+  it('is absent by default, so a scene that never hid them saves byte for byte as before', () => {
+    expect(JSON.stringify(toViewSpec(movedStore().scene))).not.toContain('"marks":false');
+    expect('marks' in new SceneStore().scene.annotations).toBe(false);
+  });
+
+  it('round-trips `false` through a saved scene, and absent reopens shown', () => {
+    const source = movedStore();
+    source.setAnnotations({ marks: false });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(source.scene))) as ViewSpec;
+    const target = new SceneStore();
+    applyViewSpec(target, spec);
+    expect(target.scene.annotations.marks).toBe(false);
+    delete (spec.annotations as { marks?: boolean }).marks;
+    applyViewSpec(target, spec);
+    expect(target.scene.annotations.marks).toBeUndefined();
   });
 });
