@@ -3773,7 +3773,10 @@ leaves. A look that would draw what the layer already draws is not offered. Labe
 every non-volume kind have no looks. **Dropping a look card** (or `1` / `2` on it, Shift adds) writes that pane's
 `layerDisplay` for the layer; **dropping the plain card clears it**. A card is marked for each pane showing the layer in exactly its look. The pane header names each
 shown layer and, when the pane has its own look of it, a badge `· Bone` (`Own look` once a right-drag changed its
-numbers) with a × back to the layer's look. While a Compare pane holds a look of the active layer, the volume
+numbers) with a × back to the layer's look. The header stops 28 CSS px short of the pane's right edge (2026-12-12):
+that corner is the engine's RAD/NEU badge, which a pane must show, and the Look menu used to cover it; `compare.spec.ts`
+asserts the two boxes never meet, in ~335 px panes and at 1440 × 900; a narrow pane wraps the menu to a second
+header row. While a Compare pane holds a look of the active layer, the volume
 editor's 2D part says so in one line, and keeps editing the layer's own look. Every card is drawn once per
 layer object, like the plain one; a `view: "window"` job capture waits for the strip's cards
 (`ShellController.thumbnailsSettled`), because a capture taken while they are drawing photographed empty cards.

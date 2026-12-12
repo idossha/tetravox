@@ -6424,3 +6424,7 @@ Evidence: `march::tests` (count = build at every case, block mean at its affine 
 ## 2026-12-12 — A volume's Surface is hidden wherever the volume is (§7.2, §4.7)
 
 A point set's Compare strip card showed a CT's metal Surface (found reviewing a rendered Compare window). A volume's owned surfaces were drawn in every pane whatever the pane's `layerVisibility`, so `layerThumbnail` of another layer showed them; §7.2's `collectDrawItems` now draws them only where the volume is `visibleIn` the view. Engine `compare.spec.ts`: 1774 pixels of the volume's blue Surface in the point set's card before, 0 after `[MEAS]`.
+
+## 2026-12-12 — The Compare pane header leaves the RAD/NEU badge's corner (§8)
+
+A Compare pane's Look menu covered the RAD/NEU badge in the pane's top-right corner, which a pane must show (found reviewing a rendered Compare window). The pane header now stops 28 CSS px short of that corner; the badge is canvas chrome and the header is DOM, so no golden moves. App `compare.spec.ts` asserts the menu's box and the badge's (from `overlay/badge.ts`'s geometry) never meet, in the test window's ~335 px panes and in a 1440 × 900 window's; a narrow pane wraps the menu to a second header row rather than laying it over the layer names.

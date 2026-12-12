@@ -17,6 +17,36 @@ import type { LaunchTarget } from './fixtures';
 const RAMP = resolve(APP_ROOT, '../../testdata/vol_i16.nii.gz');
 const WHITE = resolve(APP_ROOT, '../../testdata/vol_f32.nii.gz');
 
+/**
+ * The RAD/NEU badge's box in CSS px, from the engine's overlay geometry (`overlay/badge.ts`): three
+ * `CELL_W = 6` glyph cells, `GLYPH_H = 7` tall, right-aligned at `pad = 4` from the pane's top-right
+ * corner, all times `round(DPR)` device px, plus the 1 px halo.
+ */
+async function badgeBox(page: Page, viewId: string) {
+  return page.evaluate((v) => {
+    const r = document.querySelector(`[data-testid="view-cell-${v}"]`)!.getBoundingClientRect();
+    const css = Math.max(1, Math.round(devicePixelRatio)) / devicePixelRatio;
+    const right = r.right - 4 * css + css;
+    const top = r.top + 4 * css - css;
+    return { x: right - (18 + 2) * css, y: top, width: (18 + 2) * css, height: (7 + 2) * css };
+  }, viewId);
+}
+
+/** Both the pane's Look menu and its RAD/NEU badge are fully visible: their boxes do not meet. */
+async function expectBadgeClear(page: Page, viewId: string): Promise<void> {
+  const menu = (await page.getByTestId(`compare-pane-look-${viewId}`).boundingBox())!;
+  const badge = await badgeBox(page, viewId);
+  const apart =
+    menu.x + menu.width <= badge.x ||
+    badge.x + badge.width <= menu.x ||
+    menu.y + menu.height <= badge.y ||
+    badge.y + badge.height <= menu.y;
+  expect(
+    apart,
+    `${viewId}: menu ${JSON.stringify(menu)} meets badge ${JSON.stringify(badge)}`
+  ).toBe(true);
+}
+
 /** `layerVisibility` of a Compare pane, keyed by layer name for readability. */
 async function paneShows(page: Page, id: string): Promise<Record<string, boolean> | null> {
   return page.evaluate((viewId) => {
@@ -268,6 +298,24 @@ test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by
     // The pane's Look menu, and the digits on the active pane: Auto's two, then the CT four.
     const menu = page.getByTestId('compare-pane-look-compare-b');
     await expect(menu).toHaveValue('');
+    // It sits beside the RAD/NEU badge, not over it — in the test window's narrow panes (~335 px)
+    // and in a 1440 × 900 window's.
+    for (const v of ['compare-a', 'compare-b']) await expectBadgeClear(page, v);
+    const paneWidth = async () =>
+      (await page.getByTestId('view-cell-compare-b').boundingBox())!.width;
+    const wide = await paneWidth();
+    const size = await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows()[0]!;
+      const before = w.getContentSize();
+      w.setContentSize(1440, 900);
+      return before;
+    });
+    await expect.poll(paneWidth).toBeGreaterThan(wide);
+    for (const v of ['compare-a', 'compare-b']) await expectBadgeClear(page, v);
+    await app.evaluate(({ BrowserWindow }, [w, h]) => {
+      BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!);
+    }, size);
+    await expect.poll(paneWidth).toBe(wide);
     await menu.selectOption('bone');
     expect(await paneLook(page, 'compare-b', id)).toEqual({ scale: BONE, colormap: 'gray' });
     await page.evaluate(() => window.__tetravox!.controller!.setActiveView('compare-a'));

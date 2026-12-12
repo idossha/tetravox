@@ -351,7 +351,10 @@ function ComparePaneHeader({
   const side = index === 0 ? 'Left' : 'Right';
   let volumes = 0;
   return (
-    <div className="pointer-events-auto absolute left-1 right-1 top-1 flex items-center gap-1 text-[10px] text-tvx-text">
+    // `right-7` leaves the pane's top-right corner to the engine's RAD/NEU badge (§8): 4 px of pad,
+    // three 6 px glyph cells and a 1 px halo at DPR 1 and 2. A narrow pane wraps the Look menu to a
+    // second row rather than laying it over the layer names.
+    <div className="pointer-events-auto absolute left-1 right-7 top-1 flex flex-wrap items-center gap-1 text-[10px] text-tvx-text">
       <div className="flex min-w-0 items-center gap-1 rounded bg-tvx-panel/85 px-1 py-0.5">
         <span
           data-testid={`compare-pane-number-${pane.id}`}

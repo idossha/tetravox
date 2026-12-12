@@ -133,6 +133,8 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 - **A Compare strip picture shows only its own layer.** A point set's picture could also show another scan's 3D
   surface (for example a CT's metal); it now shows only the points. Panes and the 3D view also stop drawing a
   scan's surface where that scan is hidden.
+- **A Compare pane's Look menu no longer covers the RAD/NEU badge.** The badge in each pane's top-right corner is
+  always visible now, also when the window is small.
 
 ## [0.8.2] - 2026-11-07
 
