@@ -146,6 +146,11 @@ export class SceneStore {
     return next;
   }
 
+  /** Put this exact layer object in its id's place — a thumbnail's override and its restore. */
+  putLayer(layer: Layer): void {
+    this.#scene.layers = this.#scene.layers.map((l) => (l.id === layer.id ? layer : l));
+  }
+
   /** Anything the caller forgot keeps its relative order at the top rather than vanishing. */
   reorderLayers(order: LayerId[]): void {
     const byId = new Map(this.#scene.layers.map((l) => [l.id, l]));

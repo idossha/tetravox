@@ -142,6 +142,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   scan's surface where that scan is hidden.
 - **A Compare pane's Look menu no longer covers the RAD/NEU badge.** The badge in each pane's top-right corner is
   always visible now, also when the window is small.
+- **A hidden layer's Compare picture is no longer blank.** A layer you had hidden with its eye — an electrode set
+  you were not looking at, say — showed an empty picture in the Compare strip; its picture now shows the layer, and
+  the layer stays hidden in the panes until you drop it on one.
 
 ## [0.8.2] - 2026-11-07
 

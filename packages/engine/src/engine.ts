@@ -2710,7 +2710,11 @@ export class TetravoxEngine implements Engine, PointerHost {
     const viewId = layer.kind === 'volume' && axial !== undefined ? axial.id : scene.view3d.id;
     const k = viewId === scene.view3d.id ? 1 : THUMB_SUPERSAMPLE;
     const savedProj = this.#lastViewProj.get(viewId);
+    // A card identifies its layer, so it is drawn even with its eye off (§4.7). The swap is silent
+    // and the original object goes back, so the strip sees no layer change.
+    const shown = !layer.visible;
     try {
+      if (shown) this.#putLayer({ ...layer, visible: true });
       this.#thumbnailing = true;
       this.#store.replaceAnnotations(
         screenshotAnnotations({
@@ -2750,6 +2754,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       this.renderNow();
       return boxDownsample(frameImage(this.#gl, width * k, height * k), k);
     } finally {
+      if (shown) this.#putLayer(layer);
       this.#thumbnailing = false;
       this.#store.setLayout(saved.layout);
       this.#store.setCursor(saved.cursor);
@@ -2762,6 +2767,11 @@ export class TetravoxEngine implements Engine, PointerHost {
       if (savedProj === undefined) this.#lastViewProj.delete(viewId);
       else this.#lastViewProj.set(viewId, savedProj);
     }
+  }
+
+  #putLayer(layer: Layer): void {
+    this.#store.putLayer(layer);
+    this.#layers.get(layer.id)?.applyPatch(layer);
   }
 
   /**

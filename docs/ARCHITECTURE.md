@@ -1426,7 +1426,9 @@ camera to its extent as seen from the camera, not to the corner-to-corner diagon
 side and box-averaged down, so a noisy scan minified onto a card shows its local mean rather than one sample per
 card pixel (a bone-kernel CT under an 80 HU window read as white speckle). A thumbnail carries no RAD/NEU badge and
 no marks, measurements or rings: §8's chrome is required on panes, and a thumbnail is a picture of a layer, not a
-pane. It reuses `screenshot`'s technique — the drawing buffer is resized to the requested size, the frame
+pane. A thumbnail draws its layer **even with the layer's eye off** (2026-12-12): the card identifies the layer, and
+§8's drop shows a hidden layer, so its card must show what the drop will. The override is swapped in and the
+original layer object restored inside the shot, with no `layers` event, so the strip sees no change. It reuses `screenshot`'s technique — the drawing buffer is resized to the requested size, the frame
 drawn and read, and every override (layout, cursor, annotations, the view's camera and `layerVisibility`)
 restored inside one task, so the panes on screen never show it — and it re-draws while that draw started
 worker requests, so the image is the settled one. It is not live: the app asks for one per layer while in

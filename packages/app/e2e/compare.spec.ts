@@ -659,3 +659,113 @@ test('Compare from a job: each pane takes its orientation and layers, and the sc
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * Pixels of a card's shown `<img>` of one class, and their mean luminance: `yellow` and `red` are the
+ * two point colours, `lit` anything brighter than the scene background (luminance ≈ 12).
+ */
+async function cardPixels(
+  page: Page,
+  layerId: string,
+  kind: 'yellow' | 'red' | 'lit'
+): Promise<{ n: number; meanLum: number }> {
+  const img = page.getByTestId(`compare-thumb-${layerId}`).locator('img');
+  await expect(img).toHaveJSProperty('complete', true);
+  return img.evaluate((el: HTMLImageElement, k) => {
+    const c = document.createElement('canvas');
+    c.width = el.naturalWidth;
+    c.height = el.naturalHeight;
+    const g = c.getContext('2d')!;
+    g.drawImage(el, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    let lum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, gr, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+      const y = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+      const hit =
+        k === 'yellow'
+          ? r > 120 && gr > 90 && b < 90
+          : k === 'red'
+            ? r > 120 && gr < 90 && b < 90
+            : y > 20;
+      if (!hit) continue;
+      n += 1;
+      lum += y;
+    }
+    return { n, meanLum: n === 0 ? 0 : lum / n };
+  }, kind);
+}
+
+/**
+ * §4.7: a card identifies its layer. The review scene — a volume, a head mesh at opacity 0.35 and
+ * two eight-point `.geo` sets near the same positions, the second restyled and hidden in the layer
+ * panel — once showed the second set's card empty: the shot drew the layer through its own eye.
+ */
+test('Compare cards: every layer is drawn on its card, eye off or not', async () => {
+  const target = test.info().project.name as LaunchTarget;
+  const unavailable = target === 'packaged' ? packagedUnavailable() : null;
+  test.skip(unavailable !== null, unavailable ?? '');
+  const dir = mkdtempSync(join(tmpdir(), 'tetravox-compare-cards-'));
+  const ring = (name: string, r: number, z: number): string => {
+    const sp = Array.from({ length: 8 }, (_, i) => {
+      const a = (2 * Math.PI * i) / 8;
+      return `SP(${(r * Math.cos(a)).toFixed(2)}, ${(r * Math.sin(a)).toFixed(2)}, ${z + (i % 2) * 3}){0};`;
+    });
+    const path = join(dir, `${name}.geo`);
+    writeFileSync(path, `View "${name}" {\n${sp.join('\n')}\n};\n`);
+    return path;
+  };
+  const mesh = resolve(APP_ROOT, '../../testdata/mesh_v2_binary.msh');
+  const app = await launchApp(target, {
+    search: 'engine=real',
+    args: [RAMP, mesh, ring('planned', 8, 2), ring('placed', 8.5, 2.5)],
+  });
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      () => (window.__tetravox?.store.getState().layers.length ?? 0) === 4
+    );
+    const ids = await page.evaluate(() =>
+      Object.fromEntries(
+        window.__tetravox!.store.getState().layers.map((l) => [l.name, l.id] as const)
+      )
+    );
+    await page.evaluate(
+      ([meshId, placedId]) => {
+        const engine = window.__tetravox!.engine!;
+        engine.updateLayer(meshId!, { opacity: 0.35 } as never);
+        engine.updateLayer(placedId!, {
+          color: [1, 0.2, 0.2, 1],
+          radiusMm: 1.5,
+          visible: false,
+        } as never);
+      },
+      [ids['mesh_v2_binary.msh'], ids['placed.geo']] as const
+    );
+    await page.getByTestId('layout-compare').click();
+    await page.evaluate(() => window.__tetravox!.controller!.thumbnailsSettled());
+
+    // Point-colour pixels in each set's card. framedCamera3D fits the box's projected half-extent,
+    // at most the sum of its half-sides — planned 12 + 12 + 5.5 mm (radius 4), placed 10 + 10 + 3
+    // mm (radius 1.5) — into 94 % of 64 px, so ≥ 1.02 and ≥ 1.31 px/mm. A sphere's lit core of half
+    // its radius is then ≥ π · 2.04² ≈ 13 px and ≥ π · 0.98² ≈ 3 px: 8 spheres give ≥ 24 either way.
+    const yellow = await cardPixels(page, ids['planned.geo']!, 'yellow');
+    const red = await cardPixels(page, ids['placed.geo']!, 'red');
+    expect(yellow.n, 'planned (yellow) pixels').toBeGreaterThanOrEqual(24);
+    expect(red.n, 'placed (red, eye off) pixels').toBeGreaterThanOrEqual(24);
+    // The eye is the user's and stays off.
+    expect(
+      await page.evaluate(
+        (id) => window.__tetravox!.engine!.scene.layers.find((l) => l.id === id)!.visible,
+        ids['placed.geo']!
+      )
+    ).toBe(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
