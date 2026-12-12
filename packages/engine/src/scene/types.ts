@@ -1160,6 +1160,18 @@ export interface SliceView {
    * absent = linked to `scene.cursor`, as every pane was before.
    */
   cursor?: vec3;
+  /**
+   * 2026-12-12, §4.5: a volume layer's own look **in this pane only** — each field present replaces
+   * the layer's for this pane's draw and pick. Absent, or no entry for a layer, = the layer's look.
+   */
+  layerDisplay?: Record<LayerId, VolumeDisplayOverride>;
+}
+
+/** §4.5's `SliceView.layerDisplay` entry. Plain JSON; ignored for label, tensor and RGB volumes. */
+export interface VolumeDisplayOverride {
+  scale?: Scale;
+  colormap?: ColormapName | string;
+  slab?: VolumeSlab;
 }
 // The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) }, where
 // p = view.cursor ?? scene.cursor (`paneCursor`, view/geometry.ts).

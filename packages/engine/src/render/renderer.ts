@@ -31,7 +31,7 @@ import { TractsPass } from './passes/tracts';
 import type { SliceQuad } from './passes/slice';
 import type { DrawInput, PassContext } from './passes/pass';
 import { isSliceView } from '../scene/store';
-import { camera3dMatrices, paneCursor } from '../view/geometry';
+import { camera3dMatrices, paneCursor, paneLayers } from '../view/geometry';
 import type { ViewportRect } from '../view/layout';
 import type { mat4, Scene, vec3, View, View3D } from '../scene/types';
 import type { PickResult } from '../api';
@@ -191,11 +191,16 @@ export class Renderer {
 /**
  * §4.5 (2026-12-12): an unlinked slice pane sees its own point as `scene.cursor`, so every pass —
  * slice quad, mesh cut, tracts, crosshair, corner info, measurements, marks, pick — cuts through it
- * with no pass knowing panes can be unlinked. The 3D pane is never handed one.
+ * with no pass knowing panes can be unlinked. The 3D pane is never handed one. A pane's
+ * `layerDisplay` is the same substitution for `scene.layers`: the slice pass, colour bar and pick see
+ * the pane's look, because `collectDrawItems` / `collectPickItems` take each item's layer from there.
  */
 function paneInput(view: View, input: DrawInput): DrawInput {
   const own = paneCursor(view, input.scene.cursor);
-  return own === input.scene.cursor ? input : { ...input, scene: { ...input.scene, cursor: own } };
+  const layers = paneLayers(view, input.scene.layers);
+  return own === input.scene.cursor && layers === input.scene.layers
+    ? input
+    : { ...input, scene: { ...input.scene, cursor: own, layers } };
 }
 
 export type { DrawInput };

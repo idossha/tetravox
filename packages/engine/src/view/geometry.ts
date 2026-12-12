@@ -15,6 +15,7 @@ import { asGl, identity4 } from './m4';
 import type {
   Aabb,
   Camera3D,
+  Layer,
   Plane,
   SliceMode,
   SliceView,
@@ -110,6 +111,28 @@ export function sliceBasis(
  */
 export function paneCursor(view: object, cursor: vec3): vec3 {
   return (view as Partial<SliceView>).cursor ?? cursor;
+}
+
+/**
+ * §4.5 (2026-12-12): the layers as a pane draws them — a volume layer with a `layerDisplay` entry
+ * has that entry's fields in place of its own. The same array when the pane overrides nothing.
+ */
+export function paneLayers(view: object, layers: Layer[]): Layer[] {
+  const display = (view as Partial<SliceView>).layerDisplay;
+  if (display === undefined) return layers;
+  let changed = false;
+  const out = layers.map((layer) => {
+    const o = display[layer.id];
+    if (o === undefined || layer.kind !== 'volume') return layer;
+    changed = true;
+    return {
+      ...layer,
+      ...(o.scale !== undefined && { scale: o.scale }),
+      ...(o.colormap !== undefined && { colormap: o.colormap }),
+      ...(o.slab !== undefined && { slab: o.slab }),
+    };
+  });
+  return changed ? out : layers;
 }
 
 /** §4.5: derived from the cursor, never stored. Keep side is `dot(normal, x) + offset >= 0`. */

@@ -223,6 +223,7 @@ import type {
   Scene,
   SliceMode,
   SliceView,
+  VolumeDisplayOverride,
   Stats,
   SurfaceLayer,
   TemplateSpace,
@@ -2646,7 +2647,7 @@ export class TetravoxEngine implements Engine, PointerHost {
    */
   async layerThumbnail(
     layerId: LayerId,
-    opts: { width?: number; height?: number } = {}
+    opts: { width?: number; height?: number; display?: VolumeDisplayOverride } = {}
   ): Promise<Blob | null> {
     const width = Math.max(1, Math.round(opts.width ?? 96));
     const height = Math.max(1, Math.round(opts.height ?? 64));
@@ -2655,13 +2656,13 @@ export class TetravoxEngine implements Engine, PointerHost {
       await this.whenSettled();
       const layer = this.#store.layer(layerId);
       if (layer === undefined) return null;
-      image = this.#shootLayer(layer, width, height);
+      image = this.#shootLayer(layer, width, height, opts.display);
       if (this.#inFlight.size === 0) break;
     }
     return image === null ? null : await encodePng(image.rgba, image.width, image.height);
   }
 
-  #shootLayer(layer: Layer, width: number, height: number): Image {
+  #shootLayer(layer: Layer, width: number, height: number, display?: VolumeDisplayOverride): Image {
     const scene = this.#scene;
     const saved = {
       layout: scene.layout,
@@ -2707,7 +2708,12 @@ export class TetravoxEngine implements Engine, PointerHost {
           planeAnchor(this.#store.bounds()),
           scene.radiological
         );
-        this.#store.setView(viewId, { camera, layerVisibility: alone, cursor: undefined });
+        this.#store.setView(viewId, {
+          camera,
+          layerVisibility: alone,
+          cursor: undefined,
+          layerDisplay: display === undefined ? undefined : { [layer.id]: display },
+        });
       }
       this.#canvas.width = width;
       this.#canvas.height = height;
@@ -2916,9 +2922,18 @@ export class TetravoxEngine implements Engine, PointerHost {
    * A label volume is excluded on purpose and in both roles: its `Scale` addresses a dense index,
    * not a physical value, so windowing it would slide the palette off the regions it names.
    */
-  windowLevelDrag(_viewId: ViewId, nx: number, ny: number): void {
+  windowLevelDrag(viewId: ViewId, nx: number, ny: number): void {
     const target = this.#windowLevelTarget();
     if (target === null) return;
+    // §4.5: a pane showing the layer in its own window re-windows that, the picture under the drag.
+    const view = this.#store.view(viewId);
+    const display = view !== undefined && isSliceView(view) ? view.layerDisplay : undefined;
+    const own = display?.[target.id];
+    if (own?.scale !== undefined) {
+      const scale = windowLevel(own.scale, nx, ny) as Scale;
+      this.setView(viewId, { layerDisplay: { ...display, [target.id]: { ...own, scale } } });
+      return;
+    }
     this.updateLayer(target.id, { scale: windowLevel(target.scale, nx, ny) as Scale });
   }
 
@@ -4265,19 +4280,17 @@ export class TetravoxEngine implements Engine, PointerHost {
         ...this.#scene.view3d,
         layerVisibility: views.view3d.layerVisibility,
       });
-      this.#store.setSlices(
-        this.#scene.slices.map((slice) => ({
-          ...slice,
-          layerVisibility: views.slices.find((saved) => saved.id === slice.id)?.layerVisibility,
-        }))
-      );
+      // A pane's layer-keyed fields, remapped to the layers that exist so far.
+      const keyed = (pane: SliceView, saved: SliceView[] | undefined): SliceView => {
+        const from = saved?.find((s) => s.id === pane.id);
+        const next: SliceView = { ...pane, layerVisibility: from?.layerVisibility };
+        if (from?.layerDisplay === undefined) delete next.layerDisplay;
+        else next.layerDisplay = from.layerDisplay;
+        return next;
+      };
+      this.#store.setSlices(this.#scene.slices.map((slice) => keyed(slice, views.slices)));
       if (this.#scene.compare !== undefined) {
-        this.#store.setCompare(
-          this.#scene.compare.map((pane) => ({
-            ...pane,
-            layerVisibility: views.compare?.find((saved) => saved.id === pane.id)?.layerVisibility,
-          }))
-        );
+        this.#store.setCompare(this.#scene.compare.map((pane) => keyed(pane, views.compare)));
       }
       const active = spec.activeLayerId === null ? null : layerMap.get(spec.activeLayerId);
       if (!activeRestored && active !== undefined) {

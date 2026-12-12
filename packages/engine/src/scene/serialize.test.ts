@@ -30,7 +30,7 @@ import {
   toViewSpec,
 } from './serialize';
 import { SceneStore } from './store';
-import { paneCursor } from '../view/geometry';
+import { paneCursor, paneLayers } from '../view/geometry';
 import { defaultMeshLayer, defaultVolumeLayer } from './defaults';
 import type {
   DatasetRef,
@@ -730,5 +730,86 @@ describe('pane link — SliceView.cursor (§4.5, §4.6)', () => {
       const { slices: out } = remapViews({ ...spec, slices }, new Map());
       expect('cursor' in out.find((s) => s.id === 'axial')!, JSON.stringify(cursor)).toBe(false);
     }
+  });
+});
+
+// =============================================================================================
+// §4.5's per-pane look (2026-12-12): `SliceView.layerDisplay`
+// =============================================================================================
+
+describe('pane look — SliceView.layerDisplay (§4.5, §4.6)', () => {
+  const bone = { scale: { kind: 'linear' as const, lo: -800, hi: 2000 } };
+
+  it('paneLayers substitutes only the fields present, only for that volume, only in that pane', () => {
+    const vol = defaultVolumeLayer('layer1', volumeDataset('ds1'));
+    const other = { ...defaultVolumeLayer('layer2', volumeDataset('ds2')) };
+    const layers: Layer[] = [vol, other];
+    const view = new SceneStore().scene.slices[0]!;
+    expect(paneLayers(view, layers)).toBe(layers);
+    expect(paneLayers({ ...view, layerDisplay: { nope: bone } }, layers)).toBe(layers);
+    const out = paneLayers({ ...view, layerDisplay: { layer1: bone } }, layers);
+    expect(out[0]).toEqual({ ...vol, scale: bone.scale });
+    expect(out[1]).toBe(other);
+    expect(layers[0]).toBe(vol);
+    const mip = { slab: { mode: 'max' as const, thicknessMm: 6 }, colormap: 'hot' };
+    expect(paneLayers({ ...view, layerDisplay: { layer1: mip } }, layers)[0]).toEqual({
+      ...vol,
+      ...mip,
+    });
+  });
+
+  it('setView sets a look and `layerDisplay: undefined` removes the key', () => {
+    const store = new SceneStore();
+    const before = structuredClone(store.scene.slices);
+    store.setView('axial', { layerDisplay: { layer1: bone } });
+    expect(store.view('axial')).toMatchObject({ layerDisplay: { layer1: bone } });
+    store.setView('axial', { layerDisplay: undefined });
+    expect(store.scene.slices).toEqual(before);
+  });
+
+  it('no look serialises byte for byte as before: no `layerDisplay` key on any pane', () => {
+    expect(JSON.stringify(toViewSpec(movedStore().scene))).not.toContain('layerDisplay');
+  });
+
+  it('round-trips a look on a canonical and a Compare pane, remapping its layer id', () => {
+    const source = movedStore();
+    source.setCompare([{ ...source.scene.slices[0]!, id: 'compare-a', layerDisplay: { a: bone } }]);
+    source.setView('coronal', { layerDisplay: { a: { colormap: 'hot' }, gone: bone } });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(source.scene))) as ViewSpec;
+    const target = new SceneStore();
+    applyViewSpec(target, spec, new Map([['a', 'b']]));
+    expect(target.view('compare-a')).toMatchObject({ layerDisplay: { b: bone } });
+    // `gone` names no layer the load created, so it is dropped, as `layerVisibility` is.
+    expect((target.view('coronal') as { layerDisplay?: unknown }).layerDisplay).toEqual({
+      b: { colormap: 'hot' },
+    });
+    expect('layerDisplay' in target.view('axial')!).toBe(false);
+  });
+
+  it('keeps the well-formed fields of a malformed look and drops the rest, never the load', () => {
+    const spec = toViewSpec(movedStore().scene);
+    const layerDisplay = {
+      a: { scale: { kind: 'linear', lo: 0, hi: 'x' }, colormap: 'gray' },
+      b: { slab: { mode: 'max', thicknessMm: -1 } },
+      c: 'bone',
+      d: {
+        slab: { mode: 'mean', thicknessMm: 4 },
+        scale: { kind: 'heat', min: 1, mid: 2, max: 3 },
+      },
+    } as never;
+    const slices = spec.slices.map((s) => (s.id === 'axial' ? { ...s, layerDisplay } : s));
+    const ids = new Map(['a', 'b', 'c', 'd'].map((k) => [k, k]));
+    const { slices: out } = remapViews({ ...spec, slices }, ids);
+    expect(out.find((s) => s.id === 'axial')!.layerDisplay).toEqual({
+      a: { colormap: 'gray' },
+      d: {
+        slab: { mode: 'mean', thicknessMm: 4 },
+        scale: { kind: 'heat', min: 1, mid: 2, max: 3 },
+      },
+    });
+    const junk = spec.slices.map((s) => (s.id === 'axial' ? { ...s, layerDisplay: 7 } : s));
+    expect('layerDisplay' in remapViews({ ...spec, slices: junk as never }, ids).slices[0]!).toBe(
+      false
+    );
   });
 });

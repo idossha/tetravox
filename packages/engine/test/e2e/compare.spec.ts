@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expectGolden, readCanvasPixels } from '../helpers/pixels';
 import type { Rgba } from '../helpers/pixels';
-import { decodePng, pixelAt } from '../helpers/png';
+import { countPixels, decodePng, pixelAt } from '../helpers/png';
 
 const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
 const fixture = (name: string): string => `/@fs${REPO}testdata/${name}`;
@@ -256,6 +256,49 @@ test('@angle compare: a thumbnail is its layer alone, and costs the panes nothin
     [576, 384],
   ]);
   expect(after).toEqual(before);
+});
+
+test('@angle compare: a point set and a 3D surface have thumbnails with something in them', async ({
+  page,
+}) => {
+  // Both go through the 3D view (`layerThumbnail`), which no other test photographs. Each is drawn in
+  // a pure primary, so lit or not its pixels are told from the black background and the white badge
+  // by hue. `ct_shafts.nii.gz`'s shafts are above 500 HU (`testdata/manifest.json`).
+  await page.goto('/test/pages/scene.html');
+  await page.waitForFunction(() => window.__tvxEngine !== undefined);
+  const shots = await page.evaluate(async (url) => {
+    const engine = window.__tvxEngine!;
+    const ds = await engine.addDataset({ kind: 'path', path: url });
+    engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+    engine.setLayout({ kind: 'compare', cells: ['compare-a', 'compare-b'] });
+    await engine.whenSettled();
+    const c = engine.scene.cursor;
+    const points = engine.addLayer({
+      datasetId: ds.id,
+      kind: 'points',
+      points: [{ position: [c[0], c[1], c[2]], name: 'P1' }],
+      color: [1, 0, 0, 1],
+      radiusMm: 2,
+    } as never);
+    const iso = engine.addLayer({
+      datasetId: ds.id,
+      kind: 'iso',
+      iso: 500,
+      color: [0, 1, 0, 1],
+    } as never);
+    const bytes = async (id: string): Promise<number[]> => {
+      const blob = await engine.layerThumbnail(id, { width: 96, height: 64 });
+      return Array.from(new Uint8Array(await blob!.arrayBuffer()));
+    };
+    return { points: await bytes(points.id), iso: await bytes(iso.id) };
+  }, fixture('ct_shafts.nii.gz'));
+  const hue = (bytes: number[], c: 0 | 1): number =>
+    countPixels(
+      decodePng(Uint8Array.from(bytes)),
+      (...rgb) => rgb[c]! > 40 && rgb.slice(0, 3).every((v, i) => i === c || v < 20)
+    );
+  expect(hue(shots.points, 0), 'red point-set pixels in its thumbnail').toBeGreaterThan(20);
+  expect(hue(shots.iso, 1), 'green isosurface pixels in its thumbnail').toBeGreaterThan(20);
 });
 
 test('compare: golden — two panes, sagittal ramp and coronal white, with chrome', async ({

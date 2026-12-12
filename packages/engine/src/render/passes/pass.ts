@@ -23,7 +23,7 @@ import type { DerivedStore } from '../../derived/store';
 import type { GpuStore } from '../gpu';
 import type { DrawItem, LayerRuntime, PickItem } from '../../layers/runtime';
 import { pickableIn, visibleIn } from '../../layers/runtime';
-import type { LayerId, Mark, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
+import type { Layer, LayerId, Mark, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { GizmoSpec } from '../../overlay/gizmo';
 import type { OverlayTheme } from '../../overlay/theme';
@@ -179,11 +179,23 @@ export function collectDrawItems(input: DrawInput, view: View): DrawItem[] {
   const out: DrawItem[] = [];
   for (const layer of input.scene.layers) {
     const runtime = input.runtimes.get(layer.id);
-    if (runtime !== undefined) out.push(...runtime.drawItems(view));
+    if (runtime !== undefined)
+      for (const item of runtime.drawItems(view)) out.push(asIn(item, layer));
     const owned = input.ownedRuntimes?.get(layer.id);
     if (owned !== undefined) for (const rt of owned) out.push(...rt.drawItems(view));
   }
   return out;
+}
+
+/**
+ * A volume's item carries the layer as `scene.layers` holds it for this pane, which differs from the
+ * runtime's only under a pane's `layerDisplay` (§4.5, `renderer.ts`'s `paneInput`). Other kinds pass
+ * through: a surface's items carry the mesh layer it is projected onto, never the scene's object.
+ */
+function asIn<T extends { layer: Layer }>(item: T, layer: Layer): T {
+  return item.layer === layer || layer.kind !== 'volume' || item.layer.id !== layer.id
+    ? item
+    : ({ ...item, layer } as T);
 }
 
 /**
@@ -203,7 +215,7 @@ export function collectPickItems(
     if (!pickableIn(layer) || !visibleIn(layer, view)) return;
     const runtime = input.runtimes.get(layer.id);
     if (runtime !== undefined)
-      for (const item of runtime.pickItems(view)) out.push({ item, layerIndex });
+      for (const item of runtime.pickItems(view)) out.push({ item: asIn(item, layer), layerIndex });
     // A volume's own 3D surfaces answer as that volume (§7.2.3, 2026-12-11).
     const owned = input.ownedRuntimes?.get(layer.id);
     if (owned !== undefined)

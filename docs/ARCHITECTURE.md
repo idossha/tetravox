@@ -811,6 +811,10 @@ export interface SliceView {
   camera: { center: vec2; mmPerPx: number };     // in-plane pan/zoom, relative to the SCENE BOUNDS centre
   layerVisibility?: Record<LayerId, boolean>;
   cursor?: vec3;                                 // 2026-12-12: present = UNLINKED, the pane's own point
+  layerDisplay?: Record<LayerId, VolumeDisplayOverride>;   // 2026-12-12: a volume's look in this pane only
+}
+export interface VolumeDisplayOverride {         // each field present replaces the layer's, in that pane
+  scale?: Scale; colormap?: ColormapName | string; slab?: VolumeSlab;
 }
 // The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) },
 // p = paneCursor(view, scene.cursor) = view.cursor ?? scene.cursor. Absent everywhere = one point.
@@ -947,6 +951,23 @@ showing a moment later, and the simplest picture to explain is "3D shows the lin
 reads the field through `remapViews`' spread and ignores it — every pane opens linked — and re-saving from it keeps
 the key, so the newer build reopens the pane unlinked where it was. A malformed point in a file opens linked.
 
+**A pane can show a volume in its own look** (2026-12-12). `SliceView.layerDisplay[layerId]` names the window
+(`scale`), `colormap` and thick `slab` that volume layer is drawn with **in that pane only** — the same CT as Bone
+on the left and Soft tissue on the right. Each field present replaces the layer's for that pane's draw, colour bar
+and pick; an absent field, an absent entry and an absent map are the layer's own look, so every scene saved before
+the field draws exactly as before. The three fields are the display a reader compares side by side; threshold,
+opacity, interpolation, clear-background and the label fields stay the layer's, because they say which voxels
+exist or how the data is sampled, not how it looks. A label, tensor or RGB volume ignores the entry, as it ignores
+those fields on the layer. **One substitution decides it**: `paneLayers(view, scene.layers)` (`view/geometry.ts`),
+which the renderer applies in the same `paneInput` that hands an unlinked pane its point, and `collectDrawItems` /
+`collectPickItems` take a volume item's layer from that substituted list — so the slice pass, the slab, the colour
+bar and the pick's discards all see the pane's look and no pass knows panes can have one. Values never change: the
+probe, the info panel and a pick's `value` read the dataset. A right-drag (§7.5) in a pane whose look has a
+`scale` re-windows that look (`setView`), not the layer — the picture under the pointer is the one that changes.
+`setView(id, { layerDisplay: undefined })` removes the key. The layer panel keeps editing the layer's own look.
+An **older build** reads the key through `remapViews`' spread, ignores it — every pane shows the layer's own look —
+and keeps it on re-save.
+
 **Compare's panes are not slices** (2026-12-12). The `'compare'` layout shows two independent slice views,
 `compare-a` (left) and `compare-b` (right), each with its own `mode`, camera and `layerVisibility` — so the left
 can be a sagittal CT and the right a coronal MRI. They live in `Scene.compare`, never in `slices`: the app builds
@@ -1065,6 +1086,13 @@ reason is the older build: one predating Compare has no grid for an unknown `Lay
 `layoutGrid` returns nothing and the window fails to render), so it is given a 2×2 it can show and ignores
 `compare`, which it also drops if it re-saves the file. A file without `compare` opens exactly as before and
 leaves no panes behind (`roundtrip`: `serialize.test.ts`, `test/e2e/compare.spec.ts`).
+
+**`SliceView.layerDisplay` — a pane's own look of a volume** (2026-12-12, §4.5). Written on the pane in
+`slices` or `compare.panes` only while it holds one, so a scene without looks saves byte for byte as before; read
+back through `remapViews`, which remaps its layer ids like `layerVisibility`'s, drops an entry naming no restored
+layer, and keeps only the well-formed fields of each look (a linear or heat `scale` of finite numbers, a string
+`colormap`, a `slab` of a known mode and positive finite thickness) — a file is untrusted, and a bad look costs that
+look, never the load. An older build ignores it and keeps it on re-save (§4.5).
 
 **`SliceView.cursor` — an unlinked pane's own point** (2026-12-12, §4.5). Written on the pane in `slices` or
 `compare.panes` only while it is unlinked, so an all-linked scene saves byte for byte as before; read back
@@ -1312,7 +1340,8 @@ export interface Engine {
   destroy(): void;
 
   setSliceMode(viewId: ViewId, mode: SliceMode): void;   // 2026-12-12: a 2D pane on a preset normal/up
-  layerThumbnail(layerId: LayerId, opts?: { width?: number; height?: number }): Promise<Blob | null>;
+  layerThumbnail(layerId: LayerId, opts?: { width?: number; height?: number;
+                                            display?: VolumeDisplayOverride }): Promise<Blob | null>;
                                                 //   2026-12-12: one layer alone, PNG, default 96×64 device px
 }
 
@@ -1359,7 +1388,9 @@ dataset. It reuses `screenshot`'s technique — the drawing buffer is resized to
 drawn and read, and every override (layout, cursor, annotations, the view's camera and `layerVisibility`)
 restored inside one task, so the panes on screen never show it — and it re-draws while that draw started
 worker requests, so the image is the settled one. It is not live: the app asks for one per layer while in
-Compare, and again when the layer object changes (§8). `null` for an unknown layer.
+Compare, and again when the layer object changes (§8). `null` for an unknown layer. `display` (2026-12-12) draws
+a volume in that §4.5 per-pane look, set on the shot's view for the shot only, so the strip can show a preset as
+it will look; absent is the layer's own look.
 
 **The mark members (2026-12-12) are measure mode's shape plus one hand-off.** The engine owns the tool and turns
 the drag into world points; the label of an arrow is typed into a DOM field the **app** owns, because the
@@ -3353,7 +3384,8 @@ which is a movement the user did not ask for. This is `Engine.nudgeCursor` (§4.
 Input (Freeview-like):
 * **2D** — left-click/drag sets the cursor, and a click that lands on a surface **contour** also makes that
   surface the active layer (`contourAtScreen`, §7.4); wheel = slice ±1 (⌘/Ctrl+wheel = zoom); right-drag =
-  window/level on the **active** layer, falling back to the topmost non-label volume layer; middle/space-drag
+  window/level on the **active** layer, falling back to the topmost non-label volume layer — on that pane's
+  own look of it when the pane has one with a `scale` (§4.5, 2026-12-12); middle/space-drag
   = pan; arrows nudge the cursor; PgUp/PgDn slice.
 * **3D** — left-drag orbit, right pan, wheel dolly, and a **left click** = `setCursorFromPick`
   (2026-12-11; until then only a double-click did it). A click is a left press released within

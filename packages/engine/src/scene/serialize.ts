@@ -42,6 +42,7 @@ import type {
   vec3,
   View3D,
   ViewSpec,
+  VolumeDisplayOverride,
 } from './types';
 
 /** The role-keyed sidecar paths a dataset was opened with, as `Engine.addDataset` took them. */
@@ -495,6 +496,9 @@ export function remapViews(
     const layerVisibility = remap(s.layerVisibility);
     if (layerVisibility === undefined) delete next.layerVisibility;
     else next.layerVisibility = layerVisibility;
+    const layerDisplay = readLayerDisplay(s.layerDisplay, layerMap);
+    if (layerDisplay === undefined) delete next.layerDisplay;
+    else next.layerDisplay = layerDisplay;
     // §4.6: a file is untrusted; a pane point that is not three finite numbers opens linked.
     const c: unknown = s.cursor;
     if (c !== undefined && !(Array.isArray(c) && c.length === 3 && c.every(Number.isFinite))) {
@@ -509,6 +513,41 @@ export function remapViews(
   else view3d.layerVisibility = visibility3d;
   const compare = spec.compare?.panes.map(remapSlice);
   return compare === undefined ? { slices, view3d } : { slices, view3d, compare };
+}
+
+/**
+ * §4.6: a pane's `layerDisplay`, its ids remapped and each override kept only in the fields that are
+ * well formed — a file is untrusted, and a bad look costs that look, never the load.
+ */
+function readLayerDisplay(
+  raw: unknown,
+  layerMap: ReadonlyMap<LayerId, LayerId>
+): Record<LayerId, VolumeDisplayOverride> | undefined {
+  if (raw === null || typeof raw !== 'object') return undefined;
+  const finite = (...v: unknown[]): boolean =>
+    v.every((x) => typeof x === 'number' && Number.isFinite(x));
+  const out: Record<LayerId, VolumeDisplayOverride> = {};
+  for (const [id, o] of Object.entries(raw as Record<string, Partial<VolumeDisplayOverride>>)) {
+    const next = layerMap.get(id);
+    if (next === undefined || o === null || typeof o !== 'object') continue;
+    const look: VolumeDisplayOverride = {};
+    const sc = o.scale;
+    if (
+      (sc?.kind === 'linear' && finite(sc.lo, sc.hi)) ||
+      (sc?.kind === 'heat' && finite(sc.min, sc.mid, sc.max))
+    )
+      look.scale = sc;
+    if (typeof o.colormap === 'string') look.colormap = o.colormap;
+    const sl = o.slab;
+    if (
+      (sl?.mode === 'max' || sl?.mode === 'min' || sl?.mode === 'mean') &&
+      finite(sl.thicknessMm) &&
+      sl.thicknessMm > 0
+    )
+      look.slab = sl;
+    if (Object.keys(look).length > 0) out[next] = look;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**

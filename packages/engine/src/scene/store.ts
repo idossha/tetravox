@@ -198,6 +198,7 @@ export class SceneStore {
       const next = { ...s, ...(patch as Partial<SliceView>) } as SliceView;
       // `cursor: undefined` links the pane (§4.5): the key goes, so a linked pane is what it was.
       if (next.cursor === undefined) delete next.cursor;
+      if (next.layerDisplay === undefined) delete next.layerDisplay;
       return next;
     };
     this.#scene.slices = this.#scene.slices.map(apply);

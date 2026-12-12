@@ -44,6 +44,7 @@ import type {
   SliceView,
   TemplateSpace,
   vec3,
+  VolumeDisplayOverride,
   View,
   View3D,
   ViewId,
@@ -851,11 +852,11 @@ export interface Engine {
   /**
    * One layer alone, `width × height` device pixels (default 96 × 64), as a PNG: a volume cut
    * axially through its dataset's centre, anything else in the 3D view. Not live; `null` for an
-   * unknown layer.
+   * unknown layer. `display` (2026-12-12) draws a volume in that §4.5 per-pane look.
    */
   layerThumbnail(
     layerId: LayerId,
-    opts?: { width?: number; height?: number }
+    opts?: { width?: number; height?: number; display?: VolumeDisplayOverride }
   ): Promise<Blob | null>;
 }
 
@@ -1228,7 +1229,7 @@ export class MockEngine implements Engine {
   }
   layerThumbnail(
     layerId: LayerId,
-    opts?: { width?: number; height?: number }
+    opts?: { width?: number; height?: number; display?: VolumeDisplayOverride }
   ): Promise<Blob | null> {
     void layerId;
     void opts;
