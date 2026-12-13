@@ -246,11 +246,18 @@ test('T1: an iso drag coalesces and the released level is the one on screen @ang
   await page.addInitScript(() => {
     const sent = new Map<number, number>();
     const took: number[] = [];
+    // `inFlight` at each post (latest-wins posts one at a time, §6.5) and the level of the last one.
+    const mc = { maxInFlight: 0, lastIso: NaN };
     (window as unknown as { __mcMs: number[] }).__mcMs = took;
+    (window as unknown as { __mc: typeof mc }).__mc = mc;
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, m: unknown, ...rest: never[]) {
-      const r = m as { op?: string; id?: number };
-      if (r?.op === 'marchingCubes' && typeof r.id === 'number') sent.set(r.id, performance.now());
+      const r = m as { op?: string; id?: number; args?: { iso?: number } };
+      if (r?.op === 'marchingCubes' && typeof r.id === 'number') {
+        sent.set(r.id, performance.now());
+        mc.maxInFlight = Math.max(mc.maxInFlight, sent.size);
+        mc.lastIso = r.args?.iso ?? NaN;
+      }
       return (post as (this: Worker, m: unknown, ...r: never[]) => void).call(this, m, ...rest);
     };
     const desc = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')!;
@@ -313,10 +320,19 @@ test('T1: an iso drag coalesces and the released level is the one on screen @ang
     const gl = (document.querySelector('#gl') as HTMLCanvasElement).getContext('webgl2')!;
     const px = new Uint8Array(4);
     let blank = 0;
+    const mc = (window as unknown as { __mc: { maxInFlight: number; lastIso: number } }).__mc;
+    // A step whose level was queued behind a running build, and is replaced by the next step before
+    // it was ever posted: each one is a build saved.
+    let replaced = 0;
+    let queuedAt = -1;
+    let iso = base.iso;
     for (let i = 0; i < steps; i += 1) {
-      const iso = base.iso * (0.6 + (0.8 * i) / (steps - 1));
+      iso = base.iso * (0.6 + (0.8 * i) / (steps - 1));
+      if (queuedAt === builds()) replaced += 1;
+      const posted = builds();
       engine.updateLayer(layer.id, { iso3d: { ...base, iso } });
       engine.renderNow();
+      queuedAt = builds() === posted ? posted : -1;
       gl.readPixels(384, 384, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       if (Math.max(px[0] ?? 0, px[1] ?? 0, px[2] ?? 0) <= 40) blank += 1;
       await new Promise((res) => setTimeout(res, 33));
@@ -329,6 +345,10 @@ test('T1: an iso drag coalesces and the released level is the one on screen @ang
       steps,
       blankSteps: blank,
       dragBuilds: builds() - before,
+      replaced,
+      maxInFlight: mc.maxInFlight,
+      releasedIso: iso,
+      lastBuiltIso: mc.lastIso,
       dragMs: release - t0,
       releaseToSettledMs: done - release,
       status: engine.iso3dStatus(layer.id),
@@ -342,6 +362,13 @@ test('T1: an iso drag coalesces and the released level is the one on screen @ang
   expect(info.status).toEqual({ pending: 0, total: 1 });
   // Every step of the drag shows a surface: the last finished level stays up while the next builds.
   expect(info.blankSteps).toBe(0);
+  // Latest-wins (§5 rule 6): never two builds at once, never more builds than steps, and every step
+  // that replaced a queued level is a build saved. How many steps do that depends on build time
+  // against step time — on SwiftShader the main thread's software draw per step outlasts a build, so
+  // the queue rarely forms — which is why the count is measured, not assumed.
+  expect(info.maxInFlight).toBe(1);
   expect(info.dragBuilds).toBeGreaterThan(0);
-  expect(info.dragBuilds).toBeLessThan(info.steps);
+  expect(info.dragBuilds).toBeLessThanOrEqual(info.steps - info.replaced);
+  // The level released is the last one built, so it is the one on screen.
+  expect(info.lastBuiltIso).toBe(info.releasedIso);
 });
