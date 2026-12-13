@@ -96,6 +96,7 @@ function fullVolumeLayer(): Layer {
       opacity: { lo: 20, hi: 80, max: 0.15 },
       scale: { kind: 'linear', lo: -300, hi: 1500 },
     },
+    slab: { mode: 'mean', thicknessMm: 4 },
   } as unknown as Layer;
 }
 
@@ -255,6 +256,14 @@ describe('the §4.6 round trip on a full scene', () => {
       if (key === 'id' || key === 'datasetId') continue;
       expect(out[key], key).toEqual(value);
     }
+  });
+
+  it('a default volume layer writes no `raycast` or `slab`, so it saves as before (2026-12-12)', () => {
+    const store = new SceneStore();
+    store.addLayer(defaultVolumeLayer('layer1', volumeDataset('ds1')));
+    const [layer] = (JSON.parse(JSON.stringify(toViewSpec(store.scene))) as ViewSpec).layers;
+    expect(Object.keys(layer!)).not.toContain('raycast');
+    expect(Object.keys(layer!)).not.toContain('slab');
   });
 
   it('keeps every field of a fully-set mesh layer, table apart', () => {
