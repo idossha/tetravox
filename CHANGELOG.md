@@ -25,14 +25,15 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   own orientation (pick sagittal, coronal or axial in the pane's corner) and its own layers — for example a
   sagittal CT on the left and a coronal MRI on the right. A strip above the panes shows one picture of every
   open layer, all the same size, each framed on what the layer shows — a scan's anatomy, an electrode net's
-  points. Drag one onto a pane to show that layer alone there: the pane zooms to fit it and keeps its
+  points — and drawn alone and fully opaque, so a hidden or see-through layer still has a clear picture. Drag one onto a pane to show that layer alone there: the pane zooms to fit it and keeps its
   orientation. Hold **Shift** while dropping to add it on top (CT plus electrodes) without moving the view; an
   added scan gets its own opacity slider in that pane's header. While you drag, the pane says **Replace** or,
   with Shift, **Add**. From the keyboard, focus a picture and press **1** or **2** for the left or right pane,
   **Shift+1** / **Shift+2** to add. Each pane is numbered, the active one is outlined, and pictures of layers a
   pane shows carry that pane's number. Dropping a layer you had hidden shows it again, and a layer you open later
-  stays out of a pane until you put it there. Zoom and pan stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you
-  already had are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
+  stays out of a pane until you put it there; a scan's 3D surface is shown only where the scan is. Zoom and pan
+  stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you already had
+  are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
   Jobs can drive it with `layout: "compare"` and a pane's `mode` and `show`.
 - **Ready-made looks in Compare: one CT as Bone on the left and Soft tissue on the right.** Hover a scan's
   picture in the Compare strip, or click its **Looks ▾**, to see the same scan already set up — **CT windows**
@@ -44,7 +45,6 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   pane's header says which look it shows; its **×**, or dropping the scan's own picture, goes back. A right-drag in that pane fine-tunes the look; the layer panel
   keeps editing the scan's own window and says when a pane shows another. Saved with the scene (an older Tetravox
   shows every pane in the scan's own look); jobs can ask for a look with `show: [{ "layer": …, "look": "bone" }]`.
-  Job window captures in Compare now wait for the strip's pictures instead of showing empty boxes.
 - **See a volume as a volume in the 3D view.** A scan's **3D** part now has **Volume render**. Its **MIP** mode
   shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels, bone
   and contrast; **Translucent** builds the volume up like fog through a **Density** of its own. Pick a **Look** —
@@ -118,9 +118,6 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A window capture of the Compare layout no longer catches an empty card.** A job's `view: "window"` screenshot
-  could be taken a moment before the last card in the strip had drawn its picture; it now waits for every card.
-
 - **Dragging the 3D surface's Iso slider keeps the surface on screen.** The 3D view used to go empty for the whole
   drag and only showed the surface about a second after you let go. It now shows the last finished surface while
   the next one builds, and each surface builds about 20 % faster. Memory from the levels you dragged through is
@@ -128,8 +125,8 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   saved scenes open as before.
 - **A CT's 3D surface no longer crashes the file at some Iso levels.** Levels in a CT's noise (around −1000 HU and
   0 HU) used to stop the file's loader with "The loader crashed", leave "building 0%" on screen for good, and make
-  the rest of that file stop updating. Such a level is now refused with a message saying it would be too many
-  triangles, the last surface stays, and the file keeps working. Surfaces on a large CT also build several times
+  the rest of that file stop updating. Such a level is now built at a coarser resolution, or declined in a line
+  under the controls (next entry); the last surface stays and the file keeps working. Surfaces on a large CT also build several times
   faster and with a third of the memory: the skin of a 512 × 512 × 282 CT takes about a second instead of ten or
   more. Surfaces look the same as before.
 - **Turning on a scan's Surface shows the head, and never just an error.** On a T1 MRI or a CT, **3D ▸ Surface**
@@ -140,20 +137,6 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   built, that line says so in place of the old pop-up message, and **Use suggested level** puts the level back on
   the scan's boundary in one click. A level you set yourself, or one saved in a scene, is kept. Standalone
   isosurface layers behave as before.
-- **A Compare strip picture shows only its own layer.** A point set's picture could also show another scan's 3D
-  surface (for example a CT's metal); it now shows only the points. Panes and the 3D view also stop drawing a
-  scan's surface where that scan is hidden.
-- **A Compare pane's Look menu no longer covers the RAD/NEU badge.** The badge in each pane's top-right corner is
-  always visible now, also when the window is small.
-- **A hidden layer's Compare picture is no longer blank.** A layer you had hidden with its eye — an electrode set
-  you were not looking at, say — showed an empty picture in the Compare strip; its picture now shows the layer, and
-  the layer stays hidden in the panes until you drop it on one.
-- **A see-through layer's Compare picture is readable.** A head mesh set to 35 % opacity showed as a dim blob on
-  black in the Compare strip; every picture now shows its layer fully opaque, since it is there to tell the layers
-  apart. The layer keeps its opacity in the panes and the 3D view.
-- **A Compare pane's Look menu no longer covers the colour bar.** With a colour bar shown, the bar's name and top
-  value sat under the pane's header; in Compare the bar now starts below the header, at any window size. Other
-  layouts are unchanged.
 
 ## [0.8.2] - 2026-11-07
 
