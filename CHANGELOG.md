@@ -8,6 +8,10 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.9.0] - 2026-12-13
+
 ### Added
 
 - **Unlink a pane to keep it where it is.** Every slice pane — sagittal, coronal, axial and both Compare panes —
