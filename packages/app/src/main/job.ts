@@ -63,7 +63,7 @@ export const LAYOUTS: readonly LayoutName[] = [
   '1x3-horizontal',
   '2x2',
   '3d-only',
-  // The two layouts directed task 3 added, so a job can ask for the ones the toolbar actually offers.
+  // `1x3`, `1x3-horizontal` and `3d+1` are off the toolbar but still render for a job (§7.5).
   '1+3',
   '3d+1',
   'compare',

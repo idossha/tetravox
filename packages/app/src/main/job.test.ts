@@ -478,7 +478,7 @@ describe('sequence', () => {
 });
 
 describe('layouts', () => {
-  it('offers the two layouts that contain the 3D pane (directed task 3)', () => {
+  it('accepts 1+3 and 3d+1, the latter retired from the toolbar but kept for jobs (§7.5)', () => {
     for (const layout of ['1+3', '3d+1']) {
       expect(validateJob(jobWith({ type: 'set', layout })).errors).toEqual([]);
     }
