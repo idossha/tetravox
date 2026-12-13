@@ -104,6 +104,17 @@ BODY_MR = f"{PUB}/totalsegmentator-mr/s0175/mri.nii.gz"
 BODY_MR_SEG = f"{PUB}/totalsegmentator-mr/s0175/seg.nii.gz"
 BODY_MR_C = (0.6, 0.6, -328.0)  # 1077 mm of subject along Z
 
+# A body axial or coronal is read in radiological convention (patient's right on the image's left),
+# so the single axial and coronal plates use it. The app's RAD mode mirrors *every* slice pane,
+# sagittal included, so the 2x2s and the sagittal plates stay neurological (anterior on the left);
+# each pane's RAD / NEU badge says which.
+#
+# A label layer's opacity also scales its 3D surfaces (`iso3d.opacity` multiplies it), so a fill at
+# 0.55 on the slices would leave the organ surfaces see-through; `solid(op)` cancels it in 3D.
+def solid(op: float) -> dict:
+    return {"enabled": True, "opacity": 1.0 / op, "smooth": True}
+
+
 # MRI has no Hounsfield scale, so a window is per file: p2..p98 of the volume, rounded.
 MR_SCALE = {"amos": (0, 340), "s0375": (0, 340), "s0132": (0, 230), "s0175": (0, 340)}
 
@@ -126,6 +137,11 @@ def pan_coronal(c, p):
 
 def pan_sagittal(c, p):
     return [-(p[1] - c[1]), p[2] - c[2]]
+
+
+def rad(center):
+    """A pan in a radiological pane: the horizontal axis is mirrored, so is its offset."""
+    return [-center[0], center[1]]
 
 
 PAN = {"axial": pan_axial, "coronal": pan_coronal, "sagittal": pan_sagittal}
@@ -224,7 +240,7 @@ def abdomen_ct():
             # shots show, so narrowing costs nothing on screen.
             "visibleLabels": ABDOMEN_ORGANS_3D,
             "showIn3D": True,
-            "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
+            "iso3d": solid(0.55),
         },
     )
     j.set(view="view3d", camera="A")
@@ -237,11 +253,11 @@ def abdomen_ct_panes():
     j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=(1000, 700))
     j.set(layer="amos_0004_ct.nii.gz", patch={"scale": SOFT, "showIn3D": False})
     j.set(layer="amos_0004_seg.nii.gz", patch={"visible": False})
-    j.set(layout="1x3", cursor=AMOS_CT_ORGANS, radiological=False)
+    j.set(layout="1x3", cursor=AMOS_CT_ORGANS, radiological=True)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
     # 900 x 630 px at 0.30 mm/px is 270 x 189 mm around a 252 x 154 mm patient — and it leaves the
     # scanner table (the white arc at y = -155) outside the frame.
-    j.set(view="axial", mm_per_px=0.30, center=pan_axial(AMOS_CT_C, (7.6, -8.0, 1420.3)))
+    j.set(view="axial", mm_per_px=0.30, center=rad(pan_axial(AMOS_CT_C, (7.6, -8.0, 1420.3))))
     j.screenshot(
         "mod-abdomen-ct-soft-axial", view="axial", width=900, height=630, colorbar=False
     )
@@ -327,7 +343,7 @@ def spine_ct():
     )
     j.set(
         layer="volume-covid19-A-0377_ct_seg.nii.gz",
-        patch={"showIn3D": True, "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True}},
+        patch={"showIn3D": True, "iso3d": solid(0.7)},
     )
     j.set(view="view3d", camera="A", distance=460)
     j.screenshot("hero-spine-ct-2x2", view="grid", width=1400, height=900, crosshair=True, colorbar=False)
@@ -355,7 +371,7 @@ def spine_ct_panes():
     j.screenshot("mod-spine-ct-labels-sagittal", view="sagittal", width=760, height=900, scale_bar=True, colorbar=False)
     j.set(
         layer="volume-covid19-A-0377_ct_seg.nii.gz",
-        patch={"showIn3D": True, "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True}},
+        patch={"showIn3D": True, "iso3d": solid(0.75)},
     )
     j.set(layout="3d-only")
     j.set(view="view3d", camera="L", distance=470)
@@ -388,7 +404,8 @@ def chest_ct():
             },
         },
     )
-    j.set(layout="2x2", cursor=(-36.7, -20.0, 60.0), radiological=False)
+    # The sagittal cuts through the left lung; at the bbox centre it is all mediastinum.
+    j.set(layout="2x2", cursor=(40.0, -20.0, 60.0), radiological=False)
     j.set(annotations={"crosshair": True, "colorbar": False, "scaleBar": False})
     frame(
         j,
@@ -434,7 +451,7 @@ def abdomen_mri_labels():
     )
     j.set(
         layer="amos_0555_seg.nii.gz",
-        patch={"showIn3D": True, "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True}},
+        patch={"showIn3D": True, "iso3d": solid(0.55)},
     )
     j.set(view="view3d", camera="A", distance=380)
     j.screenshot("mod-abdomen-mri-labels-2x2", view="grid", width=1400, height=900, crosshair=True, colorbar=False)
@@ -501,9 +518,9 @@ def wholebody_mri():
         layer="s0175/seg.nii.gz",
         patch={"labelMode": "fill", "opacity": 0.45, "interpolation": "nearest"},
     )
-    j.set(layout="1x3", cursor=(0.0, -15.0, -330.0), radiological=False)
+    j.set(layout="1x3", cursor=(0.0, -15.0, -330.0), radiological=True)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": True})
-    j.set(view="coronal", mm_per_px=0.76, center=pan_coronal(BODY_MR_C, (0.0, 0.0, -337.0)))
+    j.set(view="coronal", mm_per_px=0.76, center=rad(pan_coronal(BODY_MR_C, (0.0, 0.0, -337.0))))
     j.screenshot("mod-wholebody-mri-coronal", view="coronal", width=620, height=1400, scale_bar=True, colorbar=False)
     run("mod-wholebody-mri", j, MOD)
 

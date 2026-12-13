@@ -3,11 +3,12 @@
 
     scripts/fetch-data.sh && scripts/fetch-public-samples.sh
     export TETRAVOX_DATA="$PWD/data/ernie" TETRAVOX_PUBLIC="$PWD/data/public"
+    export TETRAVOX_TRACT_DATA=~/datasets/000   # orbit-tracts only
     export TETRAVOX_APP="$PWD/node_modules/.bin/electron"
     export TETRAVOX_APP_ARGS="$PWD/packages/app"
     python3 docs/screenshots/2026-08-29/jobs/build_motion.py [name ...]
 
-Four clips, 560 px wide, 56–72 frames at 12 fps — a 5–6 s loop, slow enough to read — with an MP4
+Five clips, 560 px wide, 56–72 frames at 12 fps — a 5–6 s loop, slow enough to read — with an MP4
 beside each GIF (the website embeds the MP4, the README the GIF). The PNG frames a job also writes are deleted afterwards: 300-odd frames of
 2 MB each are not a thing to keep in `docs/`.
 
@@ -37,7 +38,8 @@ from tetravox import Job  # noqa: E402
 # document is put back to `${TETRAVOX_DATA}` / `${TETRAVOX_PUBLIC}` by `write_job`.
 DATA = os.environ.get("TETRAVOX_DATA") or os.path.join(ROOT, "data", "ernie")
 PUB = os.environ.get("TETRAVOX_PUBLIC") or os.path.join(ROOT, "data", "public")
-VARS = [(PUB, "${TETRAVOX_PUBLIC}"), (DATA, "${TETRAVOX_DATA}")]
+TRACT = os.environ.get("TETRAVOX_TRACT_DATA") or os.path.expanduser("~/datasets/000")
+VARS = [(PUB, "${TETRAVOX_PUBLIC}"), (DATA, "${TETRAVOX_DATA}"), (TRACT, "${TETRAVOX_TRACT_DATA}")]
 OUT = os.path.join(SET_DIR, "motion")
 
 WIDTH = 560
@@ -52,6 +54,9 @@ LABELS = f"{DATA}/m2m_ernie/segmentation/labeling.nii.gz"
 ERNIE_MESH = f"{DATA}/m2m_ernie/ernie.msh"
 FIELD_VOLUME = f"{DATA}/Simulations/Thalamus/TI/niftis/grey_Thalamus_TI_subject_TI_max.nii.gz"
 GREY_MESH = f"{DATA}/Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"
+# MRtrix iFOD2, 200,000 streamlines, sub-CHN (QSIPrep ACPC); the brain's centre in that frame.
+TCK = f"{TRACT}/derivatives/ti-toolbox/tract_validation/mrtrix_ref/tracks_ifod2_200k.tck"
+TCK_C = (0.0, -17.0, 8.0)
 FIELD_LAYER = "grey_Thalamus_TI_subject_TI_max.nii.gz"
 # The centre of the grey-matter field volume's non-zero box — the brain, not the T1's box, which
 # reaches 143 mm below it into the neck.
@@ -62,7 +67,7 @@ T1_C = (3.8, 26.7, -16.1)
 
 # The grey-matter TI volume over its 702,214 non-zero voxels:
 #   p50 0.0810  p90 0.1121  p97 0.1325  p99 0.1529  p99.9 0.1903  max 0.4043 V/m
-FIELD_P50, FIELD_P97 = 0.0810, 0.1325
+FIELD_P50, FIELD_P97, FIELD_P999 = 0.0810, 0.1325, 0.1903
 
 # The 41 intracranial ids of `labeling_LUT.txt`. Outlining *every* label draws the scalp, the skull
 # and the eyes over the whole pane — a wash, not an atlas.
@@ -231,6 +236,18 @@ def orbit_abdomen_organs():
     run("orbit-abdomen-organs", j)
 
 
+def orbit_tracts():
+    """The whole tractogram, coloured by direction, turning."""
+    j = Job(files=[TCK], window=(WIDTH, WIDTH))
+    j.set(layer="tracks_ifod2_200k.tck", patch={"colorMode": "direction"})
+    j.set(layout="3d-only", cursor=TCK_C)
+    j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
+    j.set(view="view3d", camera="L")
+    aim(j, TCK_C, 300)
+    j.orbit("orbit-tracts", frames=72, degrees=360, axis="z", **CLIP)
+    run("orbit-tracts", j)
+
+
 # ================================================================================================
 # 2. Sweeps
 # ================================================================================================
@@ -285,7 +302,24 @@ def field_threshold_rise():
             "opacity": 1.0,
         },
     )
-    j.set(layer=FIELD_LAYER, patch={"showColorbar": True})
+    # The preset's percentiles count the 95 % of zero voxels outside the grey matter, so the scale is
+    # set from the field's own non-zero percentiles; the threshold is what the clip moves.
+    j.set(
+        layer=FIELD_LAYER,
+        patch={
+            "name": "TI_max (V/m)",
+            "showColorbar": True,
+            "scale": {
+                "kind": "heat",
+                "min": FIELD_P50,
+                "mid": FIELD_P97,
+                "max": FIELD_P999,
+                "truncate": False,
+                "inverse": False,
+                "negative": "hide",
+            },
+        },
+    )
     # 2x2 rather than `3d+1`: at 560 px square, `3d+1` gives two 280 x 560 panes and a head is the
     # wrong shape for one. Four 280 x 280 panes each hold a whole head at 0.66 mm/px.
     j.set(layout="2x2", cursor=(0.0, 9.0, 18.0), radiological=False)
@@ -313,6 +347,7 @@ def field_threshold_rise():
 
 
 CLIPS = {
+    "orbit-tracts": orbit_tracts,
     "orbit-spine-vertebrae": orbit_spine_vertebrae,
     "orbit-abdomen-organs": orbit_abdomen_organs,
     "sweep-axial-t1-atlas": sweep_axial_t1_atlas,

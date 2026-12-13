@@ -42,17 +42,12 @@ title: Sample data
 
 <figure class="shot">
 <img src="/sample-data-dialog.webp" alt="The Sample Data dialog in Tetravox">
-<figcaption>The <strong>Sample Data</strong> dialog in Tetravox — a card per dataset with a thumbnail, description, size and licence, and one <strong>Download &amp; open</strong> button that fetches it once and opens it as a ready-made scene.</figcaption>
+<figcaption>The <strong>Sample Data</strong> dialog: one click downloads a dataset and opens it as a ready-made scene.</figcaption>
 </figure>
 
-Public datasets to try Tetravox on, the same list as **File ▸ Sample Data…** in the app. In the app one
-click downloads a sample into the cache (once, verified by sha256) and opens it as a ready-made scene —
-layout, colour maps, thresholds and camera already set; here every file is a direct link, for scripting or for a machine without the app. Nothing on this page is original work — each
-sample keeps the licence of its source.
-
-The files are hosted the way [3D Slicer's SlicerDataStore](https://github.com/Slicer/SlicerDataStore)
-hosts its sample data: as assets of one GitHub release, **named by their own sha256**, at
-\`${catalog.store}<sha256>\`. Non-commercial data (CC-BY-NC) is not re-hosted; those links go to the source.
+Public datasets to try Tetravox on: the same list as **File ▸ Sample Data…** in the app, which downloads a
+sample once and opens it with its layout, colour maps and camera already set. The links below are the same
+files, for scripts or a machine without the app. Each sample keeps the licence of its source.
 
 `;
 
@@ -77,11 +72,9 @@ for (const group of groups) {
 
 out += `## Where the app puts them
 
-Downloads land in the app's cache — \`~/Library/Application Support/Tetravox/sample-data/\` on macOS,
-\`~/.config/Tetravox/sample-data/\` on Linux, \`%APPDATA%\\Tetravox\\sample-data\\\` on Windows — one
-directory per sample, so a volume and its \`_LUT.txt\` stay side by side. **Show cache** in the dialog opens
-it; **Remove** deletes one sample. A file already in the cache is re-hashed before it is opened, so a
-partial or altered download is fetched again rather than trusted.
+Downloads are cached in \`~/Library/Application Support/Tetravox/sample-data/\` (macOS),
+\`~/.config/Tetravox/sample-data/\` (Linux) or \`%APPDATA%\\Tetravox\\sample-data\\\` (Windows). **Show cache**
+in the dialog opens the folder; **Remove** deletes a sample.
 `;
 
 writeFileSync(PAGE, out);

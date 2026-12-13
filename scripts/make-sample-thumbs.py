@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MASTERS = {
     "ernie-t1": "brain/brain-t1-2x2.png",
     "ernie-tissues": "brain/brain-tissues-2x2.png",
-    "ernie-pial": "brain/brain-t1-pial-both.png",
+    "ernie-pial": "brain/brain-t1-pial-left.png",
     "ernie-eeg": "brain/brain-t1-eeg.png",
     "ernie-ti": "brain/brain-mesh-ti-max-2x2.png",
     "totalseg-ct": "modalities/mod-abdomen-ct-labels-3d.png",

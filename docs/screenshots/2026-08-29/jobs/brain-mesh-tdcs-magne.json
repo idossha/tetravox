@@ -2,7 +2,8 @@
   "version": 1,
   "scene": {
     "files": [
-      "${TETRAVOX_DATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+      "${TETRAVOX_DATA}/m2m_ernie/T1.nii.gz",
+      "${TETRAVOX_TESTDATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
     ],
     "preset": "plain"
   },
@@ -12,8 +13,25 @@
   },
   "actions": [
     {
+      "layer": "T1.nii.gz",
+      "patch": {
+        "showColorbar": false,
+        "scale": {
+          "kind": "linear",
+          "lo": 889,
+          "hi": 19896
+        },
+        "clearBackground": {
+          "enabled": true,
+          "value": 1500
+        }
+      },
+      "type": "set"
+    },
+    {
       "layer": "ernie_TDCS_1_scalar.msh",
       "patch": {
+        "name": "|E| (V/m)",
         "colorMode": "field",
         "field": {
           "source": "elm",
@@ -24,7 +42,7 @@
         "scale": {
           "kind": "linear",
           "lo": 0.0,
-          "hi": 1.0
+          "hi": 0.27
         },
         "threshold": {
           "lo": -1000000000.0,
@@ -32,6 +50,79 @@
           "symmetric": false,
           "mode": "clamp",
           "softEdge": 0
+        },
+        "tagStyle": {
+          "1001": {
+            "visible": true,
+            "opacity": 1.0
+          },
+          "1002": {
+            "visible": true,
+            "opacity": 1.0
+          },
+          "1003": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1004": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1005": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1006": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1007": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1008": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1009": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1010": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1011": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1012": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1099": {
+            "visible": false,
+            "opacity": 1.0
+          }
+        },
+        "isolate": {
+          "tags": [
+            1,
+            2
+          ],
+          "box": {
+            "min": [
+              -120,
+              -140,
+              -58
+            ],
+            "max": [
+              120,
+              120,
+              120
+            ]
+          },
+          "combine": "all"
         },
         "showColorbar": true,
         "fillIn2D": true,
@@ -49,9 +140,9 @@
     {
       "layout": "2x2",
       "cursor": [
-        -0.5,
-        35.9,
-        33.8
+        -38.0,
+        8.0,
+        2.0
       ],
       "type": "set"
     },
@@ -72,9 +163,41 @@
     },
     {
       "view": "view3d",
-      "camera": "A",
-      "distance": 430,
+      "camera": "L",
+      "distance": 360,
       "type": "set"
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -15,
+        "axis": "y"
+      },
+      "to": {
+        "distance": 360
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -25,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 360
+      }
     },
     {
       "view": "grid",

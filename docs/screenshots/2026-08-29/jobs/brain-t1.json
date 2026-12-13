@@ -20,6 +20,10 @@
           "kind": "linear",
           "lo": 889,
           "hi": 19896
+        },
+        "clearBackground": {
+          "enabled": true,
+          "value": 1500
         }
       },
       "type": "set"
@@ -51,8 +55,40 @@
     {
       "view": "view3d",
       "camera": "A",
-      "distance": 430,
+      "distance": 470,
       "type": "set"
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 25,
+        "axis": "x"
+      },
+      "to": {
+        "distance": 470
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -40,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 470
+      }
     },
     {
       "view": "grid",

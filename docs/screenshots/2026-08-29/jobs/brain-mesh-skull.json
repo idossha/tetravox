@@ -62,6 +62,22 @@
       "height": 64,
       "gif": false,
       "orbit": {
+        "degrees": 10,
+        "axis": "x"
+      },
+      "to": {
+        "distance": 400
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
         "degrees": -30,
         "axis": "z"
       },

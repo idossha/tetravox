@@ -98,7 +98,7 @@
         "showIn3D": true,
         "iso3d": {
           "enabled": true,
-          "opacity": 1.0,
+          "opacity": 1.3333333333333333,
           "smooth": true
         }
       }

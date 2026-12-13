@@ -39,7 +39,7 @@
         1420.3
       ],
       "layout": "1x3",
-      "radiological": false
+      "radiological": true
     },
     {
       "type": "set",
@@ -54,7 +54,7 @@
       "view": "axial",
       "mmPerPx": 0.3,
       "center": [
-        11.5,
+        -11.5,
         -8.0
       ]
     },

@@ -2,7 +2,7 @@
   "version": 1,
   "scene": {
     "files": [
-      "${TETRAVOX_DATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+      "${TETRAVOX_TESTDATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
     ],
     "preset": "plain"
   },
@@ -14,7 +14,6 @@
     {
       "layer": "ernie_TDCS_1_scalar.msh",
       "patch": {
-        "colorMode": "field",
         "field": {
           "source": "elm",
           "name": "E",
@@ -24,7 +23,7 @@
         "scale": {
           "kind": "linear",
           "lo": 0.0,
-          "hi": 0.12
+          "hi": 0.27
         },
         "threshold": {
           "lo": 0,
@@ -34,39 +33,6 @@
           "softEdge": 0
         },
         "showColorbar": true,
-        "isolate": {
-          "tags": [
-            2
-          ],
-          "combine": "all"
-        }
-      },
-      "type": "set"
-    },
-    {
-      "layout": "3d-only",
-      "type": "set"
-    },
-    {
-      "view": "view3d",
-      "camera": "L",
-      "distance": 400,
-      "type": "set"
-    },
-    {
-      "view": "view3d",
-      "width": 900,
-      "height": 900,
-      "include": {
-        "colorbar": true,
-        "crosshair": false
-      },
-      "type": "screenshot",
-      "out": "feat-mesh-field-tdcs-3d"
-    },
-    {
-      "layer": "ernie_TDCS_1_scalar.msh",
-      "patch": {
         "isolate": {
           "tags": [
             1,
@@ -108,6 +74,11 @@
       "type": "set"
     },
     {
+      "layout": "3d-only",
+      "type": "set"
+    },
+    {
+      "view": "view3d",
       "camera": "R",
       "distance": 400,
       "type": "set"
@@ -122,148 +93,6 @@
       },
       "type": "screenshot",
       "out": "feat-mesh-per-tissue-paint"
-    },
-    {
-      "layer": "ernie_TDCS_1_scalar.msh",
-      "patch": {
-        "isolate": null,
-        "clip": {
-          "planes": [],
-          "caps": true,
-          "capColorMode": "inherit"
-        },
-        "colorMode": "tag",
-        "opacity": 0.12,
-        "tagStyle": {
-          "1": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "2": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "3": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "4": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "5": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "6": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "7": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "8": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "9": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "10": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "11": {
-            "visible": true,
-            "opacity": 1.0
-          },
-          "12": {
-            "visible": true,
-            "opacity": 1.0
-          }
-        },
-        "glyphs": {
-          "field": {
-            "source": "elm",
-            "name": "E"
-          },
-          "shape": "arrow",
-          "subsample": {
-            "everyNth": 400
-          },
-          "scale": {
-            "mode": "log",
-            "lengthMm": 8.0,
-            "normalizeTo": 1.0,
-            "logFloor": 0.05
-          },
-          "lengthMm": 8.0,
-          "colorBy": "magnitude",
-          "color": [
-            1,
-            1,
-            1,
-            1
-          ],
-          "clipToCutPlane": false
-        }
-      },
-      "type": "set"
-    },
-    {
-      "view": "view3d",
-      "width": 900,
-      "height": 900,
-      "include": {
-        "colorbar": true,
-        "crosshair": false
-      },
-      "type": "screenshot",
-      "out": "feat-glyphs-arrows"
-    },
-    {
-      "layer": "ernie_TDCS_1_scalar.msh",
-      "patch": {
-        "glyphs": {
-          "field": {
-            "source": "elm",
-            "name": "E"
-          },
-          "shape": "line",
-          "subsample": {
-            "everyNth": 400
-          },
-          "scale": {
-            "mode": "log",
-            "lengthMm": 8.0,
-            "normalizeTo": 1.0,
-            "logFloor": 0.05
-          },
-          "lengthMm": 8.0,
-          "colorBy": "magnitude",
-          "color": [
-            1,
-            1,
-            1,
-            1
-          ],
-          "clipToCutPlane": false
-        }
-      },
-      "type": "set"
-    },
-    {
-      "view": "view3d",
-      "width": 900,
-      "height": 900,
-      "include": {
-        "colorbar": true,
-        "crosshair": false
-      },
-      "type": "screenshot",
-      "out": "feat-glyphs-lines"
     }
   ]
 }

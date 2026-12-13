@@ -26,36 +26,22 @@ const MANIFEST = join(SHOTS_DIR, 'manifest.json');
 const INTRO = join(WEBSITE, 'gallery-intro.md');
 const SRC_OUT = join(WEBSITE, 'src');
 
-// Order is the reading order of the page: the pictures that lead everything, the head model the
-// viewer was built around, the same viewer on every other body region, then what it does, what it
-// does in motion, and finally the app's own chrome.
+// Order is the reading order of the page: the brain first, everything else in one section of its own,
+// then the app's own chrome.
 const GROUPS = [
-  {
-    id: 'hero',
-    heading: 'Hero',
-    blurb: 'The pictures the home page and README lead with — one scene per data domain.',
-  },
+  { id: 'hero', heading: 'Hero', blurb: 'One scene per kind of brain data.' },
   {
     id: 'brain',
     heading: 'Brain',
     blurb:
-      'The SimNIBS head model the viewer was built around: the T1, its surfaces, atlas and electrodes, the tissue mesh, and simulated tES fields on it.',
+      'A SimNIBS head model and a whole-brain tractogram: T1, surfaces, atlas, electrodes, tissue mesh, fields and streamlines.',
   },
+  { id: 'features', heading: 'Features', blurb: 'One or two plates per topic of the Wiki.' },
+  { id: 'motion', heading: 'Motion', blurb: 'Orbits, slice sweeps and animated parameters.' },
   {
     id: 'modalities',
-    heading: 'Modalities',
-    blurb:
-      'Nothing in the viewer is head-specific. The same build, controls and job runner across MRI, CT and segmentations of the head, chest, abdomen, spine and pelvis — each dataset as the plain contrast and then with the segmentation that came with it.',
-  },
-  {
-    id: 'features',
-    heading: 'Features',
-    blurb: 'One or two plates per section of the guide, so every control has a picture.',
-  },
-  {
-    id: 'motion',
-    heading: 'Motion',
-    blurb: 'Orbits, slice sweeps and animated parameters, rendered offscreen by the job runner.',
+    heading: 'Beyond the brain',
+    blurb: 'The same viewer on CT and MRI of the chest, abdomen, spine and pelvis.',
   },
   { id: 'ui', heading: 'Interface', blurb: 'The window, its panels and its dialogs.' },
 ];
@@ -132,7 +118,8 @@ ${items.map(card).join('\n')}
 
 // The Showcase page used to live on its own route; it is now the lead of the
 // Gallery — the film first, then every plate. Its prose stays hand-written in
-// website/gallery-intro.md and is injected here verbatim.
+// website/gallery-intro.md and is injected here verbatim. How the plates and the film are made is
+// developer material: docs/TESTING.md (the capture jobs) and docs/AUTOMATION.md §5 (the film).
 const intro = existsSync(INTRO) ? readFileSync(INTRO, 'utf8').trim() : '';
 
 const page = `---
@@ -141,12 +128,8 @@ title: Gallery
 
 # Gallery
 
-A film of the viewer in use, then ${entries.length} plates of what it renders — brain MRI and head models,
-head/chest/abdomen CT, abdominal and spinal MRI, and the segmentations that go with them. Every frame and
-every plate is rendered offscreen by the same engine the window uses, from a job document in
-[\`docs/screenshots/2026-08-29/jobs/\`](https://github.com/idossha/tetravox/tree/main/docs/screenshots/2026-08-29/jobs);
-the datasets and their licences are listed in
-[\`docs/TESTING.md\`](https://github.com/idossha/tetravox/blob/main/docs/TESTING.md).
+A film of the viewer in use, then ${entries.length} plates of what it renders. Every picture comes from the
+app itself.
 
 ${intro}
 
