@@ -42,8 +42,9 @@ import {
   drawPointRing,
 } from '../../overlay/point-ring';
 import { drawMeasurement, onPlane } from '../../overlay/measure';
-import type { PlacedMeasurement } from '../../overlay/measure';
 import { formatMeasurement } from '../../derived/measure';
+import { drawMark } from '../../overlay/marks';
+import { formatMarkArea } from '../../derived/marks';
 import type { ChromeInput, EdgeLetters, OverlayTheme } from '../../overlay';
 import { visibleIn } from '../../layers/runtime';
 import { isSliceView, topVolume } from '../../scene/store';
@@ -58,7 +59,9 @@ import {
 import type { DrawInput } from './pass';
 import type { ViewportRect } from '../../view/layout';
 import type {
+  AnnotationRef,
   LayerId,
+  Mark,
   mat4,
   Measurement,
   Scene,
@@ -154,7 +157,9 @@ export class OverlayPass implements FramePass {
       // in the pane's pixels, with a bottom-left origin like every other overlay item.
       if (a.crosshair) {
         const p = worldToPane3D(viewProj, rect, scene.cursor);
-        if (p !== null) crosshair3d = { x: p[0], y: rect.height - 1 - p[1] };
+        // Pane-spanning rules from an off-pane cursor would mark a place it is not.
+        if (p !== null && p[0] >= 0 && p[0] < rect.width && p[1] >= 0 && p[1] < rect.height)
+          crosshair3d = { x: p[0], y: rect.height - 1 - p[1] };
       }
       // §7.5's oblique affordances: the gizmo is a 3D-pane item, and §7.2 draws it in this pass with
       // **all clip distances disabled** — the reset three lines below — or it would be clipped by
@@ -174,8 +179,9 @@ export class OverlayPass implements FramePass {
       uiScale: input.uiScale,
       letters,
       cornerLines: a.cornerInfo ? cornerLines : undefined,
-      // §8: `Annotations.conventionBadge` is `true`, not optional — the badge is always drawn.
-      badge: badgeFor(scene.radiological),
+      // §8: `Annotations.conventionBadge` is `true`, not optional — on every pane; a thumbnail is
+      // not a pane (2026-12-12).
+      badge: input.thumbnail === true ? undefined : badgeFor(scene.radiological),
       crosshair,
       crosshair3d,
       gizmo,
@@ -212,14 +218,20 @@ export class OverlayPass implements FramePass {
     // `screenshot()`, which is the same as not testing it (§11).
     drawPointLabelsFor(b, view, rect, viewProj, input);
 
-    // Appended (shared-file rule) for directed task 11: §7.5's measurements, in every pane that
-    // contains their points. After the labels and before the draw, in the same reserved slot.
-    drawMeasurements(b, view, rect, viewProj, input, theme.measure);
+    // A thumbnail shows its layer and nothing a user placed (2026-12-12).
+    if (input.thumbnail !== true) {
+      // Appended (shared-file rule) for directed task 11: §7.5's measurements, in every pane that
+      // contains their points. After the labels and before the draw, in the same reserved slot.
+      drawMeasurements(b, view, rect, viewProj, input, theme);
 
-    // Appended (shared-file rule) for §13's point editing (2026-08-30): the selection and hover
-    // rings. Last of the pass-3 items, deliberately — a ring says which contact a tool is about, and
-    // it has to be readable over the contact's own label as well as over its disc.
-    drawPointRings(b, view, rect, viewProj, input, theme.select);
+      // Appended (shared-file rule) for §13's point editing (2026-08-30): the selection and hover
+      // rings. Last of the pass-3 items, deliberately — a ring says which contact a tool is about,
+      // and it has to be readable over the contact's own label as well as over its disc.
+      drawPointRings(b, view, rect, viewProj, input, theme.select);
+
+      // Appended (shared-file rule) 2026-12-12: §7.5's marks, on the measurements' pane rule.
+      drawMarks(b, view, rect, viewProj, input, theme);
+    }
 
     if (b.vertexCount === 0) return;
     const gl = this.#gl;
@@ -413,6 +425,7 @@ function drawColorbars(
   textColor: vec4
 ): void {
   const m = overlayMetrics(rect.width, rect.height, input.uiScale);
+  const inset = input.paneHeaderPx ?? 0;
   let slot = 0;
   for (const layer of input.scene.layers) {
     if (layer.kind !== 'volume' || !visibleIn(layer, view)) continue;
@@ -421,7 +434,7 @@ function drawColorbars(
     const baked = input.store.lut(layer.scale, layer.colormap, layer.colormapNegative);
     const spec = volumeColorbarSpec(layer, ds, baked);
     if (spec === null) continue;
-    drawColorbar(b, m, spec, textColor, slot);
+    drawColorbar(b, m, spec, textColor, slot, inset);
     slot += 1;
   }
   // Appended (shared-file rule, 2026-08-28): the glyph magnitude bar, which is a *third* producer —
@@ -434,7 +447,7 @@ function drawColorbars(
     if (ds === undefined || ds.kind !== 'mesh') continue;
     const spec = glyphColorbarSpec(layer, ds);
     if (spec === null) continue;
-    drawColorbar(b, m, spec, textColor, slot);
+    drawColorbar(b, m, spec, textColor, slot, inset);
     slot += 1;
   }
 
@@ -453,7 +466,7 @@ function drawColorbars(
     if (layer.kind === 'volume' || !visibleIn(layer, view)) continue;
     const spec = input.runtimes.get(layer.id)?.colorbarSpec?.('right') ?? null;
     if (spec === null) continue;
-    drawColorbar(b, m, spec, textColor, slot);
+    drawColorbar(b, m, spec, textColor, slot, inset);
     slot += 1;
   }
 }
@@ -553,35 +566,155 @@ function drawMeasurements(
   rect: ViewportRect,
   viewProj: mat4,
   input: DrawInput,
-  themeColor: vec4
+  theme: OverlayTheme
 ): void {
   const scene = input.scene;
   const draft = input.measureDraft ?? null;
-  if (scene.measurements.length === 0 && (draft === null || draft.length === 0)) return;
+  const shown = scene.annotations.marks !== false;
+  if ((!shown || scene.measurements.length === 0) && (draft === null || draft.length === 0)) return;
   const m = overlayMetrics(rect.width, rect.height, input.uiScale);
   const plane = isSliceView(view) ? slicePlane(view, scene.cursor) : null;
+  const sel = input.annotationSelection ?? null;
 
-  const place = (points: readonly vec3[], label: string): PlacedMeasurement | null => {
-    const out: [number, number][] = [];
-    for (const p of points) {
-      if (plane !== null && !onPlane(plane, p)) return null;
-      const q = worldToPane3D(viewProj, rect, p);
-      if (q === null) return null;
-      // Every overlay item is bottom-left origin; `worldToPane3D` answers top-left, like `readPixel`.
-      out.push([q[0], rect.height - 1 - q[1]]);
+  if (shown) {
+    for (const measurement of scene.measurements as Measurement[]) {
+      const points = placeOnPane(measurement.points, null, plane, viewProj, rect);
+      if (points === null) continue;
+      const selected = sel?.kind === 'measurement' && sel.id === measurement.id;
+      drawMeasurement(
+        b,
+        m,
+        { points, label: formatMeasurement(measurement) },
+        selected ? theme.select : (measurement.color ?? theme.measure)
+      );
     }
-    return { points: out, label };
-  };
-
-  for (const measurement of scene.measurements as Measurement[]) {
-    const placed = place(measurement.points, formatMeasurement(measurement));
-    if (placed === null) continue;
-    drawMeasurement(b, m, placed, measurement.color ?? themeColor);
   }
   // The gesture in progress: the points clicked so far, with no label — there is no length yet, and
   // a "0.0 MM" under a single click would be a number the user did not ask for.
   if (draft !== null && draft.length > 0) {
-    const placed = place(draft, '');
-    if (placed !== null) drawMeasurement(b, m, placed, themeColor);
+    const points = placeOnPane(draft, null, plane, viewProj, rect);
+    if (points !== null) drawMeasurement(b, m, { points, label: '' }, theme.measure);
+  }
+}
+
+/**
+ * Where a mark's or measurement's points land in a pane, bottom-left origin, or `null` when the pane
+ * does not draw it: a 2D pane only when every point is within `MEASURE_SLAB_MM` of its plane and, for
+ * a mark (`normal`), the planes are parallel. One rule for the draw and for {@link annotationAt}.
+ */
+function placeOnPane(
+  points: readonly vec3[],
+  normal: vec3 | null,
+  plane: ReturnType<typeof slicePlane> | null,
+  viewProj: mat4,
+  rect: ViewportRect
+): [number, number][] | null {
+  if (plane !== null && normal !== null) {
+    const n = plane.normal;
+    const cos = n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2];
+    if (Math.abs(cos) < 0.999) return null;
+  }
+  const out: [number, number][] = [];
+  for (const p of points) {
+    if (plane !== null && !onPlane(plane, p)) return null;
+    const q = worldToPane3D(viewProj, rect, p);
+    if (q === null) return null;
+    // Every overlay item is bottom-left origin; `worldToPane3D` answers top-left, like `readPixel`.
+    out.push([q[0], rect.height - 1 - q[1]]);
+  }
+  return out;
+}
+
+/**
+ * The mark or measurement a pane draws within `radiusPx` of the pane pixel `(x, y)` (top-left
+ * origin), nearest wins (2026-12-12). Hidden annotations answer nothing.
+ */
+export function annotationAt(
+  view: View,
+  rect: ViewportRect,
+  viewProj: mat4,
+  scene: Scene,
+  x: number,
+  y: number,
+  radiusPx: number
+): AnnotationRef | null {
+  if (scene.annotations.marks === false) return null;
+  const plane = isSliceView(view) ? slicePlane(view, scene.cursor) : null;
+  const px = x;
+  const py = rect.height - 1 - y;
+  let best: AnnotationRef | null = null;
+  let bestD = radiusPx;
+  const consider = (
+    ref: AnnotationRef,
+    points: [number, number][] | null,
+    closed: boolean
+  ): void => {
+    if (points === null) return;
+    const n = points.length;
+    for (let i = 0; i + 1 < n + (closed ? 1 : 0); i += 1) {
+      const a = points[i]!;
+      const c = points[(i + 1) % n]!;
+      const d = segmentDistance(px, py, a, c);
+      if (d <= bestD) {
+        bestD = d;
+        best = ref;
+      }
+    }
+  };
+  for (const ms of scene.measurements)
+    consider(
+      { kind: 'measurement', id: ms.id },
+      placeOnPane(ms.points, null, plane, viewProj, rect),
+      false
+    );
+  for (const mk of scene.marks)
+    consider(
+      { kind: 'mark', id: mk.id },
+      placeOnPane(mk.points, mk.normal, plane, viewProj, rect),
+      mk.kind === 'lasso'
+    );
+  return best;
+}
+
+function segmentDistance(x: number, y: number, a: [number, number], c: [number, number]): number {
+  const dx = c[0] - a[0];
+  const dy = c[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / len2));
+  return Math.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy));
+}
+
+/**
+ * §7.5's marks (2026-12-12): always in the 3D pane, and in a 2D pane only when the pane's plane is
+ * the one the mark was drawn on — parallel normals and every point within `MEASURE_SLAB_MM`.
+ */
+function drawMarks(
+  b: OverlayBuilder,
+  view: View,
+  rect: ViewportRect,
+  viewProj: mat4,
+  input: DrawInput,
+  theme: OverlayTheme
+): void {
+  const scene = input.scene;
+  const draft = input.markDraft ?? null;
+  const shown = scene.annotations.marks !== false;
+  if ((!shown || scene.marks.length === 0) && draft === null) return;
+  const m = overlayMetrics(rect.width, rect.height, input.uiScale);
+  const plane = isSliceView(view) ? slicePlane(view, scene.cursor) : null;
+  const sel = input.annotationSelection ?? null;
+
+  for (const mark of shown ? (scene.marks as Mark[]) : []) {
+    const points = placeOnPane(mark.points, mark.normal, plane, viewProj, rect);
+    if (points === null) continue;
+    const label =
+      mark.kind === 'arrow' ? (mark.text ?? '') : mark.kind === 'lasso' ? formatMarkArea(mark) : '';
+    const selected = sel?.kind === 'mark' && sel.id === mark.id;
+    drawMark(b, m, { kind: mark.kind, points, label }, selected ? theme.select : theme[mark.kind]);
+  }
+  // The stroke in progress: no label until it is committed.
+  if (draft !== null && draft.points.length > 0) {
+    const points = placeOnPane(draft.points, null, plane, viewProj, rect);
+    if (points !== null) drawMark(b, m, { kind: draft.kind, points, label: '' }, theme[draft.kind]);
   }
 }

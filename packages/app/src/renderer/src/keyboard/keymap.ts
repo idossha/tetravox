@@ -60,15 +60,33 @@ export type Command =
    */
   | { kind: 'cancelMeasurement' }
   /**
-   * `Shift+Backspace` / `Shift+Delete` — delete the **most recently placed** measurement.
+   * `Shift+Backspace` / `Shift+Delete` — delete the **most recently placed** mark or measurement
+   * (2026-12-12: either kind; before, measurements only).
    *
    * The newest rather than all of them: a key with no confirmation should never be able to throw
    * away a whole session's notes, and the mistake a keyboard user actually makes is the *last*
    * click — pressing it twice undoes two. "Clear all" is a button in §8's panel, where it is
-   * visible and deliberate. The plain keys are left unbound so a stray `Backspace` outside a text
-   * field stays harmless (`resolveKey` ignores `shiftKey` everywhere else, so the chord is free).
+   * visible and deliberate.
    */
-  | { kind: 'removeLastMeasurement' }
+  | { kind: 'removeLastAnnotation' }
+  /**
+   * Plain `Backspace` / `Delete` **while a mark or measurement is selected** (2026-12-12). With no
+   * selection the plain keys stay unbound, so §13.5's modules still receive them.
+   */
+  | { kind: 'removeSelectedAnnotation' }
+  /**
+   * `e` — drawing on/off (2026-12-12): re-arms the last annotation tool (arrow, pen, lasso or
+   * distance/angle), or disarms whichever is armed. Upper and lower case alike, so Caps Lock is
+   * harmless.
+   */
+  | { kind: 'toggleDrawing' }
+  /** `h` — show or hide every mark and measurement in every pane (§4.5 `Annotations.marks`). */
+  | { kind: 'toggleAnnotationsHidden' }
+  /**
+   * `w` / `b` / `l` — the Annotate menu's arrow, pen and lasso (2026-12-12), each toggled like `m`.
+   * Outside §13.5's extension pool, and unbound before.
+   */
+  | { kind: 'toggleMarkTool'; tool: 'arrow' | 'pen' | 'lasso' }
   /**
    * `Home` — the toolbar's "Reset" (directed task, 2026-08-28): every view refit, the cursor sent
    * to world `(0, 0, 0)`, any in-progress measurement abandoned. See `ShellController.resetAll`
@@ -83,7 +101,19 @@ export type Command =
    * `ArrowUp`/`ArrowDown` before this, so these two chords were unbound.
    */
   | { kind: 'toggleLeftPanel' }
-  | { kind: 'toggleRightPanel' };
+  | { kind: 'toggleRightPanel' }
+  /**
+   * `k` — link or unlink the active slice pane (§4.5, 2026-12-12); `Shift+K` links every pane.
+   * Outside §13.5's extension pool, and unbound before.
+   */
+  | { kind: 'togglePaneLink' }
+  | { kind: 'linkAllPanes' }
+  /**
+   * `0`–`6` **in Compare** (§8, 2026-12-12): the active pane's base volume in its own look (`0`) or
+   * the `n`-th entry of its Look menu. Compare shows no 3D pane, so §7.5's camera presets on the
+   * same digits have nothing to act on there; a focused strip card still takes `1` / `2` itself.
+   */
+  | { kind: 'paneLook'; index: number };
 
 /** `1..6` → the §7.5 3D camera presets, in A/P/L/R/S/I order. */
 export const PRESET_KEYS: Record<string, CameraPreset> = {
@@ -103,6 +133,10 @@ export interface KeyEventLike {
   altKey: boolean;
   /** True when focus is in a text field — every shortcut is suppressed there. */
   editable: boolean;
+  /** The Compare layout is showing (2026-12-12): digits pick the active pane's look. */
+  compare?: boolean;
+  /** A mark or measurement is selected (2026-12-12): plain `Delete` / `Backspace` remove it. */
+  annotationSelected?: boolean;
 }
 
 /** True when the event target is a field the user could be typing a coordinate into. */
@@ -129,6 +163,8 @@ export function resolveKey(event: KeyEventLike): Command | null {
   }
   if (event.altKey) return null;
 
+  if (event.compare === true && /^[0-6]$/.test(event.key))
+    return { kind: 'paneLook', index: Number(event.key) };
   const preset = PRESET_KEYS[event.key];
   if (preset !== undefined) return { kind: 'cameraPreset', preset };
 
@@ -155,11 +191,31 @@ export function resolveKey(event: KeyEventLike): Command | null {
     case 'm':
     case 'M':
       return { kind: 'toggleMeasure' };
+    case 'w':
+    case 'W':
+      return { kind: 'toggleMarkTool', tool: 'arrow' };
+    case 'b':
+    case 'B':
+      return { kind: 'toggleMarkTool', tool: 'pen' };
+    case 'l':
+    case 'L':
+      return { kind: 'toggleMarkTool', tool: 'lasso' };
+    case 'k':
+      return { kind: 'togglePaneLink' };
+    case 'K':
+      return { kind: 'linkAllPanes' };
     case 'Escape':
       return { kind: 'cancelMeasurement' };
+    case 'e':
+    case 'E':
+      return { kind: 'toggleDrawing' };
+    case 'h':
+    case 'H':
+      return { kind: 'toggleAnnotationsHidden' };
     case 'Backspace':
     case 'Delete':
-      return event.shiftKey ? { kind: 'removeLastMeasurement' } : null;
+      if (event.shiftKey) return { kind: 'removeLastAnnotation' };
+      return event.annotationSelected === true ? { kind: 'removeSelectedAnnotation' } : null;
     case 'Home':
       return { kind: 'resetAll' };
     case ',':
@@ -189,8 +245,9 @@ export function resolveKey(event: KeyEventLike): Command | null {
 /** One-line help, shown in the toolbar's title attribute so the map is discoverable. */
 export const KEYMAP_HELP =
   '[ / ] active layer · v visibility · Ctrl+↑/↓ reorder · x layout · c crosshair · m measure · ' +
+  'w arrow · b pen · l lasso · k link/unlink the pane · Shift+K link all panes · ' +
   'Esc cancel a measurement · Shift+⌫/Del delete the last measurement · ' +
-  'r reset · 1–6 A/P/L/R/S/I · o orthographic · , / . 4D index · ' +
+  'r reset · 1–6 A/P/L/R/S/I (in Compare: the pane look, 0 its own) · o orthographic · , / . 4D index · ' +
   '↑↓←→ nudge the cursor in-plane · PgUp/PgDn slice · Home reset all views + cursor to origin · ' +
   'Ctrl+[ / Ctrl+] sidebars';
 
@@ -201,7 +258,7 @@ export const KEYMAP_HELP =
 export const POINTER_HELP =
   '2D: left click/drag cursor · wheel slice · ⌘/Ctrl+wheel or pinch zoom about the pointer · ' +
   '+ / − zoom · r fit · middle-drag, space+drag or two-finger drag pan · right-drag window/level · ' +
-  'Shift+drag opacity — 3D: left orbit · right pan · wheel dolly · double-click pick';
+  'Shift+drag opacity — 3D: left orbit · right pan · wheel dolly · click pick';
 
 /**
  * §7.5's **oblique affordances**, for the same help sheet.

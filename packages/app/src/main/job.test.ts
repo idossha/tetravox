@@ -8,6 +8,7 @@
  * is a validator the user cannot act on.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WINDOW,
@@ -195,7 +196,7 @@ describe('validateJob — view: "figure"', () => {
 
   it('names the panes it does not recognise', () => {
     expect(errorsFor(figureJob({ panels: ['axial', 'oblique'] }))).toEqual([
-      'actions[0].figure.panels[1]: must be one of axial, coronal, sagittal, view3d',
+      'actions[0].figure.panels[1]: must be one of axial, coronal, sagittal, view3d, compare-a, compare-b',
     ]);
     expect(errorsFor(figureJob({ panels: [] }))).toEqual([
       'actions[0].figure.panels: must be a non-empty array of view ids',
@@ -430,7 +431,7 @@ describe('tween', () => {
       jobWith({ type: 'tween', out: 'a', to: { views: { oblique: { mmPerPx: 0.4 } } } })
     );
     expect(result.errors).toContain(
-      'actions[0].to.views.oblique: must be one of axial, coronal, sagittal, view3d'
+      'actions[0].to.views.oblique: must be one of axial, coronal, sagittal, view3d, compare-a, compare-b'
     );
   });
 
@@ -477,10 +478,109 @@ describe('sequence', () => {
 });
 
 describe('layouts', () => {
-  it('offers the two layouts that contain the 3D pane (directed task 3)', () => {
+  it('accepts 1+3 and 3d+1, the latter retired from the toolbar but kept for jobs (§7.5)', () => {
     for (const layout of ['1+3', '3d+1']) {
       expect(validateJob(jobWith({ type: 'set', layout })).errors).toEqual([]);
     }
+  });
+});
+
+describe('the Compare layout (§4.5, 2026-12-12)', () => {
+  it('takes `layout: "compare"` and a pane\'s `mode` and `show`', () => {
+    const job = {
+      ...jobWith({ type: 'set', layout: 'compare' }),
+      actions: [
+        { type: 'set', layout: 'compare' },
+        { type: 'set', view: 'compare-a', mode: 'sagittal', show: ['ct.nii.gz', 1] },
+        { type: 'screenshot', out: 'right', view: 'compare-b' },
+      ],
+    };
+    expect(validateJob(job).errors).toEqual([]);
+  });
+
+  it('refuses `mode` / `show` on anything but a Compare pane, and a bad mode or selector', () => {
+    expect(validateJob(jobWith({ type: 'set', view: 'axial', mode: 'coronal' })).errors).toContain(
+      'actions[0].view: must be "compare-a" or "compare-b" with `mode` or `show`'
+    );
+    expect(validateJob(jobWith({ type: 'set', show: [0] })).errors).toContain(
+      'actions[0].view: must be "compare-a" or "compare-b" with `mode` or `show`'
+    );
+    const bad = validateJob(
+      jobWith({ type: 'set', view: 'compare-b', mode: 'oblique', show: [true] })
+    ).errors;
+    expect(bad.some((e) => e.startsWith('actions[0].mode:'))).toBe(true);
+    const message =
+      'actions[0].show: must be an array of layer indices or names, or { "layer": …, "look": "bone" }';
+    expect(bad).toContain(message);
+    for (const show of [[{ look: 'bone' }], [{ layer: 0, look: 3 }], [{ layer: true }]]) {
+      const errors = validateJob(jobWith({ type: 'set', view: 'compare-a', show })).errors;
+      expect(errors, JSON.stringify(show)).toContain(message);
+    }
+  });
+
+  it('takes a `{ layer, look }` entry in `show` (§4.5)', () => {
+    const show = ['ct.nii.gz', { layer: 'ct.nii.gz', look: 'bone' }, { layer: 1 }];
+    expect(validateJob(jobWith({ type: 'set', view: 'compare-a', show })).errors).toEqual([]);
+  });
+});
+
+describe('the Python client`s clinical-viewing job', () => {
+  // Hand-written from docs/AUTOMATION.md §2.3; python/tests/test_client.py asserts the client emits
+  // exactly this document, so the client and this validator are held to one file.
+  it('passes the validator unchanged', () => {
+    const fixture = readFileSync(
+      new URL('../../../../python/tests/fixtures/clinical-viewing.job.json', import.meta.url),
+      'utf8'
+    );
+    expect(validateJob(JSON.parse(fixture)).errors).toEqual([]);
+  });
+});
+
+describe('annotations hidden (§4.5 `Annotations.marks`, 2026-12-12)', () => {
+  it('takes `marks` in a `set``s scene-wide annotations, as the `h` key sets it', () => {
+    expect(validateJob(jobWith({ type: 'set', annotations: { marks: false } })).errors).toEqual([]);
+    expect(validateJob(jobWith({ type: 'set', annotations: { marks: 'no' } })).errors).toEqual([
+      'actions[0].annotations.marks: must be true or false',
+    ]);
+  });
+
+  it('keeps it out of a screenshot`s `include`, which has no such chrome', () => {
+    const errors = validateJob(
+      jobWith({ type: 'screenshot', out: 'a.png', include: { marks: false } })
+    ).errors;
+    expect(errors).toEqual([
+      'actions[0].include.marks: unknown key (expected colorbar, orientationLabels, crosshair, cornerInfo, scaleBar, orientationCube)',
+    ]);
+  });
+});
+
+describe('pane link (§4.5, 2026-12-12)', () => {
+  it('takes `linked` and `viewCursor` on a 2D view', () => {
+    for (const action of [
+      { type: 'set', view: 'axial', linked: false },
+      { type: 'set', view: 'compare-b', linked: true },
+      { type: 'set', view: 'coronal', viewCursor: [1, 2, 3] },
+    ]) {
+      expect(validateJob(jobWith(action)).errors, JSON.stringify(action)).toEqual([]);
+    }
+  });
+
+  it('refuses them on the 3D view or none, a bad point, and `linked: true` with a point', () => {
+    const viewError = 'actions[0].view: must name a 2D view with `linked` or `viewCursor`';
+    expect(validateJob(jobWith({ type: 'set', linked: false })).errors).toContain(viewError);
+    expect(
+      validateJob(jobWith({ type: 'set', view: 'view3d', viewCursor: [0, 0, 0] })).errors
+    ).toContain(viewError);
+    expect(
+      validateJob(jobWith({ type: 'set', view: 'axial', viewCursor: [0, 0] })).errors
+    ).toContain('actions[0].viewCursor: must be three finite numbers [x, y, z] in world RAS mm');
+    expect(validateJob(jobWith({ type: 'set', view: 'axial', linked: 'no' })).errors.length).toBe(
+      1
+    );
+    expect(
+      validateJob(jobWith({ type: 'set', view: 'axial', linked: true, viewCursor: [0, 0, 0] }))
+        .errors
+    ).toContain('actions[0].linked: cannot be true with `viewCursor`, which unlinks the view');
   });
 });
 

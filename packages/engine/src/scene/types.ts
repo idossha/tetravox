@@ -565,6 +565,51 @@ export interface VolumeLayer extends LayerBase {
    * Ignored for label volumes and tensor glyphs.
    */
   clearBackground?: VolumeClearBackground;
+  /**
+   * Thick-slab projection in slice panes (§7.3, 2026-12-12): maximum, minimum or mean of the
+   * physical values along the plane normal over `thicknessMm` centred on the plane, before the
+   * scale and threshold. **Absent = the single-sample slice**, the previous picture. Ignored for
+   * label volumes and tensor glyphs. A `showIn3D` plane shows the same slab image.
+   */
+  slab?: VolumeSlab;
+  /**
+   * The volume rendered **as a volume** in 3D panes (§7.3.1, 2026-12-12). Absent = not raycast,
+   * the previous picture. Scalar volumes only: ignored for label volumes, RGB and tensor glyphs.
+   */
+  raycast?: VolumeRaycast;
+}
+
+/** §4.4's `VolumeLayer.raycast`. Plain JSON. */
+export interface VolumeRaycast {
+  /**
+   * `'mip'`: per pixel, the largest value the ray meets that passes the layer's threshold.
+   * `'composite'` (2026-12-12): front-to-back accumulation, colour from the layer's LUT and opacity
+   * from `opacity`.
+   */
+  mode: 'mip' | 'composite';
+  /** `'composite'` only. Absent = `defaultRaycastOpacity` of the render's window (`scale` below). */
+  opacity?: VolumeRaycastOpacity;
+  /**
+   * The render's own colour window (2026-12-12), so the slices can be re-windowed without changing
+   * the 3D picture. **Absent = the layer's `scale`**, the previous picture.
+   */
+  scale?: Scale;
+}
+
+/**
+ * §7.3.1's opacity ramp, in physical units: 0 at or below `lo`, rising linearly to `max` at `hi`
+ * and flat above. `max` is the opacity of **one millimetre** of material, 0..1.
+ */
+export interface VolumeRaycastOpacity {
+  lo: number;
+  hi: number;
+  max: number;
+}
+
+/** §4.4's `VolumeLayer.slab`. Plain JSON. */
+export interface VolumeSlab {
+  mode: 'max' | 'min' | 'mean';
+  thicknessMm: number;
 }
 
 /** §4.4's `VolumeLayer.clearBackground`. Plain JSON. */
@@ -577,7 +622,7 @@ export interface VolumeClearBackground {
 export interface VolumeIso3d {
   /** The **3D surface** switch. `false` keeps the settings without building anything. */
   enabled: boolean;
-  /** Scalar volumes only: the level, in physical units. Defaults to the volume's p95. */
+  /** Scalar volumes only: the level, in physical units. Defaults to `iso3dSuggestedLevel` (§4.4). */
   iso: number;
   /** Scalar volumes only: 0..1 RGBA, like every colour in §4.1. */
   color: vec4;
@@ -1110,9 +1155,28 @@ export interface SliceView {
    */
   camera: { center: vec2; mmPerPx: number };
   layerVisibility?: Record<LayerId, boolean>;
+  /**
+   * 2026-12-12, §4.5: present = the pane is **unlinked** and cuts through this point, world RAS mm;
+   * absent = linked to `scene.cursor`, as every pane was before.
+   */
+  cursor?: vec3;
+  /**
+   * 2026-12-12, §4.5: a volume layer's own look **in this pane only** — each field present replaces
+   * the layer's for this pane's draw and pick. Absent, or no entry for a layer, = the layer's look.
+   */
+  layerDisplay?: Record<LayerId, VolumeDisplayOverride>;
 }
-// The plane is DERIVED, never stored: plane = { normal, offset: -dot(normal, scene.cursor) }.
-// One source of truth (the cursor) ⇒ cursor sync is identical for canonical and oblique views.
+
+/** §4.5's `SliceView.layerDisplay` entry. Plain JSON; ignored for label, tensor and RGB volumes. */
+export interface VolumeDisplayOverride {
+  scale?: Scale;
+  colormap?: ColormapName | string;
+  slab?: VolumeSlab;
+  /** 2026-12-12: the layer's opacity in this pane only — a volume added on top of another. */
+  opacity?: number;
+}
+// The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) }, where
+// p = view.cursor ?? scene.cursor (`paneCursor`, view/geometry.ts).
 
 export interface Camera3D {
   target: vec3;
@@ -1150,7 +1214,12 @@ export type LayoutKind =
   /** 3D large on the left, the three slices stacked in a narrow column on the right. */
   | '1+3'
   /** The 3D pane and one slice, side by side. */
-  | '3d+1';
+  | '3d+1'
+  /**
+   * Two independent slice panes side by side, `cells` naming two of `Scene.compare` (§4.5,
+   * 2026-12-12). `Engine.setLayout` creates a named pane that does not exist yet.
+   */
+  | 'compare';
 export interface Layout {
   kind: LayoutKind;
   cells: ViewId[];
@@ -1178,6 +1247,11 @@ export interface Annotations {
    * same picture it was saved as.
    */
   orientationCube: boolean;
+  /**
+   * 2026-12-12: `false` hides every mark and measurement in every pane and in screenshots; nothing
+   * is deleted. Absent = shown, so every scene saved before it draws its annotations as before.
+   */
+  marks?: boolean;
 }
 
 export interface QualityLevel {
@@ -1271,6 +1345,46 @@ export interface Scene {
    * taken in disappearing ink.
    */
   measurements: Measurement[];
+  /**
+   * The `'compare'` layout's panes (§4.5, 2026-12-12): slice views with their own mode and
+   * `layerVisibility`, kept out of `slices` so the three canonical panes, the 3D view's slice planes
+   * and every older build see exactly the slices they always did. Absent until the layout is first
+   * chosen; kept, like `slices`, when another layout is.
+   */
+  compare?: SliceView[];
+  /** §7.5's annotation marks (2026-12-12): arrows, pen strokes and lassos. Newest last. */
+  marks: Mark[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Marks — the Annotate menu's arrow, pen and lasso (2026-12-12). Additive; ARCHITECTURE §4.5 / §7.5.
+// ---------------------------------------------------------------------------------------------
+
+export type MarkId = string;
+
+/**
+ * A freehand annotation drawn in a 2D pane, in **world RAS millimetres** like a `Measurement`.
+ *
+ * `points` is `[tail, head]` for `'arrow'`, an open polyline for `'pen'` and a closed one for
+ * `'lasso'` (the last point joins the first). Every point lies on the plane the mark was drawn on,
+ * whose unit `normal` is kept so a 2D pane shows the mark only when it is on that plane and so a
+ * lasso's area is taken in that plane. Named `marks` because `Scene.annotations` is the chrome.
+ */
+export interface Mark {
+  id: MarkId;
+  kind: 'arrow' | 'pen' | 'lasso';
+  points: vec3[];
+  normal: vec3;
+  /** An arrow's label, in the overlay font's charset. Absent = none. */
+  text?: string;
+  /** The pane it was drawn in. */
+  viewId?: ViewId;
+}
+
+/** One mark or one measurement, by id: what a click selects and `Delete` removes (2026-12-12). */
+export interface AnnotationRef {
+  kind: 'mark' | 'measurement';
+  id: MarkId | MeasurementId;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1400,6 +1514,8 @@ export interface ViewSpec {
    * additive rule a frozen file is changed under (§12.3).
    */
   measurements?: Measurement[];
+  /** §4.5's marks (2026-12-12) — optional, absent means **none**; written only when there are some. */
+  marks?: Mark[];
   /**
    * §13's per-module state blocks, keyed by module id — optional, and absent means **none**
    * (2026-08-30, see `docs/DECISIONS.md`).
@@ -1421,4 +1537,10 @@ export interface ViewSpec {
     string,
     { module: string; version: number; moduleVersion: string; data: unknown }
   >;
+  /**
+   * `Scene.compare`, and whether the scene was saved in the `'compare'` layout (§4.6, 2026-12-12).
+   * While `active`, `layout` holds the `'2x2'` an older build can show, because a build predating
+   * `'compare'` has no grid for an unknown kind. Absent = no compare panes.
+   */
+  compare?: { panes: SliceView[]; active: boolean };
 }

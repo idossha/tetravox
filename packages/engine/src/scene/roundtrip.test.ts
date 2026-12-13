@@ -23,7 +23,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { SCENE_VERSION, applyViewSpec, migrateViewSpec, remapLayer, toViewSpec } from './serialize';
+import {
+  SCENE_VERSION,
+  applyViewSpec,
+  migrateViewSpec,
+  readMarks,
+  remapLayer,
+  toViewSpec,
+} from './serialize';
 import { SceneStore } from './store';
 import {
   defaultIsoLayer,
@@ -84,6 +91,12 @@ function fullVolumeLayer(): Layer {
     precision: 'f32',
     iso3d: { enabled: true, iso: 0.5, color: [1, 0, 0, 1], opacity: 0.6, smooth: true },
     clearBackground: { enabled: true, value: -1000.5 },
+    raycast: {
+      mode: 'composite',
+      opacity: { lo: 20, hi: 80, max: 0.15 },
+      scale: { kind: 'linear', lo: -300, hi: 1500 },
+    },
+    slab: { mode: 'mean', thicknessMm: 4 },
   } as unknown as Layer;
 }
 
@@ -243,6 +256,14 @@ describe('the §4.6 round trip on a full scene', () => {
       if (key === 'id' || key === 'datasetId') continue;
       expect(out[key], key).toEqual(value);
     }
+  });
+
+  it('a default volume layer writes no `raycast` or `slab`, so it saves as before (2026-12-12)', () => {
+    const store = new SceneStore();
+    store.addLayer(defaultVolumeLayer('layer1', volumeDataset('ds1')));
+    const [layer] = (JSON.parse(JSON.stringify(toViewSpec(store.scene))) as ViewSpec).layers;
+    expect(Object.keys(layer!)).not.toContain('raycast');
+    expect(Object.keys(layer!)).not.toContain('slab');
   });
 
   it('keeps every field of a fully-set mesh layer, table apart', () => {
@@ -514,5 +535,88 @@ describe('v2 fields', () => {
     delete (v1 as { measurements?: unknown }).measurements;
     applyViewSpec(fresh, migrateViewSpec(v1));
     expect(fresh.scene.measurements).toEqual([]);
+  });
+});
+
+/** §4.6's `marks` (2026-12-12): absent when there are none, round-tripped when there are. */
+describe('marks', () => {
+  it('a scene without marks writes no `marks` key, so it serialises as before', () => {
+    expect('marks' in toViewSpec(new SceneStore().scene)).toBe(false);
+  });
+
+  it('a scene with marks serialises them and loads them back', () => {
+    const store = new SceneStore();
+    store.addMark({
+      id: 'mark1',
+      kind: 'arrow',
+      points: [
+        [0, 0, 5],
+        [10, 0, 5],
+      ],
+      normal: [0, 0, 1],
+      text: 'Lesion?',
+      viewId: 'axial',
+    });
+    store.addMark({
+      id: 'mark2',
+      kind: 'lasso',
+      points: [
+        [0, 0, 5],
+        [4, 0, 5],
+        [0, 3, 5],
+      ],
+      normal: [0, 0, 1],
+    });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(store.scene))) as ViewSpec;
+    expect(spec.marks).toHaveLength(2);
+    const fresh = new SceneStore();
+    applyViewSpec(fresh, spec);
+    expect(fresh.scene.marks).toEqual(store.scene.marks);
+
+    // Absent means none — never "keep what the live scene had".
+    delete (spec as { marks?: unknown }).marks;
+    applyViewSpec(fresh, spec);
+    expect(fresh.scene.marks).toEqual([]);
+  });
+
+  it('a malformed mark in a file costs that mark, not the load', () => {
+    const good = {
+      id: 'a',
+      kind: 'pen',
+      points: [
+        [0, 0, 0],
+        [1, 1, 0],
+      ],
+      normal: [0, 0, 1],
+    };
+    const marks = readMarks([
+      good,
+      { ...good, id: 'b', kind: 'circle' },
+      { ...good, id: 'c', points: [[0, 0, 0]] },
+      { ...good, id: 'd', normal: [0, 0] },
+      {
+        ...good,
+        id: 'e',
+        points: [
+          [0, 0, 0],
+          [Number.NaN, 0, 0],
+        ],
+      },
+      {
+        ...good,
+        id: 'f',
+        kind: 'arrow',
+        points: [
+          [0, 0, 0],
+          [1, 0, 0],
+          [2, 0, 0],
+        ],
+      },
+      null,
+      'x',
+    ]);
+    expect(marks.map((m) => m.id)).toEqual(['a']);
+    expect(readMarks(undefined)).toEqual([]);
+    expect(readMarks({})).toEqual([]);
   });
 });

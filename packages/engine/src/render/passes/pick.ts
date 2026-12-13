@@ -26,17 +26,22 @@ import type { ShaderDefines } from '../../gl/program';
 import { GL_STATE } from '../../gl/state';
 import type { GlState } from '../../gl/state';
 import { activeClipPlanes, capDraws, clipVariant, culls, packClipPlanes } from './mesh';
-import { collectPickItems } from './pass';
+import { collectDrawItems, collectPickItems } from './pass';
 import type { DrawInput, Pass, PassContext } from './pass';
 import { bindSliceSampling } from './slice';
+import { slabApplies } from './slab';
 import type { SliceQuad } from './slice';
 import { MESH_PICK_VS, PICK_FS, SLICE_PICK_GATED_FS, SLICE_PICK_VS } from '../../shaders';
 import { TRACTS_FS, TRACTS_VS } from '../../shaders/tracts';
-import type { TractsDrawItem } from '../../layers/runtime';
+import { PICK_OPACITY_MIN, pickableIn, visibleIn } from '../../layers/runtime';
+import type { IsoDrawItem, RaycastDrawItem, TractsDrawItem } from '../../layers/runtime';
+import { isSliceView } from '../../scene/store';
+import { raycastScale } from '../raycast-math';
+import { raycastPick } from '../raycast-pick';
 import { bindTractUniforms, drawTractGeometry, tractDefines } from './tracts';
-import { invert4, transformPoint } from '../../view/m4';
+import { identity4, invert4, transformPoint } from '../../view/m4';
 import { sliceBasis } from '../../view/geometry';
-import type { mat4, SliceView, View } from '../../scene/types';
+import type { mat4, SliceView, vec3, View } from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { PickResult } from '../../api';
 
@@ -161,6 +166,8 @@ export class PickPass implements Pass {
       } else if (item.kind === 'mesh') {
         this.#drawMesh(item, layerIndex, viewProj, input);
         this.#drawMeshCaps(item, layerIndex, viewProj, input);
+      } else if (item.kind === 'iso') {
+        this.#drawIso(item, layerIndex, viewProj);
       } else this.#drawSliceQuad(item, layerIndex, view, viewProj, input, quad, quadHalf);
     }
     // The enable set is global and survives this FBO: leaving it on would clip the next frame's
@@ -195,7 +202,11 @@ export class PickPass implements Pass {
         if (best === null || dist < best.dist) best = { id, depth, dist };
       }
     }
-    if (best === null) return null;
+    return this.#nearerRaycast(ctx, best === null ? null : this.#resolve(ctx, best));
+  }
+
+  #resolve(ctx: PickContext, best: { id: number; depth: number }): PickResult | null {
+    const { rect, viewProj, input, px, py } = ctx;
     const un = unpackId(best.id);
     if (un === null) return null;
     const layer = input.scene.layers[un.layerIndex];
@@ -214,16 +225,75 @@ export class PickPass implements Pass {
       layerId: layer.id,
       datasetId: layer.datasetId,
       elementId: un.elementId,
+      // An isosurface writes `kindBit` 1, so a volume's slice quad and its own `iso3d` surface
+      // tell apart under one layer index.
       elementKind:
         layer.kind === 'volume'
-          ? 'slice'
+          ? un.kindBit === 1
+            ? 'tri'
+            : 'slice'
           : layer.kind === 'tracts'
             ? 'streamline'
-            : un.kindBit === 1
-              ? 'tet'
-              : 'tri',
+            : layer.kind === 'iso' || un.kindBit === 0
+              ? 'tri'
+              : 'tet',
       world,
       depth: z,
+    };
+  }
+
+  /**
+   * §7.3.1's raycasts, picked on the CPU (`render/raycast-pick.ts`): a volume render answers where
+   * its ray lands before the geometry hit, and its ray ends at that hit, as the picture's ends at
+   * opaque depth. Nearest wins across raycast layers.
+   */
+  #nearerRaycast(ctx: PickContext, hit: PickResult | null): PickResult | null {
+    const { view, rect, viewProj, input, px, py } = ctx;
+    if (isSliceView(view)) return hit;
+    const items = collectDrawItems(input, view).filter(
+      (i): i is RaycastDrawItem =>
+        i.kind === 'raycast' && pickableIn(i.layer) && visibleIn(i.layer, view)
+    );
+    if (items.length === 0) return hit;
+    const inv = invert4(viewProj);
+    const ndc: [number, number] = [
+      (2 * (px + 0.5)) / rect.width - 1,
+      (2 * (py + 0.5)) / rect.height - 1,
+    ];
+    const near = transformPoint(inv, [ndc[0], ndc[1], -1]);
+    const far = transformPoint(inv, [ndc[0], ndc[1], 1]);
+    const ray = [0, 1, 2].map((k) => (far[k] ?? 0) - (near[k] ?? 0));
+    const dot = (a: readonly number[], b: readonly number[]): number =>
+      (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);
+    const tHit =
+      hit === null
+        ? 1
+        : dot(
+            [0, 1, 2].map((k) => (hit.world[k] ?? 0) - (near[k] ?? 0)),
+            ray
+          ) / dot(ray, ray);
+    let best: { item: RaycastDrawItem; world: vec3; t: number } | null = null;
+    for (const item of items) {
+      const { layer, ds, gpu } = item;
+      const lut = input.store.lut(raycastScale(layer), layer.colormap, layer.colormapNegative);
+      const linear = layer.interpolation === 'linear' && !gpu.integer && gpu.filterable;
+      const r = raycastPick(
+        { layer, ds, linear, lut },
+        inv,
+        ndc,
+        best?.t ?? tHit,
+        PICK_OPACITY_MIN / layer.opacity
+      );
+      if (r !== null && (best === null || r.t < best.t)) best = { item, ...r };
+    }
+    if (best === null) return hit;
+    return {
+      layerId: best.item.layer.id,
+      datasetId: best.item.ds.id,
+      elementId: 0,
+      elementKind: 'volume',
+      world: best.world,
+      depth: transformPoint(viewProj, best.world)[2] * 0.5 + 0.5,
     };
   }
 
@@ -293,6 +363,32 @@ export class PickPass implements Pass {
   }
 
   /**
+   * An isosurface, as `render/passes/derived.ts` draws it: world-space positions, no clip, culled
+   * only when `faceMode` is `'cull'`. Element id 0, `kindBit` 1 (see `run`).
+   */
+  #drawIso(item: IsoDrawItem, layerIndex: number, viewProj: mat4): void {
+    const gl = this.#gl;
+    const prog = this.#mesh.get({
+      TVX_CLIP_PLANES: 0,
+      TVX_CLIP_DISCARD: 0,
+      TVX_CAP: 0,
+      TVX_NO_OWNER: 1,
+    } as unknown as ShaderDefines);
+    prog.use();
+    prog.mat4('uViewProj', viewProj);
+    prog.mat4('uModel', identity4());
+    const loc = prog.loc('uLayerBits');
+    if (loc !== null) gl.uniform1ui(loc, packId(layerIndex, 1, 0) >>> 0);
+    this.#state.clipDistances(0);
+    this.#state.cull(item.layer.faceMode === 'cull' ? 'back' : 'none');
+    const { geom } = item;
+    geom.vao.bind();
+    if (geom.indexed) gl.drawElements(gl.TRIANGLES, geom.triangleCount * 3, gl.UNSIGNED_INT, 0);
+    else gl.drawArrays(gl.TRIANGLES, 0, geom.vertexCount);
+    VertexArray.unbind(gl);
+  }
+
+  /**
    * A cut cap, with §7.2.3's `kindBit` 1 — "0 for a triangle and 1 for a tet (cut caps)".
    *
    * The cap rule applies here too: plane *i*'s own cap is drawn with `CLIP_DISTANCE(i)` off (or
@@ -353,11 +449,14 @@ export class PickPass implements Pass {
     // to reproduce and the safe thing is to leave the quad unpickable rather than pick a fragment
     // the frame discarded.
     if (item.gpu === undefined) return;
-    const prog = this.#slice.get({ IS_LABEL: item.gpu.integer ? 1 : 0 });
+    const prog = this.#slice.get({
+      IS_LABEL: item.gpu.integer ? 1 : 0,
+      SLAB: !item.gpu.integer && slabApplies(item.layer, item.ds),
+    });
     prog.use();
     prog.mat4('uViewProj', viewProj);
     // The same threshold, `truncate` clip, palette alpha and 4-tap outline test the frame applied.
-    bindSliceSampling(gl, prog, { ...item, gpu: item.gpu }, input);
+    bindSliceSampling(gl, prog, { ...item, gpu: item.gpu }, input, plane.normal);
     const planeIndex = input.scene.slices.findIndex((s) => s.id === plane.id);
     const loc = prog.loc('uId');
     if (loc !== null) gl.uniform1ui(loc, packId(layerIndex, 0, Math.max(0, planeIndex)) >>> 0);

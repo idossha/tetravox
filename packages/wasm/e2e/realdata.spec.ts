@@ -21,7 +21,8 @@
 import { expect, test } from '@playwright/test';
 
 import type { ArraySummary } from './fixtures';
-import { CAPS_FULL, REAL_DATA, call, fsUrl, must, open } from './fixtures';
+import { existsSync } from 'node:fs';
+import { CAPS_FULL, REAL_DATA, call, census, fsUrl, meshRef, must, open } from './fixtures';
 
 const MB = 1024 * 1024;
 
@@ -34,7 +35,11 @@ const FINAL_TISSUES_LUT = `${root}/m2m_ernie/final_tissues_LUT.txt`;
 const ERNIE = `${root}/m2m_ernie/ernie.msh`;
 const ERNIE_OPT = `${root}/m2m_ernie/ernie.msh.opt`;
 const ERNIE_SEEG = `${root}/m2m_ernie/ernie_seeg.msh`;
-const THALAMUS = `${root}/Simulations/Thalamus/TI/mesh/Thalamus_TI.msh`;
+/** One scalar `TI_max` over ernie's elements (`Thalamus_TI.msh` before the 2026-12-12 dataset). */
+const THALAMUS = `${root}/Simulations/L_Insula/TI/mesh/L_Insula_TI.msh`;
+const ERNIE_REF = meshRef('m2m_ernie/ernie.msh');
+const THALAMUS_REF = meshRef('Simulations/L_Insula/TI/mesh/L_Insula_TI.msh');
+const SEEG_SKIP = `${ERNIE_SEEG} is not in this dataset`;
 const LH_CENTRAL = `${root}/m2m_ernie/surfaces/lh.central.gii`;
 
 test('T1.nii.gz loads with progress, and its VolumeMeta is AGENTS.md', async ({ page }) => {
@@ -142,47 +147,24 @@ test('ernie.msh: counts, tags, bbox — and the §9.2 load-path bar', async ({ p
   const meta = out.result?.meta as Record<string, unknown>;
 
   expect(meta.name).toBe('ernie.msh');
-  expect(meta.nNodes).toBe(847_165);
-  expect(meta.nTris).toBe(1_177_213);
-  expect(meta.nTets).toBe(4_722_625);
+  expect(meta.nNodes).toBe(ERNIE_REF.nodes);
+  expect(meta.nTris).toBe(ERNIE_REF.tris);
+  expect(meta.nTets).toBe(ERNIE_REF.tets);
   expect(meta.hasTris).toBe(true);
   expect(meta.fields, 'ernie.msh carries no fields').toEqual([]);
 
   const bounds = meta.bounds as { min: number[]; max: number[] };
-  expect(bounds.min[0]).toBeCloseTo(-84.436612, 4);
-  expect(bounds.min[1]).toBeCloseTo(-92.398125, 4);
-  expect(bounds.min[2]).toBeCloseTo(-128.860523, 4);
-  expect(bounds.max[0]).toBeCloseTo(83.3978, 4);
-  expect(bounds.max[1]).toBeCloseTo(136.15704, 4);
-  expect(bounds.max[2]).toBeCloseTo(99.951712, 4);
+  for (let k = 0; k < 3; k += 1) {
+    expect(bounds.min[k]).toBeCloseTo(ERNIE_REF.bbox_min[k]!, 4);
+    expect(bounds.max[k]).toBeCloseTo(ERNIE_REF.bbox_max[k]!, 4);
+  }
 
   const tags = meta.tags as Array<{ id: number; kind: string; count: number; name?: string }>;
   const tri: Record<number, number> = {};
   const tet: Record<number, number> = {};
   for (const t of tags) (t.kind === 'tri' ? tri : tet)[t.id] = t.count;
-  expect(tri).toEqual({
-    1001: 249_245,
-    1002: 335_930,
-    1003: 121_238,
-    1005: 77_032,
-    1006: 2_178,
-    1007: 143_499,
-    1008: 158_262,
-    1009: 35_930,
-    1010: 2_317,
-    1099: 51_582,
-  });
-  expect(tet).toEqual({
-    1: 517_144,
-    2: 1_340_029,
-    3: 874_602,
-    5: 567_089,
-    6: 4_546,
-    7: 1_056_826,
-    8: 283_432,
-    9: 74_557,
-    10: 4_400,
-  });
+  expect(tri).toEqual(census(ERNIE_REF.tri_tags));
+  expect(tet).toEqual(census(ERNIE_REF.tet_tags));
   // AGENTS.md: tag 4 does not exist in either census. Code that assumes 1..10 is wrong.
   expect(tags.some((t) => t.id === 4 || t.id === 1004)).toBe(false);
 
@@ -195,11 +177,11 @@ test('ernie.msh: counts, tags, bbox — and the §9.2 load-path bar', async ({ p
   expect(named[2]).toMatch(/GM/);
   expect(named[1002], 'surface tag 1xxx inherits the volume tag 1xxx − 1000').toMatch(/GM/);
 
-  // §9.2's load path: "< 2 × file size", ≤ 380 MB for ernie.msh (184,207,351 B).
+  // §9.2's load path: "< 2 × file size", ≤ 380 MB for ernie.msh.
   const heapMb = out.heapBytes / MB;
   console.log(
-    `[§9.2] ernie.msh (184,207,351 B): wasm_heap_bytes ${out.heapBytes} = ${heapMb.toFixed(1)} MB ` +
-      `(${(out.heapBytes / 184_207_351).toFixed(2)} × file), loadMesh ${out.elapsedMs.toFixed(0)} ms, ` +
+    `[§9.2] ernie.msh (${ERNIE_REF.bytes} B): wasm_heap_bytes ${out.heapBytes} = ${heapMb.toFixed(1)} MB ` +
+      `(${(out.heapBytes / ERNIE_REF.bytes).toFixed(2)} × file), loadMesh ${out.elapsedMs.toFixed(0)} ms, ` +
       `first progress ${out.firstProgressMs.toFixed(0)} ms`
   );
   expect(heapMb, '§9.2 load path for ernie.msh').toBeLessThanOrEqual(380);
@@ -259,9 +241,10 @@ test('cut on ernie through the worker, mid-axial and oblique (§9.1 row 10)', as
     );
   }
 
-  // §6.3's own `[M2Max]` count for the mid-axial plane, so the timing is of the right work.
-  expect(measured.axial!.tris).toBe(62_966);
-  expect(measured.oblique!.tris).toBe(76_217);
+  // `[M2Max]` cap counts on the 2026-12-12 ernie (axial as tvx-geom's real_data.rs), so the
+  // timing is of the right work.
+  expect(measured.axial!.tris).toBe(51_159);
+  expect(measured.oblique!.tris).toBe(72_773);
   // 17 / 22 ms `[M2Max]` at the time of writing, against a 15 / 30 ms op budget plus the transfer.
   expect(measured.axial!.ms, 'a 4x regression in the canonical cut').toBeLessThan(60);
   expect(measured.oblique!.ms, 'a 4x regression in the oblique cut').toBeLessThan(90);
@@ -270,6 +253,7 @@ test('cut on ernie through the worker, mid-axial and oblique (§9.1 row 10)', as
 test('ernie_seeg.msh: the declared worst case, against the ≤ 1.0 GB load-path bar', async ({
   page,
 }) => {
+  test.skip(!existsSync(ERNIE_SEEG), SEEG_SKIP);
   test.slow();
   await open(page);
   const out = await must(page, 'loadMesh', {
@@ -322,6 +306,7 @@ test('ernie_seeg.msh: the declared worst case, against the ≤ 1.0 GB load-path 
 test('ernie_seeg.msh: `buildTopology` against §9.2’s ≤ 1.6 GB topology-path bar', async ({
   page,
 }) => {
+  test.skip(!existsSync(ERNIE_SEEG), SEEG_SKIP);
   test.slow();
   test.setTimeout(600_000);
   await open(page);
@@ -384,20 +369,20 @@ test('ernie.msh: `buildTopology` against §9.2’s ≤ 600 MB topology-path bar'
     format: 'auto',
   });
   const meta = loaded.result?.meta as Record<string, unknown>;
-  expect(meta.nTets).toBe(4_722_625);
+  expect(meta.nTets).toBe(ERNIE_REF.tets);
 
   const built = await must(page, 'buildTopology', { handle: meta.handle as number });
   const counts = built.result as unknown as { faces: number; boundaryFaces: number };
-  // §11's **Surface invariant**, from the other side: ernie has 9,509,557 unique faces `[DATA]`
-  // (`docs/ARCHITECTURE.md` §9.2's component table) and 128,614 of them are exterior.
-  expect(counts.faces).toBe(9_509_557);
-  expect(counts.boundaryFaces).toBe(128_614);
+  // §11's **Surface invariant**, from the other side: ernie has 8,982,046 unique faces and 112,064
+  // exterior ones `[DATA]` (numpy over SimNIBS's reader; docs/DECISIONS.md 2026-12-12).
+  expect(counts.faces).toBe(8_982_046);
+  expect(counts.boundaryFaces).toBe(112_064);
 
   const heapMb = built.heapBytes / MB;
   console.log(
     `[§9.2] ernie.msh buildTopology: ${counts.faces} unique faces (${counts.boundaryFaces} boundary), ` +
       `wasm_heap_bytes ${built.heapBytes} = ${heapMb.toFixed(1)} MB ` +
-      `(${(built.heapBytes / 184_207_351).toFixed(2)} × file) in ${built.elapsedMs.toFixed(0)} ms; ` +
+      `(${(built.heapBytes / ERNIE_REF.bytes).toFixed(2)} × file) in ${built.elapsedMs.toFixed(0)} ms; ` +
       `the load path alone was ${(loaded.heapBytes / MB).toFixed(1)} MB`
   );
   // §9.2's resident column for this file: model 566 MB, measured **846 MB** `[M2Max]`, of which
@@ -412,6 +397,7 @@ test('ernie.msh: `buildTopology` against §9.2’s ≤ 600 MB topology-path bar'
 test('opening ernie_seeg.msh shows progress fast and cancels fast (Phase-1 gate 1)', async ({
   page,
 }) => {
+  test.skip(!existsSync(ERNIE_SEEG), SEEG_SKIP);
   test.slow();
   await open(page);
   const outcome = await page.evaluate(async (url) => {
@@ -436,7 +422,7 @@ test('opening ernie_seeg.msh shows progress fast and cancels fast (Phase-1 gate 
   expect(outcome.settled.code).toBe('cancelled');
 });
 
-test('Thalamus_TI.msh carries exactly one element field (§6.5.1)', async ({ page }) => {
+test('L_Insula_TI.msh carries exactly one element field (§6.5.1)', async ({ page }) => {
   test.slow();
   await open(page);
   const out = await must(page, 'loadMesh', {
@@ -444,8 +430,9 @@ test('Thalamus_TI.msh carries exactly one element field (§6.5.1)', async ({ pag
     format: 'auto',
   });
   const meta = out.result?.meta as Record<string, unknown>;
-  expect(meta.nNodes).toBe(847_165);
-  expect(meta.nTets).toBe(4_722_625);
+  expect(meta.nNodes).toBe(THALAMUS_REF.nodes);
+  expect(meta.nTets).toBe(THALAMUS_REF.tets);
+  const ref = THALAMUS_REF.fields![0]!;
 
   const fields = meta.fields as Array<Record<string, unknown>>;
   expect(fields).toHaveLength(1);
@@ -453,11 +440,12 @@ test('Thalamus_TI.msh carries exactly one element field (§6.5.1)', async ({ pag
   expect(ti.name).toBe('TI_max');
   expect(ti.source).toBe('elm');
   expect(ti.ncomp).toBe(1);
-  expect(ti.n).toBe(5_899_838);
+  expect(ti.n).toBe(ref.n);
   expect(ti.partial).toBe(false);
   const stats = ti.stats as Record<string, number>;
-  expect(stats.min).toBeCloseTo(1.0863735014567724e-12, 15);
-  expect(stats.max).toBeCloseTo(10.293712064403254, 5);
+  // The field is stored as f32 (§6.5.1), so the minimum is SimNIBS's double to f32 precision.
+  expect(Math.abs((stats.min ?? Number.NaN) - ref.min)).toBeLessThanOrEqual(ref.min * 2 ** -23);
+  expect(stats.max).toBeCloseTo(ref.max, 5);
 
   // The `field` op reads the same values back over the wire.
   const values = await must(page, 'field', {
@@ -467,8 +455,8 @@ test('Thalamus_TI.msh carries exactly one element field (§6.5.1)', async ({ pag
     component: 'mag',
   });
   const v = values.result?.values as ArraySummary;
-  expect(v.length).toBe(5_899_838);
-  expect(v.max).toBeCloseTo(10.293712064403254, 5);
+  expect(v.length).toBe(ref.n);
+  expect(v.max).toBeCloseTo(ref.max, 5);
   expect(v.nonFinite).toBe(0);
 });
 
@@ -479,17 +467,16 @@ test('lh.central.gii bakes its scanner-anat transform into world mm (§3)', asyn
     format: 'auto',
   });
   const meta = out.result?.meta as Record<string, unknown>;
-  expect(meta.nNodes).toBe(245_762);
-  expect(meta.nTris).toBe(491_520);
+  const ref = meshRef('m2m_ernie/surfaces/lh.central.gii');
+  expect(meta.nNodes).toBe(ref.nodes);
+  expect(meta.nTris).toBe(ref.tris);
   expect(meta.nTets).toBe(0);
 
   const bounds = meta.bounds as { min: number[]; max: number[] };
-  expect(bounds.min[0]).toBeCloseTo(-64.371368, 3);
-  expect(bounds.min[1]).toBeCloseTo(-79.96286, 3);
-  expect(bounds.min[2]).toBeCloseTo(-28.561777, 3);
-  expect(bounds.max[0]).toBeCloseTo(3.572175, 3);
-  expect(bounds.max[1]).toBeCloseTo(100.309242, 3);
-  expect(bounds.max[2]).toBeCloseTo(81.128761, 3);
+  for (let k = 0; k < 3; k += 1) {
+    expect(bounds.min[k]).toBeCloseTo(ref.bbox_min[k]!, 3);
+    expect(bounds.max[k]).toBeCloseTo(ref.bbox_max[k]!, 3);
+  }
 });
 
 test('a path outside the served roots is refused, not read', async ({ page }) => {

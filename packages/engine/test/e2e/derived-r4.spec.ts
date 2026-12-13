@@ -24,14 +24,15 @@ import type { Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expectGolden, readCanvasPixels } from '../helpers/pixels';
+import { meshRef } from './realdata-refs';
 
 const ROOT = process.env.TETRAVOX_TESTDATA ?? '';
 const fsUrl = (rel: string): string => `/@fs${ROOT}/${rel}`;
 
 const ERNIE = 'm2m_ernie/ernie.msh';
 const ERNIE_OPT = 'm2m_ernie/ernie.msh.opt';
-const THALAMUS = 'Simulations/Thalamus/TI/mesh/Thalamus_TI.msh';
-const THALAMUS_OPT = 'Simulations/Thalamus/TI/mesh/Thalamus_TI.msh.opt';
+const THALAMUS = 'Simulations/L_Insula/TI/mesh/L_Insula_TI.msh';
+const THALAMUS_OPT = 'Simulations/L_Insula/TI/mesh/L_Insula_TI.msh.opt';
 const T1 = 'm2m_ernie/T1.nii.gz';
 
 /** `test/pages/scene.html`'s canvas. */
@@ -179,7 +180,7 @@ test('R4: ernie.msh with no volume shows tissue cross-sections in all three pane
 
   expect(errors).toEqual([]);
   expect(info.engineErrors).toEqual([]);
-  expect(info.nTets).toBe(4_722_625);
+  expect(info.nTets).toBe(meshRef(ERNIE).tets);
   // The 2D cut is served by the `cut` op — no topology build, as in every other ernie path (§6.3).
   expect(info.ops).toContain('cut');
   expect(info.ops).not.toContain('buildTopology');
@@ -232,7 +233,7 @@ test('R4: ernie.msh with no volume shows tissue cross-sections in all three pane
 });
 
 // -------------------------------------------------------------------------------------------
-// R4 (2) — `Thalamus_TI.msh` with `TI_max` on the cut, cross-checked through `locate`
+// R4 (2) — `L_Insula_TI.msh` (was `Thalamus_TI.msh`) with `TI_max` on the cut, cross-checked through `locate`
 // -------------------------------------------------------------------------------------------
 
 test('R4: TI_max colours the cut, and the pixel is the colormap value `locate` implies', async ({
@@ -268,9 +269,8 @@ test('R4: TI_max colours the cut, and the pixel is the colormap value `locate` i
       engine.setLayout({ kind: '1x1', cells: ['axial'] });
       engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
 
-      // The thalamus target: the simulation this mesh comes from is `Simulations/Thalamus`, and the
-      // point below is inside the left thalamus in this subject's space. What matters for the
-      // assertion is only that `locate` finds a tet there and reports its `TI_max`.
+      // A point inside the left thalamus in this subject's space. What matters for the assertion
+      // is only that `locate` finds a tet there and reports its `TI_max`.
       const nominal: [number, number, number] = [-11, -19, 9];
       const mmPerPx = 0.5;
       const ax = (ds.bounds.min[0]! + ds.bounds.max[0]!) / 2;
@@ -328,7 +328,7 @@ test('R4: TI_max colours the cut, and the pixel is the colormap value `locate` i
 
   expect(errors).toEqual([]);
   expect(info.engineErrors).toEqual([]);
-  // AGENTS.md: `Thalamus_TI.msh` carries exactly one `$ElementData` field, `TI_max`.
+  // AGENTS.md: `L_Insula_TI.msh` carries exactly one `$ElementData` field, `TI_max`.
   expect(info.fields).toEqual([{ name: 'TI_max', source: 'elm' }]);
   expect(info.hit, 'locate must find a tet at the thalamus target').not.toBeNull();
   expect(info.hit?.tiMax, '`locate` returns the element field at the containing tet').toBeDefined();
@@ -350,7 +350,7 @@ test('R4: TI_max colours the cut, and the pixel is the colormap value `locate` i
   );
   const [px] = await readCanvasPixels(page, [[tx, ty]]);
   console.log(
-    `[R4] Thalamus_TI.msh: element ${info.hit!.elementId} tag ${info.hit!.tag} ` +
+    `[R4] L_Insula_TI.msh: element ${info.hit!.elementId} tag ${info.hit!.tag} ` +
       `TI_max ${info.hit!.tiMax!.toFixed(6)} -> t ${t.toFixed(4)} -> grey ${grey}; ` +
       `pixel (${tx},${ty}) ${px!.join(',')} at world ` +
       `(${info.target.map((v) => v.toFixed(3)).join(', ')})`
@@ -458,6 +458,7 @@ test('@angle R4: a 20-step axial sweep of ernie.msh runs at ≥ 30 fps end to en
   );
 
   const gpuLeg = info.project.name === 'chromium-angle';
+  const ref = meshRef(ERNIE);
   const dir = fileURLToPath(new URL('../../../../docs/benchmarks/', import.meta.url));
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -471,7 +472,7 @@ test('@angle R4: a 20-step axial sweep of ernie.msh runs at ≥ 30 fps end to en
       'timing and not a worker timing — the number R4 asks for.',
       '',
       `Machine: ${process.platform} ${process.arch}, \`${info.project.name}\`, DPR 1, 768×768.`,
-      'Data: `m2m_ernie/ernie.msh` (847,165 nodes / 1,177,213 tris / 4,722,625 tets), no volume,',
+      `Data: \`m2m_ernie/ernie.msh\` (${[ref.nodes, ref.tris, ref.tets].map((v) => v.toLocaleString('en-US')).join(' / ')} nodes / tris / tets), no volume,`,
       '`fillIn2D` and `contoursIn2D` both on (the R4 default), 0.5 mm/px.',
       '',
       '| Sweep | Steps | Total | Per step (median) | Worst step | End-to-end fps | Bar |',

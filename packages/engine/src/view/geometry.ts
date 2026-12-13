@@ -15,6 +15,7 @@ import { asGl, identity4 } from './m4';
 import type {
   Aabb,
   Camera3D,
+  Layer,
   Plane,
   SliceMode,
   SliceView,
@@ -102,6 +103,37 @@ export function sliceBasis(
   let r = cross(u, n);
   if (radiological) r = [-r[0], -r[1], -r[2]];
   return { right: norm(r), up: u, normal: n };
+}
+
+/**
+ * §4.5 (2026-12-12): the point a pane cuts through — an unlinked slice pane's own `cursor`, else the
+ * shared one. The 3D pane has no own point.
+ */
+export function paneCursor(view: object, cursor: vec3): vec3 {
+  return (view as Partial<SliceView>).cursor ?? cursor;
+}
+
+/**
+ * §4.5 (2026-12-12): the layers as a pane draws them — a volume layer with a `layerDisplay` entry
+ * has that entry's fields in place of its own. The same array when the pane overrides nothing.
+ */
+export function paneLayers(view: object, layers: Layer[]): Layer[] {
+  const display = (view as Partial<SliceView>).layerDisplay;
+  if (display === undefined) return layers;
+  let changed = false;
+  const out = layers.map((layer) => {
+    const o = display[layer.id];
+    if (o === undefined || layer.kind !== 'volume') return layer;
+    changed = true;
+    return {
+      ...layer,
+      ...(o.scale !== undefined && { scale: o.scale }),
+      ...(o.colormap !== undefined && { colormap: o.colormap }),
+      ...(o.slab !== undefined && { slab: o.slab }),
+      ...(o.opacity !== undefined && { opacity: o.opacity }),
+    };
+  });
+  return changed ? out : layers;
 }
 
 /** §4.5: derived from the cursor, never stored. Keep side is `dot(normal, x) + offset >= 0`. */
@@ -602,6 +634,47 @@ export function effectiveSliceView(
       center: [view.camera.center[0] + dot3(d, right), view.camera.center[1] + dot3(d, up)],
     },
   };
+}
+
+/**
+ * The pan that puts `cursor` at the pane centre, zoom unchanged: the `camera.center` whose
+ * {@link effectiveSliceView} is `[0, 0]`. Only a 3D pick uses it, and only for a pane the cursor is
+ * out of ({@link cursorInFrame}, §7.5); every other cursor move leaves the pan alone, which is R3.
+ */
+export function centredOnCursor(
+  view: SliceView,
+  cursor: vec3,
+  anchor: vec3,
+  radiological: boolean
+): SliceView['camera'] {
+  const { right, up } = sliceBasis(view, radiological);
+  const d: vec3 = [cursor[0] - anchor[0], cursor[1] - anchor[1], cursor[2] - anchor[2]];
+  return { ...view.camera, center: [dot3(d, right), dot3(d, up)] };
+}
+
+/**
+ * How far inside a slice pane's edge, in CSS px, a 3D pick's cursor must land to count as in frame
+ * (§7.5): a point under the border or the orientation letters is visible in name only.
+ */
+export const IN_FRAME_MARGIN_CSS_PX = 24;
+
+/**
+ * Whether `cursor` projects at least `marginPx` (device px) inside `rect` under the view's current
+ * pan. Pixel centres are integers, so the pane's edges are at −0.5 and `size − 0.5`.
+ */
+export function cursorInFrame(
+  view: SliceView,
+  cursor: vec3,
+  anchor: vec3,
+  radiological: boolean,
+  rect: PaneSize,
+  marginPx: number
+): boolean {
+  const [x, y] = worldToPane(view, cursor, anchor, radiological, rect, cursor);
+  const lo = marginPx - 0.5;
+  return (
+    x >= lo && x <= rect.width - 0.5 - marginPx && y >= lo && y <= rect.height - 0.5 - marginPx
+  );
 }
 
 /** A pane rectangle, in device pixels — `ViewportRect` without the import cycle. */

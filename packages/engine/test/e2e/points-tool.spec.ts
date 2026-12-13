@@ -56,6 +56,7 @@ interface ToolEvent {
   index: number;
   world?: number[];
   viewId?: string;
+  reason?: string;
 }
 
 interface StoredPoint {
@@ -895,11 +896,29 @@ test('@angle at most one click-consuming mode is armed', async ({ page }) => {
     'and measure mode disarms the point tool'
   ).toBeNull();
 
+  const cleared = (await eventsOf(page)).filter((e) => e.kind === 'cleared');
+  expect(cleared.at(-1)?.reason, 'the displaced tool is told measure mode took it').toBe('measure');
+
   // The proof that matters: a click now measures and does not place.
   await clickAt(page, ...at(3, 3));
   await clickAt(page, ...at(6, 3));
   expect(await pointsOf(page, layerId)).toHaveLength(1);
   expect(await page.evaluate(() => window.__tvxEngine!.scene.measurements.length)).toBe(1);
+
+  // Disarming one never disarms the other (2026-12-12: the armed tool is single-valued).
+  await page.evaluate(() => window.__tvxEngine!.setPointTool(null));
+  expect(await page.evaluate(() => window.__tvxEngine!.measureMode())).toBe(true);
+  await arm(page, { layerId, mode: 'select' });
+  await page.evaluate(() => window.__tvxEngine!.setMeasureMode(false));
+  expect(await page.evaluate(() => window.__tvxEngine!.pointTool()?.mode)).toBe('select');
+
+  // Arming the point tool mid-measurement abandons the pending click, as leaving the mode does.
+  await page.evaluate(() => window.__tvxEngine!.setMeasureMode(true));
+  await clickAt(page, ...at(3, -3));
+  expect(await page.evaluate(() => window.__tvxEngine!.measurePending)).toBe(1);
+  await arm(page, { layerId, mode: 'select' });
+  await page.evaluate(() => window.__tvxEngine!.setMeasureMode(true));
+  expect(await page.evaluate(() => window.__tvxEngine!.measurePending)).toBe(0);
 });
 
 test('@angle the hover ring and the cursor follow the pointer, only while select is armed', async ({

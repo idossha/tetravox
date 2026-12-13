@@ -202,23 +202,26 @@ export class VolumeLayerRuntime implements LayerRuntime {
     // §7.2 pass 1 in a 3D pane: "the plane of each `SliceView` whose owning volume layer has
     // `showIn3D`". One item per plane, all drawn from the same shared quad (§7.3), so their depth is
     // bit-identical and `LEQUAL` lets every layer of one plane through.
-    if (!layer.showIn3D) return [];
-    return this.#ctx.slicePlanes().map((plane): VolumeDrawItem => ({
-      kind: 'volume',
-      layer,
-      ds: this.#ds,
-      gpu,
-      plane,
-      labelStyle,
-    }));
+    const items: DrawItem[] = !layer.showIn3D
+      ? []
+      : this.#ctx.slicePlanes().map((plane): VolumeDrawItem => ({
+          kind: 'volume',
+          layer,
+          ds: this.#ds,
+          gpu,
+          plane,
+          labelStyle,
+        }));
+    if (layer.raycast !== undefined && raycastSupported(layer, this.#ds) && !gpu.integer)
+      items.push({ kind: 'raycast', layer, ds: this.#ds, gpu });
+    return items;
   }
 
   /**
    * §7.2.3: "Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index)".
    *
    * The visibility rule here is the **pick** one, not the draw one — the pass applies `pickableIn`
-   * before asking, and `layerVisibility` deliberately does not gate picking, exactly as Phase 1
-   * behaved. The GPU handles ride along because the pick pass must reproduce every discard the frame
+   * and the pane's `layerVisibility` before asking (2026-12-12; Phase 1 ignored the latter). The GPU handles ride along because the pick pass must reproduce every discard the frame
    * made, and for a label slice that means this layer's palette and its outline mode.
    */
   pickItems(view: View): PickItem[] {
@@ -376,6 +379,14 @@ export class VolumeLayerRuntime implements LayerRuntime {
     this.#styleSignature = signature;
     this.#ctx.requestRender();
   }
+}
+
+/**
+ * §7.3.1: whether `VolumeLayer.raycast` can apply — a scalar, non-RGB, non-tensor volume. The app
+ * offers the control exactly when this is true.
+ */
+export function raycastSupported(layer: VolumeLayer, ds: VolumeDataset): boolean {
+  return !ds.isLabel && layer.tensor === undefined && ds.dtype !== 'rgb24' && ds.dtype !== 'rgba32';
 }
 
 /**

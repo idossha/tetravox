@@ -155,3 +155,31 @@ export async function geomAvailable(page: Page): Promise<boolean> {
 
 export const GEOM_SKIP =
   'tvx-geom §6.3 is still the Phase-0 stub; rebuild with `--features geom` (docs/DECISIONS.md)';
+
+/** A real-data mesh or surface as SimNIBS / nibabel read it: `scripts/refvalues/mesh_refvalues.json`. */
+export interface MeshRef {
+  path: string;
+  bytes: number;
+  nodes: number;
+  tris: number;
+  tets?: number;
+  tri_tags?: Record<string, number>;
+  tet_tags?: Record<string, number>;
+  bbox_min: [number, number, number];
+  bbox_max: [number, number, number];
+  fields?: { name: string; n: number; min: number; max: number }[];
+}
+
+export function meshRef(rel: string): MeshRef {
+  const all = JSON.parse(readFileSync(`${ROOT}/scripts/refvalues/mesh_refvalues.json`, 'utf8')) as {
+    meshes: MeshRef[];
+    surfaces: MeshRef[];
+  };
+  const m = [...all.meshes, ...all.surfaces].find((x) => x.path === rel);
+  if (m === undefined) throw new Error(`mesh_refvalues.json has no ${rel}`);
+  return m;
+}
+
+/** A census as `{ tag: count }` with numeric keys, the shape a `meta.tags` reduction produces. */
+export const census = (r: Record<string, number> | undefined): Record<number, number> =>
+  Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [Number(k), v]));

@@ -39,19 +39,34 @@ export const PRESETS: readonly PresetName[] = [
 /** A scene is either a saved `*.tetravox.json` (§4.6) or a list of files plus a preset. */
 export type JobScene = { path: string } | { files: string[]; preset: PresetName };
 
-export type ViewName = 'axial' | 'coronal' | 'sagittal' | 'view3d';
-export const VIEWS: readonly ViewName[] = ['axial', 'coronal', 'sagittal', 'view3d'];
+export type ViewName = 'axial' | 'coronal' | 'sagittal' | 'view3d' | 'compare-a' | 'compare-b';
+export const VIEWS: readonly ViewName[] = [
+  'axial',
+  'coronal',
+  'sagittal',
+  'view3d',
+  // §4.5's Compare panes (2026-12-12); they exist once `layout: "compare"` has been set.
+  'compare-a',
+  'compare-b',
+];
+/** The panes `set.mode` / `set.show` apply to. */
+export const COMPARE_VIEWS: readonly ViewName[] = ['compare-a', 'compare-b'];
+/** Every 2D view: the panes that can be linked or unlinked (§4.5). */
+const SLICE_VIEWS: readonly ViewName[] = ['axial', 'coronal', 'sagittal', ...COMPARE_VIEWS];
+export const SLICE_MODES = ['sagittal', 'coronal', 'axial'] as const;
 
-export type LayoutName = '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only' | '1+3' | '3d+1';
+export type LayoutName =
+  '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only' | '1+3' | '3d+1' | 'compare';
 export const LAYOUTS: readonly LayoutName[] = [
   '1x1',
   '1x3',
   '1x3-horizontal',
   '2x2',
   '3d-only',
-  // The two layouts directed task 3 added, so a job can ask for the ones the toolbar actually offers.
+  // `1x3`, `1x3-horizontal` and `3d+1` are off the toolbar but still render for a job (§7.5).
   '1+3',
   '3d+1',
+  'compare',
 ];
 
 /** §4.7's `CameraPreset`, as it is spelled in JSON. */
@@ -148,7 +163,20 @@ export interface SetAction {
   radiological?: boolean;
   /** Refit the named view to the scene bounds (§4.7 `resetView`). */
   reset?: boolean;
-  annotations?: IncludeSpec;
+  /** The scene's chrome; `marks: false` hides every mark and measurement, as the `h` key does. */
+  annotations?: IncludeSpec & { marks?: boolean };
+  /** A Compare pane's orientation (§4.5); `view` must be `compare-a` or `compare-b`. */
+  mode?: (typeof SLICE_MODES)[number];
+  /**
+   * The layers a Compare pane shows, and no others; same selectors as `layer`, same `view` rule. An
+   * entry `{ layer, look }` shows it in one of the strip's looks in that pane only (§4.5): `brain`,
+   * `soft-tissue`, `bone`, `bone-mip`, `contrast` or `hot`.
+   */
+  show?: (LayerSelector | { layer: LayerSelector; look?: string })[];
+  /** §4.5: `false` unlinks the 2D `view` at the shared cursor, `true` links it again. */
+  linked?: boolean;
+  /** §4.5: an unlinked 2D `view`'s own point, world RAS mm; unlinks it if it was linked. */
+  viewCursor?: [number, number, number];
 }
 
 /**
@@ -557,7 +585,8 @@ class Errors {
       this.push(path, `must be one of ${allowed.join(', ')}`);
     }
   }
-  include(path: string, value: unknown): void {
+  /** `extra`: keys only a `set`'s scene-wide `annotations` takes (`marks`, the `h` key's switch). */
+  include(path: string, value: unknown, extra: readonly string[] = []): void {
     if (value === undefined) return;
     if (!isBag(value)) {
       this.push(path, 'must be an object');
@@ -570,6 +599,7 @@ class Errors {
       'cornerInfo',
       'scaleBar',
       'orientationCube',
+      ...extra,
     ];
     for (const [key, v] of Object.entries(value)) {
       if (!keys.includes(key))
@@ -844,15 +874,26 @@ function validateAction(
       if (action['patch'] !== undefined && !isBag(action['patch'])) {
         errors.push(`${path}.patch`, 'must be an object of layer properties (§4.4)');
       }
-      const cursor = action['cursor'];
-      if (cursor !== undefined) {
+      for (const key of ['cursor', 'viewCursor']) {
+        const point = action[key];
         if (
-          !Array.isArray(cursor) ||
-          cursor.length !== 3 ||
-          cursor.some((v) => typeof v !== 'number' || !Number.isFinite(v))
+          point !== undefined &&
+          (!Array.isArray(point) ||
+            point.length !== 3 ||
+            point.some((v) => typeof v !== 'number' || !Number.isFinite(v)))
         ) {
-          errors.push(`${path}.cursor`, 'must be three finite numbers [x, y, z] in world RAS mm');
+          errors.push(`${path}.${key}`, 'must be three finite numbers [x, y, z] in world RAS mm');
         }
+      }
+      errors.boolean(`${path}.linked`, action['linked']);
+      if (
+        (action['linked'] !== undefined || action['viewCursor'] !== undefined) &&
+        !SLICE_VIEWS.includes(action['view'] as ViewName)
+      ) {
+        errors.push(`${path}.view`, 'must name a 2D view with `linked` or `viewCursor`');
+      }
+      if (action['linked'] === true && action['viewCursor'] !== undefined) {
+        errors.push(`${path}.linked`, 'cannot be true with `viewCursor`, which unlinks the view');
       }
       errors.enum(`${path}.layout`, action['layout'], LAYOUTS);
       errors.enum(`${path}.camera`, action['camera'], CAMERA_PRESETS);
@@ -871,7 +912,34 @@ function validateAction(
       }
       errors.boolean(`${path}.radiological`, action['radiological']);
       errors.boolean(`${path}.reset`, action['reset']);
-      errors.include(`${path}.annotations`, action['annotations']);
+      errors.include(`${path}.annotations`, action['annotations'], ['marks']);
+      errors.enum(`${path}.mode`, action['mode'], SLICE_MODES);
+      const show = action['show'];
+      const selector = (s: unknown): boolean => typeof s === 'number' || typeof s === 'string';
+      if (
+        show !== undefined &&
+        (!Array.isArray(show) ||
+          show.some(
+            (s) =>
+              !selector(s) &&
+              !(
+                isBag(s) &&
+                selector(s['layer']) &&
+                (s['look'] === undefined || typeof s['look'] === 'string')
+              )
+          ))
+      ) {
+        errors.push(
+          `${path}.show`,
+          'must be an array of layer indices or names, or { "layer": …, "look": "bone" }'
+        );
+      }
+      if (
+        (action['mode'] !== undefined || show !== undefined) &&
+        !COMPARE_VIEWS.includes(action['view'] as ViewName)
+      ) {
+        errors.push(`${path}.view`, 'must be "compare-a" or "compare-b" with `mode` or `show`');
+      }
       if (
         action['patch'] === undefined &&
         action['active'] === undefined &&
@@ -883,7 +951,11 @@ function validateAction(
         action['distance'] === undefined &&
         action['radiological'] === undefined &&
         action['reset'] === undefined &&
-        action['annotations'] === undefined
+        action['annotations'] === undefined &&
+        action['mode'] === undefined &&
+        show === undefined &&
+        action['linked'] === undefined &&
+        action['viewCursor'] === undefined
       ) {
         errors.push(path, 'a `set` with nothing to set does nothing');
       }

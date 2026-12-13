@@ -297,7 +297,7 @@ export function volume_frame(handle: number, vol_index: number, float_linear: bo
 
 export function volume_label_centroids(handle: number, vol_index: number): any;
 
-export function volume_marching_cubes(handle: number, vol_index: number, iso: number, smooth: boolean, on_progress: Function): any;
+export function volume_marching_cubes(handle: number, vol_index: number, iso: number, smooth: boolean, on_progress: Function, max_reduction?: number | null): any;
 
 /**
  * One region of a label volume, isolated at the sample (§6.4, added 2026-08-28 for §4.4's `iso3d`).
@@ -391,7 +391,7 @@ export interface InitOutput {
     readonly tvx_version: () => [number, number];
     readonly volume_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly volume_label_centroids: (a: number, b: number) => [number, number, number];
-    readonly volume_marching_cubes: (a: number, b: number, c: number, d: number, e: any) => [number, number, number];
+    readonly volume_marching_cubes: (a: number, b: number, c: number, d: number, e: any, f: number) => [number, number, number];
     readonly volume_marching_cubes_label: (a: number, b: number, c: number, d: number, e: any) => [number, number, number];
     readonly volume_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly volume_tensor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];

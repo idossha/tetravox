@@ -4,16 +4,12 @@
  *
  * The two files, and what each proves:
  *
- * * `m2m_ernie/T1.nii.gz` — the default level is the volume's **p95**, measured here as
- *   **15991.17** against a max of exactly 65535.0 and a *median of −0.78* `[DATA]`, because a head
- *   volume is mostly background: p95 is a percentile of the whole 256×256×208 grid, so it lands well
- *   up the tissue histogram rather than on the scalp rind. What that produces is a large, centred,
- *   head-shaped shell inside the volume's own bounding box, and that is what is asserted — a
- *   number, not a look. **The brief called this level "scalp-like"; on this volume it is not, and
- *   the honest test says what the level actually gives** rather than asserting a shape the data does
- *   not have. p95 stays the default because the directive fixes it and because it is the level that
- *   reliably finds *something* on an arbitrary scalar volume; a scalp preset would need the
- *   histogram's first tissue mode, which is its own change.
+ * * `m2m_ernie/T1.nii.gz` — the default level is the background split `p2 + 0.1·(p98 − p2)`
+ *   (§4.4, 2026-12-12; it was p95, 15991.17, a level in the white matter's texture), 2034.68 on this
+ *   volume against a max of exactly 65535.0. What that produces is a large, centred, head-shaped
+ *   shell inside the volume's own bounding box, and that is what is asserted — a number, not a look.
+ *   `tvx-geom`'s `the_default_surface_level_of_a_t1_builds_at_full_resolution` pins its cost and
+ *   that it spans the labelled head.
  * * `m2m_ernie/final_tissues.nii.gz` — 0 … 10, 10 unique `[DATA]`, with `final_tissues_LUT.txt`
  *   beside it. Each visible region becomes its own surface at `label − 0.5` **in its LUT colour**,
  *   so isolating compact bone (tag 7 in the SimNIBS tissue numbering `[DATA]`) must paint the pane
@@ -74,7 +70,9 @@ function scan(row: Uint8Array): { first: number; last: number; gaps: number } {
   return { first, last, gaps };
 }
 
-test('T1 at its default level (p95) is a head-shaped shell in the 3D pane', async ({ page }) => {
+test('T1 at its default level (the background split) is a head-shaped shell in the 3D pane', async ({
+  page,
+}) => {
   const errors = await openScene(page);
   const info = await page.evaluate(async (url) => {
     const engine = window.__tvxEngine!;
@@ -95,7 +93,8 @@ test('T1 at its default level (p95) is a head-shaped shell in the 3D pane', asyn
     engine.renderNow();
     return {
       iso: iso3d.iso,
-      p95: ds.stats.percentiles['95'],
+      p2: ds.stats.percentiles['2'],
+      p98: ds.stats.percentiles['98'],
       max: ds.stats.max,
       status: engine.iso3dStatus(layer.id),
       errors: window.__tvxErrors ?? [],
@@ -104,9 +103,9 @@ test('T1 at its default level (p95) is a head-shaped shell in the 3D pane', asyn
 
   expect(errors).toEqual([]);
   expect(info.errors).toEqual([]);
-  // The p95 default, and the trap it avoids: `T1.nii.gz`'s max is exactly 65535.0 `[DATA]`, so a
-  // midpoint default would be 32767.5 — an empty surface.
-  expect(info.iso).toBe(info.p95);
+  // The background split, and the trap it avoids: `T1.nii.gz`'s max is exactly 65535.0 `[DATA]`, so
+  // a midpoint default would be 32767.5 — an empty surface.
+  expect(info.iso).toBeCloseTo(info.p2 + 0.1 * (info.p98 - info.p2), 6);
   expect(info.max).toBeCloseTo(65535, 0);
   expect(info.iso).toBeLessThan(info.max / 4);
   expect(info.status).toEqual({ pending: 0, total: 1 });
@@ -221,7 +220,10 @@ test('golden: iso3d-t1-realdata', async ({ page }) => {
     if (ds.kind !== 'volume') throw new Error('not a volume');
     const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
     const { defaultIso3d } = window.__tvxEngineModule!;
-    engine.updateLayer(layer.id, { showIn3D: false, iso3d: defaultIso3d(ds) });
+    // p95, the default this golden was blessed at (2026-08-28); the default since 2026-12-12 is
+    // asserted analytically above, and the golden pins the rendering, not the level.
+    const iso3d = { ...defaultIso3d(ds), iso: ds.stats.percentiles['95'] };
+    engine.updateLayer(layer.id, { showIn3D: false, iso3d });
     engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
     engine.resetView('view3d');
     engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
@@ -229,4 +231,144 @@ test('golden: iso3d-t1-realdata', async ({ page }) => {
   }, fsUrl(T1));
   expect(errors).toEqual([]);
   await expectGolden(page, 'iso3d-t1-realdata');
+});
+
+/**
+ * How a drag on the **Iso** slider feels on ernie's T1 (2026-12-11): the latency of one level change
+ * and what a two-second drag costs. Numbers are printed, not pinned — they are a property of the
+ * machine — and the assertions are the ones that hold on any machine: every change settles, the
+ * last one wins, and a drag never queues one build per input event.
+ */
+test('T1: an iso drag coalesces and the released level is the one on screen @angle', async ({
+  page,
+}) => {
+  // Worker-side duration of each `marchingCubes`: request posted → its response received.
+  await page.addInitScript(() => {
+    const sent = new Map<number, number>();
+    const took: number[] = [];
+    // `inFlight` at each post (latest-wins posts one at a time, §6.5) and the level of the last one.
+    const mc = { maxInFlight: 0, lastIso: NaN };
+    (window as unknown as { __mcMs: number[] }).__mcMs = took;
+    (window as unknown as { __mc: typeof mc }).__mc = mc;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, ...rest: never[]) {
+      const r = m as { op?: string; id?: number; args?: { iso?: number } };
+      if (r?.op === 'marchingCubes' && typeof r.id === 'number') {
+        sent.set(r.id, performance.now());
+        mc.maxInFlight = Math.max(mc.maxInFlight, sent.size);
+        mc.lastIso = r.args?.iso ?? NaN;
+      }
+      return (post as (this: Worker, m: unknown, ...r: never[]) => void).call(this, m, ...rest);
+    };
+    const desc = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')!;
+    Object.defineProperty(Worker.prototype, 'onmessage', {
+      ...desc,
+      set(this: Worker, fn: ((e: MessageEvent) => void) | null) {
+        desc.set!.call(this, (e: MessageEvent) => {
+          const id = (e.data as { id?: number; phase?: string })?.id;
+          const t =
+            id === undefined || (e.data as { kind?: string }).kind === 'progress'
+              ? undefined
+              : sent.get(id);
+          if (t !== undefined) {
+            took.push(performance.now() - t);
+            sent.delete(id!);
+          }
+          fn?.(e);
+        });
+      },
+    });
+  });
+  const errors = await openScene(page);
+  const info = await page.evaluate(async (url) => {
+    const engine = window.__tvxEngine!;
+    const ds = await engine.addDataset({ kind: 'path', path: url });
+    if (ds.kind !== 'volume') throw new Error('not a volume');
+    const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+    const { defaultIso3d } = window.__tvxEngineModule!;
+    // p95, the level DECISIONS 2026-12-11 measured this drag at, not the default (2026-12-12).
+    const base = { ...defaultIso3d(ds), iso: ds.stats.percentiles['95'] };
+    engine.updateLayer(layer.id, { showIn3D: false, iso3d: base });
+    engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
+    engine.resetView('view3d');
+    engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+    await engine.whenSettled();
+    engine.renderNow();
+    const builds = (): number =>
+      (window.__tvxOps ?? []).filter((o) => o === 'marchingCubes').length;
+    const settle = async (): Promise<void> => {
+      await engine.whenSettled();
+      engine.renderNow();
+      await engine.whenSettled();
+      engine.renderNow();
+    };
+
+    // One change at a time: from the call to the surface being drawn.
+    const single: number[] = [];
+    for (const f of [1.1, 0.9, 1.2]) {
+      const t0 = performance.now();
+      engine.updateLayer(layer.id, { iso3d: { ...base, iso: base.iso * f } });
+      await settle();
+      single.push(performance.now() - t0);
+    }
+
+    // A two-second drag at one input event per 33 ms, the rate a slider fires at.
+    const before = builds();
+    const steps = 60;
+    const t0 = performance.now();
+    // At each step, is anything drawn at the pane centre (the middle of the head)?
+    const gl = (document.querySelector('#gl') as HTMLCanvasElement).getContext('webgl2')!;
+    const px = new Uint8Array(4);
+    let blank = 0;
+    const mc = (window as unknown as { __mc: { maxInFlight: number; lastIso: number } }).__mc;
+    // A step whose level was queued behind a running build, and is replaced by the next step before
+    // it was ever posted: each one is a build saved.
+    let replaced = 0;
+    let queuedAt = -1;
+    let iso = base.iso;
+    for (let i = 0; i < steps; i += 1) {
+      iso = base.iso * (0.6 + (0.8 * i) / (steps - 1));
+      if (queuedAt === builds()) replaced += 1;
+      const posted = builds();
+      engine.updateLayer(layer.id, { iso3d: { ...base, iso } });
+      engine.renderNow();
+      queuedAt = builds() === posted ? posted : -1;
+      gl.readPixels(384, 384, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (Math.max(px[0] ?? 0, px[1] ?? 0, px[2] ?? 0) <= 40) blank += 1;
+      await new Promise((res) => setTimeout(res, 33));
+    }
+    const release = performance.now();
+    await settle();
+    const done = performance.now();
+    return {
+      single,
+      steps,
+      blankSteps: blank,
+      dragBuilds: builds() - before,
+      replaced,
+      maxInFlight: mc.maxInFlight,
+      releasedIso: iso,
+      lastBuiltIso: mc.lastIso,
+      dragMs: release - t0,
+      releaseToSettledMs: done - release,
+      status: engine.iso3dStatus(layer.id),
+      workerMs: (window as unknown as { __mcMs: number[] }).__mcMs.map(Math.round),
+      errors: window.__tvxErrors ?? [],
+    };
+  }, fsUrl(T1));
+  console.log('T1 iso timing', JSON.stringify(info));
+  expect(errors).toEqual([]);
+  expect(info.errors).toEqual([]);
+  expect(info.status).toEqual({ pending: 0, total: 1 });
+  // Every step of the drag shows a surface: the last finished level stays up while the next builds.
+  expect(info.blankSteps).toBe(0);
+  // Latest-wins (§5 rule 6): never two builds at once, never more builds than steps, and every step
+  // that replaced a queued level is a build saved. How many steps do that depends on build time
+  // against step time — on SwiftShader the main thread's software draw per step outlasts a build, so
+  // the queue rarely forms — which is why the count is measured, not assumed.
+  expect(info.maxInFlight).toBe(1);
+  expect(info.dragBuilds).toBeGreaterThan(0);
+  expect(info.dragBuilds).toBeLessThanOrEqual(info.steps - info.replaced);
+  // The level released is the last one built, so it is the one on screen.
+  expect(info.lastBuiltIso).toBe(info.releasedIso);
 });

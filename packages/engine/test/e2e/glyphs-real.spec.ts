@@ -4,7 +4,7 @@
  * `packages/engine/test/fixtures/glyph-ref-ernie.json` is written by
  * `scripts/reference/glyphs.py` — SimNIBS reads the mesh, numpy does the rest — and holds, for every
  * grey-matter tet whose centroid is within 0.05 mm of `z = 40`, its Gmsh element number, its
- * centroid, its `E` vector and |E|. 1,397 elements, and the whole field's magnitude statistics.
+ * centroid, its `E` vector and |E|. 1,399 elements, and the whole field's magnitude statistics.
  *
  * The engine is then asked for exactly that set — `origins: 'volume'`, tet tag 2 alone visible,
  * `onCutPlaneOnly` about a `z = 40` clip plane at 0.05 mm half-thickness, stride 1 — and

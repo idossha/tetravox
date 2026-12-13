@@ -148,7 +148,7 @@ never invents a lookalike.
 | `patch` | A `Partial<Layer>` in the app's own vocabulary ([§4.4]({{ site.baseurl }}/ARCHITECTURE.html)) — `{"colormap": "viridis", "opacity": 0.6}` — passed to `Engine.updateLayer` untouched. |
 | `active` | Make a layer the **active** one, the same selector as `layer`. It is what clicking a row in the layer panel does, and it is invisible to an engine screenshot — it decides which controls a `view: "window"` capture has on screen. |
 | `cursor` | `[x, y, z]` in world RAS millimetres. The slice planes are derived from it (§4.5), so this is how you choose a slice. |
-| `layout` | `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`. |
+| `layout` | `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`, `compare`. `1x3`, `1x3-horizontal` and `3d+1` are no longer on the toolbar but still render for a job; a scene saved in one reopens as `1+3`. `compare` is two independent slice panes, `compare-a` (left) and `compare-b` (right), created sagittal and coronal and showing every layer. |
 | `view` | Which view `camera` / `reset` / `mmPerPx` / `center` / `distance` apply to. Default `view3d`. |
 | `camera` | A 3D camera preset: `"1"`–`"6"`, or `A P L R S I`. |
 | `mmPerPx` | 2D zoom for `view`. Smaller is closer; the scene default is 0.5, which covers 350 mm on a 700 px pane. |
@@ -156,7 +156,57 @@ never invents a lookalike.
 | `distance` | 3D camera distance from its target, millimetres. Default 400 ≈ a 250 mm field of view. |
 | `reset` | Refit `view` to the scene bounds. Note it fits **one** axis of the pane and crops the other, so `mmPerPx` is usually what a figure wants. |
 | `radiological` | Radiological convention on or off. |
-| `annotations` | `colorbar`, `crosshair`, `orientationLabels`, `cornerInfo`, `scaleBar` — the scene's chrome, as opposed to a single screenshot's `include`. |
+| `annotations` | `colorbar`, `crosshair`, `orientationLabels`, `cornerInfo`, `scaleBar`, `orientationCube` — the scene's chrome, as opposed to a single screenshot's `include` — and `marks`: `false` hides every mark and measurement in every pane and in every capture after it, as `h` does in the app (`true` shows them again). Nothing is deleted. |
+| `mode` | With `view: "compare-a"` or `"compare-b"` only: that pane's orientation, `sagittal`, `coronal` or `axial`. |
+| `show` | With `view: "compare-a"` or `"compare-b"` only: the layers that pane shows and no others, by the selectors `layer` takes — `["ct.nii.gz", "electrodes.tsv"]`. Set `layout: "compare"` first; the panes exist from then on. An entry `{ "layer": "ct.nii.gz", "look": "bone" }` shows that scalar volume in one of the Compare strip's looks in that pane only — `brain`, `soft-tissue`, `bone`, `bone-mip` (HU windows), `contrast` or `hot` (from the volume's percentiles); a look the layer cannot take is a warning and the layer is shown in its own look. The first entry **replaces** what the pane showed, as a plain drop does: every other layer and every look in that pane is cleared, a layer hidden in the layer panel is shown, and the pane is framed on the layer (its orientation kept); later entries add on top without moving the view. `mmPerPx` / `center` in the same action apply after this, so a job's own camera wins. A layer added after a pane was given its layers is not shown there. |
+| `linked` | With a 2D `view`: `false` unlinks that pane from the shared cursor at the cursor's current point (after this action's `cursor`), so later `cursor` moves leave it where it is; `true` links it again. |
+| `viewCursor` | With a 2D `view`: `[x, y, z]` world RAS mm, the point that pane cuts through on its own. Unlinks it if it was linked. |
+
+#### Reading a scan from a job: Compare, looks, slab, volume render, surface
+
+Everything the clinical viewing tools set is reachable from `set`: the Compare layout and its panes through
+`layout`, `mode`, `show`, `linked` and `viewCursor`, and the volume editor's settings as a layer `patch`. A
+patch is merged at the **top level only**, so `slab`, `raycast` and `iso3d` are each written out whole; `null`
+turns one off again (`{"raycast": null}`).
+
+One CT in a brain window on the left and a bone window on the right, the right pane held on its own slice:
+
+```json
+{ "version": 1,
+  "scene": { "files": ["CT_Philips.nii.gz"], "preset": "plain" },
+  "actions": [
+    { "type": "set", "layout": "compare", "cursor": [6, -10, 10] },
+    { "type": "set", "view": "compare-a", "mode": "axial",
+      "show": [{ "layer": "CT_Philips.nii.gz", "look": "brain" }] },
+    { "type": "set", "view": "compare-b", "mode": "coronal",
+      "show": [{ "layer": "CT_Philips.nii.gz", "look": "bone-mip" }] },
+    { "type": "set", "view": "compare-b", "linked": false },
+    { "type": "screenshot", "out": "compare", "view": "grid" }
+  ] }
+```
+
+The volume editor's 2D and 3D parts, in the app's own vocabulary (§4.4):
+
+| Patch | What the app calls it |
+|---|---|
+| `{"scale": {"kind": "linear", "lo": 0, "hi": 80}}` | the slice window; this is the **Brain** CT preset (W 80 L 40). Bone is `-800`…`2000`, Soft tissue `-160`…`240` |
+| `{"slab": {"mode": "max", "thicknessMm": 10}}` | **Thickness** ▸ MIP over 10 mm; `"min"` is MinIP, `"mean"` is Mean |
+| `{"raycast": {"mode": "mip"}}` | **Volume render** ▸ MIP, coloured through the slice window |
+| `{"raycast": {"mode": "composite", "scale": {"kind": "linear", "lo": 150, "hi": 1500}, "opacity": {"lo": 200, "hi": 1000, "max": 0.2}}}` | **Volume render** ▸ Translucent with the **Bone (CT)** look: its own window (`scale`) and opacity ramp (`opacity`, `max` is per millimetre). Skin is window `-300`…`300`, ramp `-300`…`-100` at 0.5; Metal is `2000`…`3071`, ramp `2000`…`2500` at 1 |
+| `{"iso3d": {"enabled": true, "iso": 300, "color": [0.95, 0.92, 0.85, 1], "opacity": 1, "smooth": true, "faceMode": "cull"}}` | **Surface** at 300 HU, every field given. A level past the triangle cap is built over a coarser grid, as in the app |
+
+```json
+{ "type": "set", "layer": "CT_Philips.nii.gz",
+  "patch": { "scale": { "kind": "linear", "lo": 0, "hi": 80 },
+             "slab": { "mode": "max", "thicknessMm": 10 },
+             "raycast": { "mode": "composite",
+                          "scale": { "kind": "linear", "lo": 150, "hi": 1500 },
+                          "opacity": { "lo": 200, "hi": 1000, "max": 0.2 } } } }
+```
+
+Marks — arrows, pen strokes and lassos — cannot be drawn by a job. They are scene state (§4.6's `marks`), so a
+job that needs them opens a scene that carries them (`scene.path`), and `set { "annotations": { "marks": false } }`
+hides them. `docs/screenshots/2026-08-29/jobs/feat-annotations.json` is one such job.
 
 #### `screenshot` — one PNG
 
@@ -169,7 +219,7 @@ never invents a lookalike.
 | `dpi` | — | Written to the PNG's `pHYs` chunk. |
 | `background` | `scene` | `scene`, `white`, `black`, or `transparent`. `black` is the imaging-convention canvas for a plate that will sit on a black page. |
 | `autoTrim` | `false` | Crop the border away. |
-| `include` | see below | `colorbar`, `orientationLabels`, `crosshair`, `cornerInfo`, `scaleBar`. Defaults: colour bar, orientation labels and corner info **on**, crosshair and scale bar off. The `RAD`/`NEU` badge is never optional (§8) — a screenshot that could drop it would be a laterality hazard the moment it left the application. |
+| `include` | see below | `colorbar`, `orientationLabels`, `crosshair`, `cornerInfo`, `scaleBar`, `orientationCube`. Defaults: colour bar, orientation labels and corner info **on**, crosshair, scale bar and orientation cube off. The `RAD`/`NEU` badge is never optional (§8) — a screenshot that could drop it would be a laterality hazard the moment it left the application. |
 
 | `figure` | — | With `view: "figure"`: `panels` (view ids, default every pane of the layout, in reading order), `columns` (`0` = auto: 4 → 2×2, 3 → 2+1), `gutterMm` (2), `labels` (`upper` A/B/C · `lower` · `none`), `labelPt` (10), `background` (`white` page or `transparent`). Each panel is its own capture at `width`/`dpi` — so each keeps its own colour bar, letters and scale bar — and the page's `pHYs` carries `dpi`. |
 
@@ -190,7 +240,7 @@ A publication figure in one action — every pane at 85 mm (1004 px at 300 dpi) 
 
 | Key | Meaning |
 |---|---|
-| `view` | `axial`, `coronal` or `sagittal`. (`view3d` is refused, and points you at `orbit`.) |
+| `view` | `axial`, `coronal` or `sagittal`. (`view3d` is refused, and points you at `orbit`; a Compare pane is refused too.) |
 | `out` | Base name under `--out`. Frames are `<out>-0000.png`, zero-padded so they sort. |
 | `from` / `to` | Millimetres along the view's normal, world RAS. Both default to the scene's extent along that axis, inset 5 %. The default is a survey, not a figure: a T1's box is 255 mm around a 180 mm head, so a default sweep spends its first frames below the chin. |
 | `step` \| `count` | Millimetres per frame, **or** a frame count with both ends inclusive. Not both. |
@@ -512,6 +562,11 @@ a batch over twenty subjects can print a table and produce no files at all. The 
 — they build a document and never import the extension — so they install and run on a machine whose
 build does not carry it; the app is what refuses such a job, by name, before it opens a window.
 
+`set(show=[...])` takes a layer selector, `(layer, look)` or `{"layer": ..., "look": ...}`; the looks are
+`tetravox.job.LOOKS`, and an unknown one, a bad `mode`, or `linked=True` with `view_cursor` is a `JobError`
+before any app launches. `annotations={"marks": False}` hides marks and measurements. Every capture method
+takes `orientation_cube=`.
+
 Python's parameter names differ from the JSON in exactly three places, all forced: `sweep(start=, stop=)`
 and `tween(start=)` for `from` (a keyword), `sweep(stop=)` for `to`, and `mm_per_px` for `mmPerPx`
 (snake case). `sequence`, `gif` and the `include` flags (`colorbar=`, `crosshair=`, …) are on all
@@ -594,7 +649,7 @@ path *is* the user naming it.
 | `packages/app/src/renderer/src/automation/frames.test.ts` | Sweep offsets and orbit quaternions, checked by rotating vectors rather than by comparing components; the tween's easing curves, its numeric interpolation, and the deep merge that keeps a nested layer field intact. |
 | `packages/app/src/renderer/src/automation/presets.test.ts` | The presets, over datasets with known distributions. |
 | `packages/app/e2e/automation-realdata.spec.ts` | The whole thing, offscreen, on ernie: a screenshot job, a 10-frame sweep, a 12-frame orbit, the field-over-anatomy preset, and a `window.panels` + `view: "window"` capture asserted to differ from the same scene's `grid` — the images are the requested size, are not blank, and **differ frame to frame**. Skips when `TETRAVOX_TESTDATA` is unset. |
-| `python/tests/test_client.py` | The client's documents, and one example end to end against a dev build. Skips when either is missing. |
+| `python/tests/test_client.py` | The client's documents, and one example end to end against a dev build. Skips when either is missing. `tests/fixtures/clinical-viewing.job.json` is a hand-written job the client must reproduce exactly and `job.test.ts` must accept. |
 | `python/tests/test_modules.py` | `Job.module`, the typed sEEG wrappers and `JobResult.results()` — documents only, so they run with no app and no extension in the build. |
 | `packages/app/e2e/module-job.spec.ts` | A `--job` launch that activates an extension and runs its operation, asserted through `job-result.json` and the scene it saved. The `tetravox.hello` half runs everywhere (the data is `testdata/`); the sEEG half is gated on `TETRAVOX_SEEG_FIXTURE`, which names a built extension to stage. |
 

@@ -197,10 +197,10 @@ describe('the §13.5 key pool', () => {
           altKey: false,
           editable: false,
         });
-        // `Shift+Delete` / `Shift+Backspace` are `removeLastMeasurement` in the core map, so a module
+        // `Shift+Delete` / `Shift+Backspace` are `removeLastAnnotation` in the core map, so a module
         // may bind the **plain** key only. That is the one asymmetry, and it is asserted, not hidden.
         if ((key === 'Delete' || key === 'Backspace') && shiftKey) {
-          expect(command).toEqual({ kind: 'removeLastMeasurement' });
+          expect(command).toEqual({ kind: 'removeLastAnnotation' });
           continue;
         }
         expect(command).toBeNull();

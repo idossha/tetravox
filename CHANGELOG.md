@@ -8,7 +8,137 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Unlink a pane to keep it where it is.** Every slice pane — sagittal, coronal, axial and both Compare panes —
+  now has a small chain-link button in its top-left corner (in Compare, beside the orientation picker). Click it,
+  or press **k** for the active pane, and that pane keeps its own position: clicking, scrolling, the arrow keys and
+  a typed coordinate in it move only that pane, while moving the crosshair anywhere else leaves it alone — handy
+  for holding one slice of a CT while you hunt through the MRI beside it. An unlinked pane's button turns amber
+  and says **Unlinked**, and the coordinate box shows that pane's own position while it is active. Click again or
+  press **k** to link it back to the shared crosshair; **Shift+K** links every pane. Measurements and annotations
+  drawn in an unlinked pane land where you clicked in it. Panes start linked, so nothing changes until you use
+  it; the 3D view always shows the shared crosshair. The setting is saved with the scene (an older Tetravox opens
+  every pane linked), and jobs can set it with `linked` and `viewCursor`.
+
+- **Compare two things side by side.** The toolbar's new **Compare** layout shows two slice panes, each with its
+  own orientation (pick sagittal, coronal or axial in the pane's corner) and its own layers — for example a
+  sagittal CT on the left and a coronal MRI on the right. A strip above the panes shows one picture of every
+  open layer, all the same size, each framed on what the layer shows — a scan's anatomy, an electrode net's
+  points — and drawn alone and fully opaque, so a hidden or see-through layer still has a clear picture. Drag one onto a pane to show that layer alone there: the pane zooms to fit it and keeps its
+  orientation. Hold **Shift** while dropping to add it on top (CT plus electrodes) without moving the view; an
+  added scan gets its own opacity slider in that pane's header. While you drag, the pane says **Replace** or,
+  with Shift, **Add**. From the keyboard, focus a picture and press **1** or **2** for the left or right pane,
+  **Shift+1** / **Shift+2** to add. Each pane is numbered, the active one is outlined, and pictures of layers a
+  pane shows carry that pane's number. Dropping a layer you had hidden shows it again, and a layer you open later
+  stays out of a pane until you put it there; a scan's 3D surface is shown only where the scan is. Zoom and pan
+  stay per pane and the crosshair is shared. The other layouts, the **x** key and the slice panes you already had
+  are unchanged. A scene saved in Compare reopens in Compare; an older Tetravox opens it as 2×2.
+  Jobs can drive it with `layout: "compare"` and a pane's `mode` and `show`.
+- **Ready-made looks in Compare: one CT as Bone on the left and Soft tissue on the right.** Hover a scan's
+  picture in the Compare strip, or click its **Looks ▾**, to see the same scan already set up — **CT windows**
+  (**Brain**, **Soft tissue**, **Bone** and **Bone MIP**, where electrode shafts read as lines) and **Auto
+  windows** (**Contrast** and **Hot spots**), the row that suits the scan first, so a CT cropped to the head still
+  gets the CT ones. Drag one onto a pane (or focus it and press **1** / **2**) and that pane shows the scan that
+  way, while the other pane and the layer itself stay as they were. Each pane also has a **Look** menu in its
+  corner, and in Compare the number keys pick from the active pane's menu (**0** is the scan's own look). The
+  pane's header says which look it shows; its **×**, or dropping the scan's own picture, goes back. A right-drag in that pane fine-tunes the look; the layer panel
+  keeps editing the scan's own window and says when a pane shows another. Saved with the scene (an older Tetravox
+  shows every pane in the scan's own look); jobs can ask for a look with `show: [{ "layer": …, "look": "bone" }]`.
+- **See a volume as a volume in the 3D view.** A scan's **3D** part now has **Volume render**. Its **MIP** mode
+  shows, at each point, the brightest voxel behind it — a maximum-intensity projection, as used for vessels, bone
+  and contrast; **Translucent** builds the volume up like fog through a **Density** of its own. Pick a **Look** —
+  **Bone**, **Skin** or **Metal** for a CT, or **Auto** for anything else — and the render gets its own window and
+  see-through ramp in one click, so the slices can stay on a brain window while the 3D view shows the skull, and an
+  electrode surface can sit inside it on the same layer. Without a look the render uses the slices' window, as
+  before, and **Look ▸ Slice window** goes back to it after a look. The exact numbers are under the 3D part's **Advanced**. **Clear background** keeps the dark padding out of it. Meshes,
+  electrodes and 3D surfaces inside the volume hide what is behind them; a see-through mesh in front of the volume
+  is still drawn under it. **Click the render to move the crosshair there**, as on a surface: in MIP to the
+  brightest point under the pointer, in Translucent to where the picture becomes solid (where half of what you see
+  has built up). A surface in front of the render wins the click. Label volumes are not offered it.
+  The setting is saved with the scene and a `--job` file's `set` patch can write it (`raycast` with its `mode`,
+  `scale` and `opacity`).
+- **Click the 3D view to bring the slices there.** A single click on a surface, a volume's 3D surface or a slice
+  plane in the 3D pane now puts the crosshair on that point, and the sagittal, coronal and axial panes re-cut
+  through it. A slice pane where the point would be out of view pans to put it in the middle, at the zoom you had; a pane that already shows it does not move. Clicking inside a slice pane
+  still moves only the crosshair, never the image. Before, only a double-click did this, and clicking a volume's 3D surface did nothing at all. A drag
+  still orbits, a click on empty space changes nothing, and measure mode and extension tools take the click
+  first, as before. The crosshair shows in the 3D pane as two lines across the pane, like the slice panes' crosshair,
+  and moves with them; **c** or the toolbar's crosshair button hides and shows them all.
+- **CT window presets.** Every scan's **Presets** menu offers Brain, Subdural, Stroke, Soft tissue and Bone windows
+  beside the percentile presets — listed first on a CT with air, and still there on a cropped or masked CT that has
+  none. Nothing is applied on its own when a file opens. Every volume shows its window as `W <width> L <level>`.
+- **Draw on the slices: arrows with labels, a pen and a lasso.** The toolbar's **Annotate ▾** menu has three new
+  tools — **Arrow + label** (`w`), **Pen** (`b`) and **Lasso** (`l`). Drag in a slice pane to draw; an arrow then
+  asks for a label (Enter keeps it, Esc drops the arrow), and a lasso shows the area it encloses in mm². Marks show
+  on the slice they were drawn on and always in the 3D view, appear in screenshots, are listed under **Marks** in the
+  right panel with a delete button each, and are saved with the scene. **Annotate ▸ Clear all…** deletes every mark
+  and measurement after asking. Press **e** to turn drawing on or off with the tool you used last — the
+  **Annotate** button fills in and shows the tool while it is on — and **h** to hide or show every mark and
+  measurement (hidden ones also stay out of screenshots, and the button shows a crossed-out eye). With no tool on,
+  click a mark or measurement, or its row in the right panel, to select it, and **Delete** removes it;
+  **Shift+Delete** removes the newest one, mark or measurement. Scenes without marks open and save exactly as before; an older Tetravox opens a
+  scene with marks but does not show them.
+- **Thick-slab MIP, MinIP and mean in the slice panes.** A volume's **2D** part has a **Thickness** row: pick MIP to follow
+  vessels or electrode shafts through several millimetres, MinIP for dark veins and airways, or Mean to quiet
+  noise, and set the thickness in mm, centred on the slice. The thickness runs from one voxel up to 63 voxels; the
+  field shows that ceiling. The 3D view's slice planes show the same slab. The info panel still reads the voxel
+  under the crosshair, and while a slab is on it says so beside the value. Off is the plain slice, exactly as
+  before; label volumes and tensor views have no slab. A slab is saved with the scene and can be set from a
+  `--job` file's `set` patch (`"slab": { "mode": "max", "thicknessMm": 10 }`).
+
+- **Jobs and the Python client reach the new viewing tools.** A `--job` file's `set` can now hide every mark
+  and measurement with `"annotations": { "marks": false }`, as the **h** key does. The Python client's
+  `set(show=[...])` takes `("ct.nii.gz", "bone")` to show a volume in one of the Compare looks in that pane,
+  checks the look and the pane's `mode` before the app launches, and every capture method takes
+  `orientation_cube=`. `docs/AUTOMATION.md` shows the slab, volume render and surface as `set` patches. Jobs
+  written before are unchanged.
+
+### Changed
+
+- **A scan's panel is one panel with a 2D part and a 3D part.** **2D** is everything about the slice panes — the
+  colormap, the histogram, one **Presets** menu, the `W … L …` readout and **Thickness**, picked with one press
+  (Off, MIP, MinIP, Mean). **3D** has three switches — **Slice planes**, **Surface** and **Volume render** — each
+  with a one-line hint and its few settings right under it while it is on; the render's **Mode** is a one-press
+  MIP / Translucent choice. The surface and the render both say that clicking them sets the crosshair. The settings
+  you rarely touch sit behind one **Advanced** per part: Clear background, Sampling and Threshold for 2D, the
+  render's exact Range and Ramp for 3D. When the Surface is on under a MIP render, which draws over it, the Surface
+  says so and **Show both** switches the render to Translucent so the surface shows inside it. No two settings
+  share a name: the surface has **Opacity**, the render has **Density**. Label volumes keep Labels (now Fill /
+  Outline / Both in one press), Outline and the region list, and 4D volumes keep their frame stepper. Nothing about
+  the pictures or saved scenes changes.
+
+- **The viewing panes are black by default.** The area around an image used to be dark graphite; it is now black,
+  as on a radiology workstation, in both the light and the dark theme, and the bundled sample scenes open that
+  way too. A scene you saved earlier keeps the background it was saved with.
+
+- **Measure is now in the toolbar's Annotate menu.** The `Measure` button became **Annotate ▾**; pick
+  **Distance / angle** to measure, exactly as before. While measuring, the button reads **Measure ▾**. The `m` key
+  and `Esc` work as they did, and the toolbar is no taller.
+
+### Fixed
+
+- Reopening a scene and saving it again keeps its files in the same order. They used to be listed in
+  whichever order they finished loading.
+- **Dragging the 3D surface's Iso slider keeps the surface on screen.** The 3D view used to go empty for the whole
+  drag and only showed the surface about a second after you let go. It now shows the last finished surface while
+  the next one builds, and each surface builds about 20 % faster. Memory from the levels you dragged through is
+  released, where before it stayed until the file was closed. Colour and opacity changes still apply at once, and
+  saved scenes open as before.
+- **A CT's 3D surface no longer crashes the file at some Iso levels.** Levels in a CT's noise (around −1000 HU and
+  0 HU) used to stop the file's loader with "The loader crashed", leave "building 0%" on screen for good, and make
+  the rest of that file stop updating. Such a level is now built at a coarser resolution, or declined in a line
+  under the controls (next entry); the last surface stays and the file keeps working. Surfaces on a large CT also build several times
+  faster and with a third of the memory: the skin of a 512 × 512 × 282 CT takes about a second instead of ten or
+  more. Surfaces look the same as before.
+- **Turning on a scan's Surface shows the head, and never just an error.** On a T1 MRI or a CT, **3D ▸ Surface**
+  now starts at the outer boundary of what was scanned — skin against air — instead of a level inside the brain,
+  so the first thing you see is the head you can click on. Where a level would need more triangles than can be
+  built (a fine 0.5 mm scan, or a level inside image noise), the surface is built at a coarser resolution instead
+  of failing, and a quiet line under the controls says **Simplified 2×** (or 3×, …). If a level still cannot be
+  built, that line says so in place of the old pop-up message, and **Use suggested level** puts the level back on
+  the scan's boundary in one click. A level you set yourself, or one saved in a scene, is kept. Standalone
+  isosurface layers behave as before.
 
 ## [0.8.2] - 2026-11-07
 

@@ -19,6 +19,7 @@ import type { ArraySummary } from './fixtures';
 import {
   GEOM_SKIP,
   REAL_DATA,
+  meshRef,
   call,
   fixtureUrl,
   fsUrl,
@@ -202,41 +203,46 @@ test.describe('real data', () => {
       format: 'auto',
     });
     const meta = load.result?.meta as { handle: number; nTets: number; nTris: number };
-    expect(meta.nTets).toBe(4_722_625);
-    expect(meta.nTris).toBe(1_177_213);
+    const ref = meshRef('m2m_ernie/ernie.msh');
+    expect(meta.nTets).toBe(ref.tets);
+    expect(meta.nTris).toBe(ref.tris);
 
     // Every tet, 1 in 64: the density knob a 4.7 M-element glyph layer actually uses.
     const strided = await must(page, 'meshCentroids', { handle: meta.handle, stride: 64 });
     const owners = strided.result?.ownerTet as ArraySummary;
     expect(owners.length).toBe(expectedCount(meta.nTets, 64));
-    // §6.2's identity rule on this file: tets are elements 1,177,214 … 5,899,838.
+    // §6.2's identity rule on this file: tets are the elements after the triangles.
     expect(owners.min).toBeGreaterThanOrEqual(meta.nTris + 1);
-    expect(owners.max).toBeLessThanOrEqual(5_899_838);
+    expect(owners.max).toBeLessThanOrEqual(meta.nTris + meta.nTets);
 
-    // Centroids are convex combinations of nodes, so they sit inside AGENTS.md's node bbox.
+    // Centroids are convex combinations of nodes, so they sit inside SimNIBS's node bbox.
     const positions = strided.result?.positions as ArraySummary;
     expect(positions.length).toBe(3 * owners.length);
-    expect(positions.min).toBeGreaterThan(-128.860_524);
-    expect(positions.max).toBeLessThan(136.157_041);
+    expect(positions.min).toBeGreaterThan(Math.min(...ref.bbox_min) - 1e-6);
+    expect(positions.max).toBeLessThan(Math.max(...ref.bbox_max) + 1e-6);
     expect(positions.nonFinite).toBe(0);
 
-    // AGENTS.md's per-tag census: tag 2 (GM) has 1,340,029 tets, and `tags` filters before
-    // `stride`, so a 1-in-64 sample of GM is ceil(1,340,029 / 64) origins — not 1/64 of the whole
+    // The per-tag census (`mesh_refvalues.json`): `tags` filters before
+    // `stride`, so a 1-in-64 sample of GM is ceil(GM tets / 64) origins — not 1/64 of the whole
     // mesh intersected with GM, which would be ~20,900 by luck and 0 for a rare tag.
     const gm = await must(page, 'meshCentroids', {
       handle: meta.handle,
       stride: 64,
       tags: [2],
     });
-    expect((gm.result?.ownerTet as ArraySummary).length).toBe(expectedCount(1_340_029, 64));
+    expect((gm.result?.ownerTet as ArraySummary).length).toBe(
+      expectedCount(ref.tet_tags!['2']!, 64)
+    );
 
-    // Muscle is 4,400 tets — 0.09 % of the mesh — and still gets 69 origins at stride 64.
+    // Muscle is ~0.1 % of the mesh and still gets its share of origins at stride 64.
     const muscle = await must(page, 'meshCentroids', {
       handle: meta.handle,
       stride: 64,
       tags: [10],
     });
-    expect((muscle.result?.ownerTet as ArraySummary).length).toBe(expectedCount(4_400, 64));
+    expect((muscle.result?.ownerTet as ArraySummary).length).toBe(
+      expectedCount(ref.tet_tags!['10']!, 64)
+    );
   });
 
   test('ernie.msh: `locate` finds each sampled origin in the tet it names', async ({ page }) => {
@@ -288,7 +294,9 @@ test.describe('real data', () => {
       nTris: number;
       fields: Array<{ name: string; source: string; ncomp: number; n: number }>;
     };
-    expect(meta.nTets).toBe(4_723_120);
+    expect(meta.nTets).toBe(
+      meshRef('Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh').tets
+    );
     const e = meta.fields.find((f) => f.name === 'E');
     expect(e).toMatchObject({ source: 'elm', ncomp: 3 });
     // n = 5,900,498 = every element, tris and tets together — which is exactly why a glyph needs

@@ -149,7 +149,7 @@ const CHROME = {
     crosshair: '#c9a15e',
     accent: '#93aae2',
     accentStrong: '#b7c7ef',
-    background: '#0f1116',
+    background: '#000000',
   },
   light: {
     text: '#1a1d23',
@@ -165,7 +165,7 @@ const CHROME = {
  * The `Engine.setTheme` patch for a theme.
  *
  * `background` is included on purpose, and it is the field that carries the per-theme pane option:
- * `paneBackground: 'dark'` sends the graphite clear colour in **both** themes, which is what keeps a
+ * `paneBackground: 'dark'` sends the black clear colour in **both** themes, which is what keeps a
  * light-theme window's viewport a viewport.
  */
 export function overlayPalette(theme: ThemeName): {

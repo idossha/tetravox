@@ -29,12 +29,13 @@ import type { Page, Locator } from '@playwright/test';
 export const CHROME_PAD = 4;
 export const CHROME_LINE_H = GLYPH_H + 3;
 
-/** Every character the chrome can draw, transcribed from `font.ts`'s `CHARS`. */
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:-+/()';
+/** Every character the chrome can draw, transcribed from `font.ts`'s `CHARS` (exact text included, 2026-12-12). */
+const ALPHABET =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:-+/()^abcdefghijklmnopqrstuvwxyz_?!<>=%#'";
 
 const ATLAS = buildAtlas();
 const CHAR_OF_CELL = new Map<number, string>();
-for (const ch of ALPHABET) CHAR_OF_CELL.set(cellOf(ch), ch);
+for (const ch of ALPHABET) CHAR_OF_CELL.set(cellOf(ch, true), ch);
 
 /** The 35 on/off bits of one atlas cell, row-major from the glyph's top-left. */
 function glyphBits(cell: number): boolean[] {

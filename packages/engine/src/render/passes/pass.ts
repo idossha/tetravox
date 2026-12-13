@@ -22,8 +22,18 @@
 import type { DerivedStore } from '../../derived/store';
 import type { GpuStore } from '../gpu';
 import type { DrawItem, LayerRuntime, PickItem } from '../../layers/runtime';
-import { pickableIn } from '../../layers/runtime';
-import type { LayerId, mat4, Scene, vec3, View, ViewId } from '../../scene/types';
+import { pickableIn, visibleIn } from '../../layers/runtime';
+import type {
+  AnnotationRef,
+  Layer,
+  LayerId,
+  Mark,
+  mat4,
+  Scene,
+  vec3,
+  View,
+  ViewId,
+} from '../../scene/types';
 import type { ViewportRect } from '../../view/layout';
 import type { GizmoSpec } from '../../overlay/gizmo';
 import type { OverlayTheme } from '../../overlay/theme';
@@ -41,8 +51,7 @@ export interface DrawInput {
    * They are keyed by the **owning** layer's id and draw immediately above it, so §7.2's passes see
    * them in the same bottom→top order as everything else. They are deliberately *not* in
    * `scene.layers`: nothing but the volume layer that derived them may edit them, they carry no row
-   * in §8's layer panel, and `collectPickItems` never reaches them (§7.2.3 keeps isosurfaces out of
-   * the pick target anyway).
+   * in §8's layer panel, and `collectPickItems` reports a hit on one as the owning layer (§7.2.3).
    */
   ownedRuntimes?: ReadonlyMap<LayerId, readonly LayerRuntime[]>;
   /** Device pixels of the whole canvas. */
@@ -51,6 +60,11 @@ export interface DrawInput {
   activeViewId: ViewId | null;
   /** Bitmap-font magnification; 1 at DPR 1. */
   uiScale: number;
+  /**
+   * §8 (2026-12-12): device px at the top of every pane the host's pane header covers — a Compare
+   * pane's. The right-hand colour bars start below it. Absent is 0.
+   */
+  paneHeaderPx?: number;
   /** Chrome is skipped entirely when `annotations` says so; the badge is never optional (§8). */
   showChrome: boolean;
   /**
@@ -137,6 +151,15 @@ export interface DrawInput {
    */
   pointSelection?: { layerId: LayerId; index: number } | null;
   pointHot?: { layerId: LayerId; index: number } | null;
+  /** The mark being drawn (2026-12-12; appended). Frame state, never `Scene`, as `measureDraft` is. */
+  markDraft?: { kind: Mark['kind']; points: readonly vec3[] } | null;
+  /**
+   * §4.7's `layerThumbnail` is drawing (2026-12-12): no badge, no marks, measurements or rings. A
+   * thumbnail is a picture of one layer, never a pane, so the pane chrome §8 requires is not on it.
+   */
+  thumbnail?: boolean;
+  /** The selected mark or measurement, drawn in `OverlayTheme.select` (2026-12-12). */
+  annotationSelection?: AnnotationRef | null;
 }
 
 /** The derived pass's half of a frame. See `src/derived/store.ts`. */
@@ -156,7 +179,7 @@ export interface PassContext {
   input: DrawInput;
 }
 
-export type PassName = 'slice' | 'mesh' | 'overlay' | 'pick' | 'derived' | 'tracts';
+export type PassName = 'slice' | 'mesh' | 'overlay' | 'pick' | 'derived' | 'tracts' | 'raycast';
 
 export interface Pass {
   readonly name: PassName;
@@ -178,11 +201,26 @@ export function collectDrawItems(input: DrawInput, view: View): DrawItem[] {
   const out: DrawItem[] = [];
   for (const layer of input.scene.layers) {
     const runtime = input.runtimes.get(layer.id);
-    if (runtime !== undefined) out.push(...runtime.drawItems(view));
+    if (runtime !== undefined)
+      for (const item of runtime.drawItems(view)) out.push(asIn(item, layer));
+    // A volume's own 3D surfaces are hidden with it in a pane that hides it: a Compare thumbnail of
+    // another layer drew them (2026-12-12).
     const owned = input.ownedRuntimes?.get(layer.id);
-    if (owned !== undefined) for (const rt of owned) out.push(...rt.drawItems(view));
+    if (owned !== undefined && visibleIn(layer, view))
+      for (const rt of owned) out.push(...rt.drawItems(view));
   }
   return out;
+}
+
+/**
+ * A volume's item carries the layer as `scene.layers` holds it for this pane, which differs from the
+ * runtime's only under a pane's `layerDisplay` (§4.5, `renderer.ts`'s `paneInput`). Other kinds pass
+ * through: a surface's items carry the mesh layer it is projected onto, never the scene's object.
+ */
+function asIn<T extends { layer: Layer }>(item: T, layer: Layer): T {
+  return item.layer === layer || layer.kind !== 'volume' || item.layer.id !== layer.id
+    ? item
+    : ({ ...item, layer } as T);
 }
 
 /**
@@ -197,11 +235,16 @@ export function collectPickItems(
 ): { item: PickItem; layerIndex: number }[] {
   const out: { item: PickItem; layerIndex: number }[] = [];
   input.scene.layers.forEach((layer, layerIndex) => {
-    // §7.2.3: "Pick only layers with `visible && pickable && opacity >= pickOpacityMin`."
-    if (!pickableIn(layer)) return;
+    // §7.2.3: "Pick only layers with `visible && pickable && opacity >= pickOpacityMin`" — and
+    // shown in this pane, so a Compare pane never answers with a layer it hides (2026-12-12).
+    if (!pickableIn(layer) || !visibleIn(layer, view)) return;
     const runtime = input.runtimes.get(layer.id);
-    if (runtime === undefined) return;
-    for (const item of runtime.pickItems(view)) out.push({ item, layerIndex });
+    if (runtime !== undefined)
+      for (const item of runtime.pickItems(view)) out.push({ item: asIn(item, layer), layerIndex });
+    // A volume's own 3D surfaces answer as that volume (§7.2.3, 2026-12-11).
+    const owned = input.ownedRuntimes?.get(layer.id);
+    if (owned !== undefined)
+      for (const rt of owned) for (const item of rt.pickItems(view)) out.push({ item, layerIndex });
   });
   return out;
 }

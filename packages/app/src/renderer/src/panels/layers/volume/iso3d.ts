@@ -13,8 +13,8 @@
  * §8 histogram widget already draws, which also means the slider and the histogram under it agree.
  */
 
-import type { VolumeDataset, VolumeIso3d, VolumeLayer } from '@tetravox/engine';
-import { defaultIso3d } from '@tetravox/engine';
+import type { Iso3dStatus, VolumeDataset, VolumeIso3d, VolumeLayer } from '@tetravox/engine';
+import { defaultIso3d, iso3dSuggestedLevel } from '@tetravox/engine';
 
 export interface Iso3dRange {
   lo: number;
@@ -51,7 +51,8 @@ export function effectiveIso3d(layer: VolumeLayer, ds: VolumeDataset): VolumeIso
 /**
  * The **3D surface** switch.
  *
- * Turning it on for the first time seeds `defaultIso3d(ds)` — p95 for a scalar volume; turning it on
+ * Turning it on for the first time seeds `defaultIso3d(ds)` — the object's outer boundary for a
+ * scalar volume (`iso3dSuggestedLevel`); turning it on
  * again later keeps whatever the user had set, because the block is still on the layer with
  * `enabled: false`. Turning it off keeps the settings for the same reason.
  */
@@ -74,9 +75,55 @@ export function patchIso3d(
   return { iso3d: { ...effectiveIso3d(layer, ds), ...patch, smooth: true, faceMode: 'both' } };
 }
 
+/** **Use suggested level**: the level the switch would turn on at (§4.4, 2026-12-12). */
+export function suggestedIso3d(layer: VolumeLayer, ds: VolumeDataset): Partial<VolumeLayer> {
+  return patchIso3d(layer, ds, { iso: iso3dSuggestedLevel(ds.stats) });
+}
+
+export interface Iso3dNote {
+  kind: 'reduced' | 'refused';
+  text: string;
+  /** Offer **Use suggested level**: the layer is not already at it. */
+  suggest: boolean;
+}
+
+/**
+ * The quiet line under the Surface controls (§4.4, 2026-12-12): the surface on screen was built over
+ * a coarser grid, or the level asked for has none. `null` when there is nothing to say.
+ */
+export function iso3dNote(
+  ds: VolumeDataset,
+  spec: VolumeIso3d,
+  status: Iso3dStatus | undefined
+): Iso3dNote | null {
+  if (!spec.enabled || status === undefined) return null;
+  const suggest = !ds.isLabel && spec.iso !== iso3dSuggestedLevel(ds.stats);
+  if (status.refused !== undefined) {
+    return {
+      kind: 'refused',
+      text: 'No surface at this level: it runs through image noise, too many triangles even simplified.',
+      suggest,
+    };
+  }
+  if (status.reduction !== undefined && status.reduction > 1) {
+    return {
+      kind: 'reduced',
+      text: `Simplified ${status.reduction}× — at full detail this level is too many triangles (image noise or fine texture).`,
+      suggest,
+    };
+  }
+  return null;
+}
+
 /** How the block summarises itself in the editor: the level, or the region count for labels. */
-export function iso3dSummary(ds: VolumeDataset, spec: VolumeIso3d, regions: number): string {
+export function iso3dSummary(
+  ds: VolumeDataset,
+  spec: VolumeIso3d,
+  regions: number,
+  status?: Iso3dStatus
+): string {
   if (!spec.enabled) return 'off';
+  if (status?.refused !== undefined) return 'not built';
   if (ds.isLabel) return `${regions} region${regions === 1 ? '' : 's'}`;
   return `iso ${spec.iso.toPrecision(4)}`;
 }

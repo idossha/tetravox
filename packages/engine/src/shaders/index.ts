@@ -25,3 +25,5 @@ export { CONTOUR_FS, CONTOUR_VS, CONTOUR_STRIP, CONTOUR_STRIP_VERTICES } from '.
 export { FILL2D_FS, FILL2D_VS, FILL_MODE } from './fill2d';
 export { GLYPH_FS, GLYPH_VS } from './glyph';
 export { POINTS_FS, POINTS_VS, POINT_QUAD, POINT_QUAD_VERTICES } from './points';
+// §7.3.1: the volume raycast. Appended, per the shared-file rule.
+export { RAYCAST_FS, RAYCAST_MAX_STEPS, RAYCAST_VS } from './raycast';

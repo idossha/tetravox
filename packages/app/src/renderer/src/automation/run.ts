@@ -24,6 +24,8 @@ import type {
   vec3,
 } from '@tetravox/engine';
 import type { ShellController } from '../store/controller';
+import { allLooks } from '../lib/looks';
+import type { LookId } from '../lib/looks';
 import type { UiStore } from '../store/store';
 import { bridge } from '../bridge';
 import type { JobSpec } from '../bridge';
@@ -135,12 +137,26 @@ function isWindowCapture(action: Bag): boolean {
  * it exists for the one shot the engine cannot take — a tour of the interface — so it goes through
  * main's `capturePage` and contains exactly what a user would see.
  */
+/** A card's blob URL is in the store before its `<img>` has decoded; wait for the decode and a paint. */
+async function imagesPainted(): Promise<void> {
+  const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
+  await frame();
+  await Promise.all(Array.from(document.images, (img) => img.decode().catch(() => undefined)));
+  await frame();
+  await frame();
+}
+
 async function captureFrame(
   engine: Engine,
   action: Bag,
-  options: ScreenshotOptions
+  options: ScreenshotOptions,
+  controller: ShellController
 ): Promise<Uint8Array> {
   if (!isWindowCapture(action)) return pngBytes(engine, options);
+  // The Compare strip draws its cards after the panes; a window shot taken before they land shows
+  // empty cards — the 3D ones (point sets, surfaces) last of all.
+  await controller.thumbnailsSettled();
+  await imagesPainted();
   const width = typeof action['width'] === 'number' ? action['width'] : undefined;
   const height = typeof action['height'] === 'number' ? action['height'] : undefined;
   const bytes = await bridge().jobCapture(width, height);
@@ -360,7 +376,12 @@ export class JobRunner {
         const bytes =
           action['view'] === 'figure'
             ? await this.captureFigure(action, fullScreenshotOptions(action))
-            : await captureFrame(this.env.engine, action, fullScreenshotOptions(action));
+            : await captureFrame(
+                this.env.engine,
+                action,
+                fullScreenshotOptions(action),
+                this.env.controller
+              );
         const written = await bridge().jobWrite(name, bytes);
         if (!written.ok) throw new Error(`writing ${name}: ${written.error ?? 'unknown error'}`);
         this.record(index, type, [name], started);
@@ -542,6 +563,41 @@ export class JobRunner {
       engine.cameraPreset(view, preset as Parameters<Engine['cameraPreset']>[1]);
     }
     if (action['reset'] === true) engine.resetView(view);
+    // §4.5's Compare panes; the validator has already required `view` to be one of them.
+    const mode = action['mode'];
+    if (mode === 'sagittal' || mode === 'coronal' || mode === 'axial') {
+      controller.setComparePaneMode(view, mode);
+    }
+    const show = action['show'];
+    if (Array.isArray(show)) {
+      const index = view === 'compare-a' ? 0 : 1;
+      if (!engine.views.some((v) => v.id === view)) {
+        this.warnings.push(`set: ${String(view)} does not exist until layout "compare" is set`);
+      }
+      show.forEach((entry: unknown, i) => {
+        const bag = typeof entry === 'object' && entry !== null ? (entry as Bag) : null;
+        const selector = bag === null ? entry : bag['layer'];
+        const look = bag?.['look'] as LookId | undefined;
+        const id = this.resolveLayer(selector);
+        if (id === null) {
+          this.warnings.push(`set: no layer matched show ${JSON.stringify(selector)}`);
+          return;
+        }
+        const layer = engine.scene.layers.find((l) => l.id === id)!;
+        if (
+          look !== undefined &&
+          !allLooks(layer, engine.scene.datasets.get(layer.datasetId)).some((l) => l.id === look)
+        ) {
+          this.warnings.push(`set: ${layer.name} has no look "${look}"; shown in its own look`);
+          controller.sendLayerToPane(id, index, i > 0);
+        } else controller.sendLayerToPane(id, index, i > 0, look);
+      });
+    }
+    // §4.5's pane link, after `cursor` so `linked: false` unlinks at the cursor this action set.
+    const viewCursor = action['viewCursor'] as vec3 | undefined;
+    if (viewCursor !== undefined) engine.setView(view, { cursor: viewCursor });
+    else if (action['linked'] === false) engine.setView(view, { cursor: [...engine.scene.cursor] });
+    else if (action['linked'] === true) engine.setView(view, { cursor: undefined });
     // 2D pan and zoom. Applied after `reset` so a job can refit and then step in from there, and
     // read off the live view rather than the one captured above, which `reset` may have moved.
     const mmPerPx = action['mmPerPx'];
@@ -585,6 +641,7 @@ export class JobRunner {
         ...(typeof annotations['orientationCube'] === 'boolean'
           ? { orientationCube: annotations['orientationCube'] }
           : {}),
+        ...(typeof annotations['marks'] === 'boolean' ? { marks: annotations['marks'] } : {}),
       });
     }
     engine.requestRender();
@@ -788,7 +845,7 @@ export class JobRunner {
       }
       engine.requestRender();
       await engine.whenSettled();
-      frames.push(await captureFrame(engine, action, options));
+      frames.push(await captureFrame(engine, action, options, this.env.controller));
     }
     this.log(`tween ${String(action['out'])}: ${frames.length} frames`);
     await this.writeFrames(index, 'tween', action, frames, started);

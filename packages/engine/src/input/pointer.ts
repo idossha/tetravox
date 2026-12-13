@@ -133,6 +133,18 @@ export interface PointerHost {
   endPointDrag(): void;
   /** `Esc` while armed: `place` → `select` → off. `true` when it consumed the key. */
   cancelPointTool(): boolean;
+
+  // The Annotate menu's mark tools (2026-12-12). Same rule: each member public on `TetravoxEngine`.
+
+  /** A mark tool is armed: a 2D left drag draws it. */
+  readonly markArmed: boolean;
+  /** A stroke is in progress, or an arrow waits for its label — what `Esc` drops. */
+  readonly markPending: boolean;
+  beginMark(viewId: string, x: number, y: number): void;
+  extendMark(viewId: string, x: number, y: number): void;
+  /** The stroke ended: released (`true`) or cancelled (`false`). */
+  endMark(commit: boolean): void;
+  cancelMark(): void;
 }
 
 /** True when the key event is going into a text field and no shortcut may fire. */
@@ -299,6 +311,12 @@ export class PointerLayer {
       }
       this.#overPoint = took === 'grabbed';
     }
+    // The mark tools (2026-12-12): a 2D press the point tool's rules would offer it starts a
+    // stroke. A 3D press falls through as if nothing were armed.
+    const overStroke =
+      !pane.is3D &&
+      this.#host.markArmed &&
+      pointToolTakesPress(e.button, this.#mods, this.#machine.active);
     this.#gizmoHandle = pane.is3D ? this.#host.gizmoAt(pane.viewId, pane.x, pane.y) : null;
     // Capture first: a drag that leaves the canvas must keep arriving.
     try {
@@ -313,8 +331,10 @@ export class PointerLayer {
       e.button,
       { viewId: pane.viewId, is3D: pane.is3D, x: pane.x, y: pane.y },
       this.#mods,
-      { overGizmo: this.#gizmoHandle !== null, overPoint: this.#overPoint }
+      { overGizmo: this.#gizmoHandle !== null, overPoint: this.#overPoint, overStroke }
     )) {
+      if (g.type === 'begin' && g.kind === 'stroke') this.#host.beginMark(g.viewId, g.x, g.y);
+      if (g.type === 'end' && g.kind === 'stroke') this.#host.endMark(false);
       if (g.type === 'begin' && g.kind === 'cursor') {
         // R1: **left-click sets the cursor**, before any movement.
         this.#host.setCursorFromScreen(g.viewId, g.x, g.y);
@@ -363,6 +383,12 @@ export class PointerLayer {
     // and the host cannot see the machine.
     for (const g of this.#machine.up(e.pointerId)) {
       if (g.type === 'end' && g.kind === 'point') this.#host.endPointDrag();
+      if (g.type === 'end' && g.kind === 'stroke') this.#host.endMark(true);
+      // §7.5 (2026-12-11): a 3D click that did not orbit moves the cursor to what is under it, so
+      // all three slices re-cut there. `space` is the pan modifier, never a click.
+      if (g.type === 'click' && g.kind === 'orbit' && !this.#mods.space) {
+        this.#host.pickToCursor(g.viewId, g.x, g.y);
+      }
     }
     try {
       if (this.#canvas.hasPointerCapture(e.pointerId)) {
@@ -380,6 +406,7 @@ export class PointerLayer {
     // the user switched windows still ends, and §13's `dragEnd` is delivered exactly once.
     for (const g of this.#machine.reset()) {
       if (g.type === 'end' && g.kind === 'point') this.#host.endPointDrag();
+      if (g.type === 'end' && g.kind === 'stroke') this.#host.endMark(false);
     }
   };
 
@@ -391,8 +418,9 @@ export class PointerLayer {
   };
 
   /**
-   * §7.5: double-click in the 3D pane is `setCursorFromPick`. In a 2D pane R2 offers it as the
-   * modifier-held "reset to fit", the pointer twin of `r`.
+   * §7.5: double-click in the 3D pane is `setCursorFromPick` — since 2026-12-11 each of its two
+   * clicks already is, and this keeps a double-click whose first click wobbled. In a 2D pane R2
+   * offers it as the modifier-held "reset to fit", the pointer twin of `r`.
    */
   readonly #onDoubleClick = (e: MouseEvent): void => {
     if (this.#destroyed) return;
@@ -457,6 +485,11 @@ export class PointerLayer {
     // and **before** the `viewId === null` return below, so it works with the pointer over the
     // panel — which is where a user's pointer is when they decide they are done placing.
     if (e.key === 'Escape' && this.#host.cancelPointTool()) return;
+    // The mark tools' Esc (2026-12-12): drop the stroke in progress; the tool stays armed.
+    if (e.key === 'Escape' && this.#host.markPending) {
+      this.#host.cancelMark();
+      return;
+    }
     const viewId = this.#hovered;
     if (viewId === null || e.ctrlKey || e.metaKey || e.altKey) return;
     // R2's keyboard half: `+` / `-` about the pane centre, `r` back to fit. Scoped to the pane under
@@ -573,6 +606,9 @@ export class PointerLayer {
           // drag that wanders out of the pane keeps moving the contact in the plane it started in.
           case 'point':
             this.#host.pointToolDrag(g.viewId, g.x, g.y);
+            break;
+          case 'stroke':
+            this.#host.extendMark(g.viewId, g.x, g.y);
             break;
         }
         break;

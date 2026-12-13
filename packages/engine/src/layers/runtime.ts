@@ -233,8 +233,16 @@ export interface TractsDrawItem {
   gpu: TractLayerGpu;
 }
 
+/** A scalar volume raycast across a 3D pane (§7.3.1). Never picked. */
+export interface RaycastDrawItem {
+  kind: 'raycast';
+  layer: VolumeLayer;
+  ds: VolumeDataset;
+  gpu: VolumeGpu;
+}
+
 export type DrawItem =
-  VolumeDrawItem | MeshDrawItem | IsoDrawItem | PointsDrawItem | TractsDrawItem;
+  VolumeDrawItem | MeshDrawItem | IsoDrawItem | PointsDrawItem | TractsDrawItem | RaycastDrawItem;
 
 /** The slice quad of a volume layer, which participates in picking (§7.2.3). */
 export interface VolumePickItem {
@@ -268,7 +276,8 @@ export interface MeshPickItem {
   caps?: CapGeometry;
 }
 
-export type PickItem = VolumePickItem | MeshPickItem | TractsDrawItem;
+/** An isosurface picks with its draw item: no element identity, only where it is (§7.2.3). */
+export type PickItem = VolumePickItem | MeshPickItem | TractsDrawItem | IsoDrawItem;
 
 export interface LayerRuntime {
   readonly kind: Layer['kind'];

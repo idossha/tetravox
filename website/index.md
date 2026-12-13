@@ -15,15 +15,20 @@ nothing in it is head-specific: a chest CT with organ labels opens exactly the s
 
 - **One crosshair, every pane** — a 3D view beside sagittal, axial and coronal slices; move the crosshair
   anywhere and every pane follows.
-- **Volumes** — colour maps, window/level, thresholds, 4D frames and isosurfaces, per layer.
+- **Reading CT and MRI** — CT window presets in Hounsfield units, thick-slab MIP / MinIP / mean, a
+  **Compare** layout with two independent panes and ready-made looks (the same CT as Brain beside Bone), and
+  panes you can unlink to hold one slice still.
+- **Volumes** — colour maps, window/level, thresholds, 4D frames, a 3D surface that opens at the skin, and a
+  volume render (MIP or translucent, with Bone, Skin and Metal looks) you can click to set the crosshair.
 - **Label maps** — atlases and segmentations as fill or outline, with a searchable region panel to hide,
   solo and recolour.
 - **Meshes** — tissue surfaces from tags, field colouring, clip planes with exact caps, element isolation,
   and a true cross-section in the 2D panes.
 - **Fields** — simulated tES/TMS fields on a volume or a mesh, thresholded over the anatomy, plus vector
   glyphs.
-- **Coordinates & measurements** — world RAS, voxel, tkr-RAS, MNI and surface vertices read out together;
-  distances and angles in millimetres.
+- **Coordinates, measurements & annotations** — world RAS, voxel, tkr-RAS, MNI and surface vertices read out
+  together; distances and angles in millimetres; arrows with labels, a pen and a lasso with its area, saved
+  with the scene.
 - **Scenes & automation** — save the whole view as a JSON scene, reproduce it from the command line or
   Python.
 

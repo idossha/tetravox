@@ -41,7 +41,7 @@ const OUT = SHOTS_DIR;
  */
 const WORLD: [number, number, number] = [-40, -20, 50];
 const TKR = '-46.2 -44.3 -65.6';
-const MNI_NONL = '-43.2 -41.1 47.3';
+const MNI_NONL = '-43.2 -43.1 47.1';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(900_000);

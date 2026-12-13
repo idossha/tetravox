@@ -9,6 +9,8 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  centredOnCursor,
+  cursorInFrame,
   effectiveSliceView,
   paneToWorld,
   planeAnchor,
@@ -147,6 +149,116 @@ describe('worldToPane3D', () => {
     // A matrix whose w row is −z puts a point at +z behind the eye.
     const flipW = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0]);
     expect(worldToPane3D(flipW, RECT, [0, 0, 1])).toBeNull();
+  });
+});
+
+describe('centredOnCursor (§7.5, a 3D pick, 2026-12-12)', () => {
+  // An oblique plane tilted off every axis, with an in-plane up orthogonal to it.
+  const n: vec3 = [0.48, -0.6, 0.64];
+  const oblique: SliceView = {
+    id: 'oblique',
+    mode: 'oblique',
+    normal: n,
+    up: [0, 0.7298, 0.6838],
+    camera: { center: [-31, 12], mmPerPx: 0.35 },
+  };
+
+  it('puts the cursor at the pane centre in every mode and convention, zoom unchanged', () => {
+    const anchor = planeAnchor(BOUNDS);
+    // Off-centre, and further than half a 0.35 mm/px pane (67 mm) from it: off-pane before.
+    const cursor: vec3 = [61.2, -70.4, 88.9];
+    for (const radiological of [false, true]) {
+      for (const view of [
+        viewOf('axial', 0.35, [40, -25]),
+        viewOf('coronal', 0.35, [-12, 33]),
+        viewOf('sagittal', 2, [5, 5]),
+        oblique,
+      ]) {
+        const before = worldToPane(view, cursor, anchor, radiological, RECT, cursor);
+        const camera = centredOnCursor(view, cursor, anchor, radiological);
+        const after = worldToPane({ ...view, camera }, cursor, anchor, radiological, RECT, cursor);
+        const at = `${view.mode} radiological=${radiological}`;
+        expect(Math.hypot(before[0] - 191.5, before[1] - 191.5), at).toBeGreaterThan(50);
+        // `worldToPane` is top-left, pixel centres at +0.5: the pane centre is 191.5 on 384 px.
+        expect(after[0], at).toBeCloseTo(RECT.width / 2 - 0.5, 9);
+        expect(after[1], at).toBeCloseTo(RECT.height / 2 - 0.5, 9);
+        expect(camera.mmPerPx, at).toBe(view.camera.mmPerPx);
+      }
+    }
+  });
+});
+
+describe('cursorInFrame (§7.5, a 3D pick, 2026-12-12)', () => {
+  const oblique: SliceView = {
+    id: 'oblique',
+    mode: 'oblique',
+    normal: [0.48, -0.6, 0.64],
+    up: [0, 0.7298, 0.6838],
+    camera: { center: [-31, 12], mmPerPx: 0.35 },
+  };
+  const M = 24;
+
+  it('is in frame from exactly the margin inwards and out of frame a hair beyond, on every edge', () => {
+    const anchor = planeAnchor(BOUNDS);
+    const cursor: vec3 = [61.2, -70.4, 88.9];
+    // A pan of `δ` mm along right (up) moves the cursor `δ / mmPerPx` px left (down) of the centre,
+    // 191.5; the pane edge is at −0.5 (pixel centres are integers), so the margin line is
+    // `191.5 − M` px from the centre, i.e. `(192 − M)·mmPerPx` of pan.
+    for (const radiological of [false, true]) {
+      for (const view of [
+        viewOf('axial', 0.35, [0, 0]),
+        viewOf('coronal', 2, [0, 0]),
+        viewOf('sagittal', 0.5, [0, 0]),
+        oblique,
+      ]) {
+        const centred = centredOnCursor(view, cursor, anchor, radiological);
+        const mm = centred.mmPerPx;
+        const edge = (RECT.width / 2 - M) * mm;
+        const at = (du: number, dv: number) =>
+          cursorInFrame(
+            {
+              ...view,
+              camera: { ...centred, center: [centred.center[0] + du, centred.center[1] + dv] },
+            },
+            cursor,
+            anchor,
+            radiological,
+            RECT,
+            M
+          );
+        const tag = `${view.mode} radiological=${radiological}`;
+        const eps = 1e-6 * mm;
+        expect(at(0, 0), `${tag}: centre`).toBe(true);
+        for (const [du, dv] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          expect(at(du * (edge - eps), dv * (edge - eps)), `${tag}: inside ${du},${dv}`).toBe(true);
+          expect(at(du * (edge + eps), dv * (edge + eps)), `${tag}: outside ${du},${dv}`).toBe(
+            false
+          );
+        }
+        // A 0 px margin is the bare pane: on-pane in, off-pane out.
+        expect(
+          cursorInFrame({ ...view, camera: centred }, cursor, anchor, radiological, RECT, 0)
+        ).toBe(true);
+        expect(
+          cursorInFrame(
+            {
+              ...view,
+              camera: { ...centred, center: [centred.center[0] + 200 * mm, centred.center[1]] },
+            },
+            cursor,
+            anchor,
+            radiological,
+            RECT,
+            0
+          )
+        ).toBe(false);
+      }
+    }
   });
 });
 

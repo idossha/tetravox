@@ -32,6 +32,7 @@ import type {
   DatasetRef,
   Layer,
   LayerId,
+  Mark,
   MeshLayer,
   Scene,
   SerializableLayer,
@@ -41,6 +42,7 @@ import type {
   vec3,
   View3D,
   ViewSpec,
+  VolumeDisplayOverride,
 } from './types';
 
 /** The role-keyed sidecar paths a dataset was opened with, as `Engine.addDataset` took them. */
@@ -477,7 +479,7 @@ export function remapLayer(
 export function remapViews(
   spec: ViewSpec,
   layerMap: ReadonlyMap<LayerId, LayerId>
-): { slices: SliceView[]; view3d: View3D } {
+): { slices: SliceView[]; view3d: View3D; compare?: SliceView[] } {
   const remap = (
     table: Record<LayerId, boolean> | undefined
   ): Record<LayerId, boolean> | undefined => {
@@ -489,18 +491,64 @@ export function remapViews(
     }
     return out;
   };
-  const slices = spec.slices.map((s) => {
+  const remapSlice = (s: SliceView): SliceView => {
     const next: SliceView = { ...s };
     const layerVisibility = remap(s.layerVisibility);
     if (layerVisibility === undefined) delete next.layerVisibility;
     else next.layerVisibility = layerVisibility;
+    const layerDisplay = readLayerDisplay(s.layerDisplay, layerMap);
+    if (layerDisplay === undefined) delete next.layerDisplay;
+    else next.layerDisplay = layerDisplay;
+    // §4.6: a file is untrusted; a pane point that is not three finite numbers opens linked.
+    const c: unknown = s.cursor;
+    if (c !== undefined && !(Array.isArray(c) && c.length === 3 && c.every(Number.isFinite))) {
+      delete next.cursor;
+    }
     return next;
-  });
+  };
+  const slices = spec.slices.map(remapSlice);
   const view3d: View3D = { ...spec.view3d };
   const visibility3d = remap(spec.view3d.layerVisibility);
   if (visibility3d === undefined) delete view3d.layerVisibility;
   else view3d.layerVisibility = visibility3d;
-  return { slices, view3d };
+  const compare = spec.compare?.panes.map(remapSlice);
+  return compare === undefined ? { slices, view3d } : { slices, view3d, compare };
+}
+
+/**
+ * §4.6: a pane's `layerDisplay`, its ids remapped and each override kept only in the fields that are
+ * well formed — a file is untrusted, and a bad look costs that look, never the load.
+ */
+function readLayerDisplay(
+  raw: unknown,
+  layerMap: ReadonlyMap<LayerId, LayerId>
+): Record<LayerId, VolumeDisplayOverride> | undefined {
+  if (raw === null || typeof raw !== 'object') return undefined;
+  const finite = (...v: unknown[]): boolean =>
+    v.every((x) => typeof x === 'number' && Number.isFinite(x));
+  const out: Record<LayerId, VolumeDisplayOverride> = {};
+  for (const [id, o] of Object.entries(raw as Record<string, Partial<VolumeDisplayOverride>>)) {
+    const next = layerMap.get(id);
+    if (next === undefined || o === null || typeof o !== 'object') continue;
+    const look: VolumeDisplayOverride = {};
+    const sc = o.scale;
+    if (
+      (sc?.kind === 'linear' && finite(sc.lo, sc.hi)) ||
+      (sc?.kind === 'heat' && finite(sc.min, sc.mid, sc.max))
+    )
+      look.scale = sc;
+    if (typeof o.colormap === 'string') look.colormap = o.colormap;
+    const sl = o.slab;
+    if (
+      (sl?.mode === 'max' || sl?.mode === 'min' || sl?.mode === 'mean') &&
+      finite(sl.thicknessMm) &&
+      sl.thicknessMm > 0
+    )
+      look.slab = sl;
+    if (finite(o.opacity) && o.opacity! >= 0 && o.opacity! <= 1) look.opacity = o.opacity!;
+    if (Object.keys(look).length > 0) out[next] = look;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
@@ -552,8 +600,15 @@ export function migrateViewSpec(spec: ViewSpec): ViewSpec {
   return { ...spec, version: SCENE_VERSION };
 }
 
-/** `Engine.serialize()` (§4.7): the scene as a `ViewSpec`. */
+/**
+ * `Engine.serialize()` (§4.7): the scene as a `ViewSpec`.
+ *
+ * A scene in the `'compare'` layout is written with `layout` set to the canonical `'2x2'` and
+ * `compare.active` set (§4.6), so a build predating Compare opens it as a 2×2 rather than as a
+ * layout it has no grid for.
+ */
 export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec {
+  const compareOn = scene.layout.kind === 'compare';
   return {
     version: SCENE_VERSION,
     datasets: datasetRefs(scene, opts),
@@ -561,7 +616,9 @@ export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec 
     activeLayerId: scene.activeLayerId,
     slices: scene.slices,
     view3d: scene.view3d,
-    layout: scene.layout,
+    layout: compareOn
+      ? { kind: '2x2', cells: [...scene.slices.slice(0, 3).map((s) => s.id), scene.view3d.id] }
+      : scene.layout,
     cursor: scene.cursor,
     radiological: scene.radiological,
     background: scene.background,
@@ -575,7 +632,17 @@ export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec 
       ...m,
       points: m.points.map((p) => [...p] as vec3),
     })),
+    ...(scene.compare !== undefined && {
+      compare: { panes: scene.compare, active: compareOn },
+    }),
+    // §4.6 (2026-12-12): written only when there are some, so a scene without marks serialises
+    // exactly as before.
+    ...(scene.marks.length > 0 ? { marks: scene.marks.map(copyMark) } : {}),
   };
+}
+
+function copyMark(m: Mark): Mark {
+  return { ...m, points: m.points.map((p) => [...p] as vec3), normal: [...m.normal] as vec3 };
 }
 
 /**
@@ -595,10 +662,16 @@ export function applyViewSpec(
   spec: ViewSpec,
   layerMap: ReadonlyMap<LayerId, LayerId> = new Map()
 ): void {
-  const { slices, view3d } = remapViews(spec, layerMap);
+  const { slices, view3d, compare } = remapViews(spec, layerMap);
   store.setSlices(slices);
   store.setView3D(view3d);
-  store.setLayout(spec.layout);
+  // Absent means no compare panes — never "keep the live scene's".
+  store.setCompare(compare);
+  store.setLayout(
+    spec.compare?.active === true && compare !== undefined && compare.length > 0
+      ? { kind: 'compare', cells: compare.map((p) => p.id) }
+      : spec.layout
+  );
   store.setCursor(spec.cursor);
   store.setRadiological(spec.radiological);
   store.setBackground(spec.background);
@@ -610,4 +683,39 @@ export function applyViewSpec(
   store.setMeasurements(
     (spec.measurements ?? []).map((m) => ({ ...m, points: m.points.map((p) => [...p] as vec3) }))
   );
+  // Absent means none (2026-12-12), the measurements' rule.
+  store.setMarks(readMarks(spec.marks));
+}
+
+/**
+ * The marks of a scene file, keeping only well-formed ones: a file is untrusted input, and one bad
+ * entry must cost that entry, not the load.
+ */
+export function readMarks(raw: unknown): Mark[] {
+  if (!Array.isArray(raw)) return [];
+  const isVec3 = (v: unknown): v is vec3 =>
+    Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((x) => typeof x === 'number' && Number.isFinite(x));
+  const min = { arrow: 2, pen: 2, lasso: 3 } as const;
+  const out: Mark[] = [];
+  for (const m of raw as Partial<Mark>[]) {
+    if (m === null || typeof m !== 'object' || typeof m.id !== 'string') continue;
+    if (m.kind !== 'arrow' && m.kind !== 'pen' && m.kind !== 'lasso') continue;
+    if (!Array.isArray(m.points) || m.points.length < min[m.kind] || !m.points.every(isVec3))
+      continue;
+    if (m.kind === 'arrow' && m.points.length !== 2) continue;
+    if (!isVec3(m.normal)) continue;
+    out.push(
+      copyMark({
+        id: m.id,
+        kind: m.kind,
+        points: m.points,
+        normal: m.normal,
+        ...(typeof m.text === 'string' && m.text !== '' ? { text: m.text } : {}),
+        ...(typeof m.viewId === 'string' ? { viewId: m.viewId } : {}),
+      })
+    );
+  }
+  return out;
 }

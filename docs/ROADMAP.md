@@ -17,8 +17,17 @@ interpretation, independent axis convention, direction-coloured ellipsoid slices
 FA filtering. Ordinary volume frames remain the default. See the 2026-09-19 decision and
 `tests/tensors.rs` / `tensor.spec.ts`.
 
-**Volume controls (§8).** Grouped contrast/visibility with 1–99%, 50–99.9%, 95–99.9% presets; labels use
-region controls. Intent is recorded in `docs/DECISIONS.md`; verification is in
+**Volume raycast (§7.3.1).** A scalar volume layer's **Volume render** (MIP) draws, in the 3D pane, the largest
+value along each ray through the volume's box that passes the layer's gate, in the layer's own LUT, on every
+§6.1 format row. **Composite** accumulates front to back through an opacity ramp of its own (per mm, so
+independent of the step), editable in the panel. Rays end at opaque geometry through a copy of the pane's
+depth. Translucent meshes in front are composited under the volume (§7.2's stated limit). A click on the
+render moves the cursor to the point it shows (MIP: the maximum; Translucent: where half the pixel's opacity has
+gathered), `volume-raycast-pick.spec.ts`, `volume-render-click.spec.ts`. The render may carry its own colour window (`raycast.scale`), set by the panel's looks
+(Auto, Bone, Skin, Metal). `volume-raycast.spec.ts`, `ct-one-layer.spec.ts`.
+
+**Volume controls (§8).** Three groups — Window, Slices, 3D — with one presets menu (percentiles and the Hounsfield CT
+windows, CT first on a volume with air) and a `W L` readout; labels use region controls. Intent is recorded in `docs/DECISIONS.md`; verification is in
 `packages/app/e2e/props-volume.spec.ts`.
 
 **Formats.** NIfTI-1/2 (`.nii`, `.nii.gz`, 4D, every dtype but complex and 64-bit ints), Gmsh `.msh` v2.2 and
@@ -29,7 +38,8 @@ FreeSurfer, SimNIBS, ITK-SNAP and generic formats.
 **Volumes.** Slice compositing with N layers per plane, the full `Scale` model (linear and heat with
 min/mid/max, negative branch, `truncate`, `inverse`), thresholds with a soft edge, 15 colormaps plus
 user-defined ones, label fill/outline/both over a dense-index palette, per-region show/hide/opacity/recolour,
-4D frame stepping, and `showIn3D` slice planes in the 3D pane. A volume layer carries its own 3D isosurfaces,
+4D frame stepping, `showIn3D` slice planes in the 3D pane, and MIP / MinIP / mean slab projection in the
+slice panes. A volume layer carries its own 3D isosurfaces,
 one per visible region for a label volume.
 
 **Surfaces.** A triangle-only file (GIfTI, FreeSurfer, STL/PLY/OBJ/OFF, `.vtp`) is a `surface` layer with its
@@ -43,7 +53,10 @@ vector glyphs with four scaling modes, two-phase transparency with depth-resolve
 filled polygons and tissue-boundary contours that sweep with the slice, with or without a volume loaded.
 Surfaces draw their intersection with each 2D plane as a Freeview-style contour by default.
 
-**Views.** Linked 3D + sagittal/axial/coronal panes in four layouts, all containing the 3D pane; oblique
+**Views.** Linked 3D + sagittal/axial/coronal panes in four layouts, all containing the 3D pane, plus
+Compare: two independent slice panes, each with its own orientation and layers, fed from a strip of layer
+thumbnails and ready-made looks (a CT as Brain, Soft tissue, Bone or Bone MIP in one pane only) by drag or keys; every slice pane linked to the shared cursor or unlinked with its own position
+(corner toggle, `k`); oblique
 planes throughout; per-pane zoom about the pointer; Freeview-style mouse handling (left-click sets the
 crosshair, never pans); ID picking; orientation letters, corner info, RAD/NEU badge, scale bar, orientation
 cube, colour bars and crosshair as toggleable chrome; light and dark themes.
@@ -53,7 +66,8 @@ cube, colour bars and crosshair as toggleable chrome; light and dark themes.
 `sphere.reg` and an fsaverage subject are both on disk. Typed entry converts back in any of them.
 
 **Tools.** A measurement tool (distance and angle in world mm, drawn in every pane that contains its points,
-saved in the scene), a region panel for label volumes / mesh tags / annots, a histogram widget with draggable
+saved in the scene), annotation marks (an arrow with a label, a freehand pen and a lasso that reports its area,
+drawn in 2D panes, shown in 3D, saved in the scene), a region panel for label volumes / mesh tags / annots, a histogram widget with draggable
 window and threshold handles, and a screenshot dialog writing DPI into the PNG.
 
 **Extensions.** A first-party extension surface (§13): a docked panel slot in the right column with one active
@@ -127,7 +141,6 @@ macOS, with the packaging matrix carried in the workflow.
   `outline` identically, so it is a **sampler** item, not an outline-formula one. Integer 3D textures cannot
   be mipmapped, so the options are (a) a 2×2 rotated-grid supersample of the centre label sample when
   `pxInVoxels > 1`, or (b) a worker-precomputed filterable coverage volume. **Prefer (a) first and measure.**
-- Volume raycasting (MIP + composite with a transfer function) for 3D voxel rendering.
 - Clip planes on isosurfaces — §7.2's iso draw disables clip distances today.
 - `capDecimation` as a live quality knob: `plane_cut` must be able to emit fewer cap triangles.
 - `mosaic` layout (`{plane, startMm, stepMm, rows, cols}`).
@@ -173,6 +186,16 @@ macOS, with the packaging matrix carried in the workflow.
   `ernie.msh` and passing the artefact smoke test.
 - macOS signing is live in `release.yml`; in-app updates (ARCHITECTURE §12.4) ride on it since 2026-08-31.
 
+
+### Job schema: what the clinical viewing tools still cannot be told (2026-12-12)
+
+`docs/AUTOMATION.md` §2.3 documents what a job can set. Not yet reachable from a job file:
+
+- drawing a mark (arrow, pen, lasso) — a job opens a scene that carries `marks` instead;
+- a Compare pane's own opacity for an added layer, or a hand-made `SliceView.layerDisplay` — `show` takes only
+  the named looks;
+- a `sweep` through a Compare pane (the validator accepts `axial`, `coronal`, `sagittal`), or through an
+  unlinked pane's own point.
 
 ### 2026-09-04 — View controls and screenshot layout (§7.5, §8)
 

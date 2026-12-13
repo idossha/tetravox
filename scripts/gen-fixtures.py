@@ -220,6 +220,34 @@ def write_nifti(
 
 
 
+RAYCAST_DIMS = (24, 16, 20)
+# (name, i-range, j-range, [(k-range, value), ...]); ranges are inclusive-exclusive voxel indices.
+RAYCAST_COLUMNS = (
+    ("constant", (3, 9), (4, 12), (((4, 16), 100.5),)),
+    ("layered", (14, 20), (4, 12), (((4, 8), 50.5), ((8, 12), 127.5), ((12, 16), 100.5))),
+)
+
+
+def raycast_volume() -> np.ndarray:
+    a = np.zeros(RAYCAST_DIMS, dtype=np.float32)
+    for _, (i0, i1), (j0, j1), layers in RAYCAST_COLUMNS:
+        for (k0, k1), value in layers:
+            a[i0:i1, j0:j1, k0:k1] = value
+    return a
+
+
+def write_raycast_fixtures(out: Path) -> None:
+    a = raycast_volume()
+    origin = -(np.array(RAYCAST_DIMS, dtype=np.float64) - 1) / 2
+    aff = np.eye(4)
+    aff[:3, 3] = origin
+    write_nifti(out / "raycast_box.nii.gz", a, aff, gzip_it=True)
+    fine = a.repeat(2, axis=0).repeat(2, axis=1).repeat(2, axis=2)
+    aff_fine = np.diag([0.5, 0.5, 0.5, 1.0])
+    aff_fine[:3, 3] = origin - 0.25
+    write_nifti(out / "raycast_box_fine.nii.gz", fine, aff_fine, gzip_it=True)
+
+
 # --------------------------------------------------------------------------------------
 # MGH / NRRD / MetaImage fixtures — the "other voxel formats" of §6.1
 # --------------------------------------------------------------------------------------
@@ -1354,6 +1382,25 @@ def generate(out: Path) -> dict:
     aff_bg[:3, 3] = (-7.5, -6.5, -1.5)
     write_nifti(out / "vol_bgfill.nii.gz", bg, aff_bg, gzip_it=True)
 
+    # §7.3.1's raycast (2026-12-12): two columns in a zero box, each 12 voxels deep along k. Column
+    # A is constant 100.5 (composite path length 12 mm). Column B is 50.5 / 127.5 / 100.5 in three
+    # 4-voxel layers, so a ray along k has a first hit and a last hit that both differ from its
+    # maximum. Half-integers keep it off §6.1's label path, and each is an exact R8 code (0.5 per
+    # code over 0..127.5). `_fine` is the same field at half the spacing (each voxel repeated 2x2x2, origin
+    # moved a quarter voxel so the cell faces coincide), which halves the raycast step and nothing
+    # else under nearest sampling.
+    write_raycast_fixtures(out)
+    # §7.3's thick slab (2026-12-12): a ramp along z, 100 per 1 mm slice, so an axial slab's max,
+    # min and mean are the ramp at z0 + T/2, z0 - T/2 and z0, and one bright voxel at k = 16 is what a
+    # MIP must find inside the slab and must not find outside it. The negative minimum keeps it off
+    # the label path.
+    sl = np.empty((10, 8, 24), dtype=np.int16)
+    sl[:] = (100 * np.arange(24) - 1000).astype(np.int16)
+    sl[SLAB_BRIGHT] = 4000
+    aff_sl = np.eye(4)
+    aff_sl[:3, 3] = (-4.5, -3.5, -11.5)
+    write_nifti(out / "vol_slab.nii.gz", sl, aff_sl, gzip_it=True)
+
     # §13's electrode tables (2026-08-30): the contacts of the CT phantom above, missed by a
     # deterministic sub-millimetre offset so a snap has something to find, plus one deliberately
     # awkward table for the reader's tolerance.  Both are text and together under 2 kB.
@@ -1748,6 +1795,76 @@ def _ct_cases(contacts):
 # Where inside a box a value is sampled, as a fraction of its size — corners and centre, so a
 # transposed or flipped window cannot agree with these five numbers.
 BOX_SPOT_FRACTIONS = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.5, 0.5, 0.5)]
+
+
+def inspect_raycast(out: Path) -> dict:
+    """§7.3.1's expectations, read BACK with nibabel + numpy: per column, the world centre of its
+    (i, j) footprint, its value range along k at that centre, the value a ray along -k meets first
+    and last, the k-extent of each value in mm (the composite path length), and the world z where
+    that ray enters the column."""
+    res = {}
+    for name in ("raycast_box.nii.gz", "raycast_box_fine.nii.gz"):
+        img = nib.load(str(out / name))
+        a = np.asarray(img.dataobj, dtype=np.float64)
+        aff = img.affine
+        sp = [float(np.linalg.norm(aff[:3, k])) for k in range(3)]
+        cols = {}
+        for col, _, _, _ in RAYCAST_COLUMNS:
+            # The footprint is wherever the column is non-zero; find it from the data, not the writer.
+            nz = a > 0
+            labels_ij = nz.any(axis=2)
+            ii, jj = np.nonzero(labels_ij)
+            half = (ii.min() + ii.max()) / 2
+            sel = (ii < half) if col == "constant" else (ii > half)
+            ci = (ii[sel].min() + ii[sel].max()) / 2
+            cj = (jj[sel].min() + jj[sel].max()) / 2
+            line = a[int(round(ci)), int(round(cj)), :]
+            ks = np.nonzero(line)[0]
+            world = aff @ np.array([ci, cj, (a.shape[2] - 1) / 2, 1.0])
+            values = sorted({float(v) for v in line[ks]})
+            cols[col] = {
+                "centreWorld": fl(world[:2].tolist()),
+                "footprintMm": fl([(ii[sel].max() - ii[sel].min() + 1) * sp[0],
+                                   (jj[sel].max() - jj[sel].min() + 1) * sp[1]]),
+                "max": f(line.max()),
+                "firstAlongMinusK": f(line[ks.max()]),
+                "lastAlongMinusK": f(line[ks.min()]),
+                "pathMmByValue": {str(v): f(float((line == v).sum()) * sp[2]) for v in values},
+                # where a ray along -k first enters the column: the +k face of its top voxel
+                "topFaceWorldZ": f((aff @ np.array([ci, cj, ks.max() + 0.5, 1.0]))[2]),
+            }
+        res[name] = {
+            "reader": "nibabel %s" % nib.__version__,
+            "spacing": fl(sp),
+            "boxMm": fl([a.shape[k] * sp[k] for k in range(3)]),
+            "columns": cols,
+        }
+    return res
+
+
+SLAB_BRIGHT = (2, 2, 16)
+
+
+def inspect_slab(out: Path) -> dict:
+    """§7.3's slab expectations, read BACK by nibabel: the z column away from the bright voxel, and
+    the bright voxel itself, both physical and with their world positions."""
+    img = nib.load(str(out / "vol_slab.nii.gz"))
+    phys = np.asarray(img.get_fdata(), dtype=np.float64)
+    aff = img.affine
+    column = [f(phys[0, 0, k]) for k in range(phys.shape[2])]
+    return {
+        "vol_slab.nii.gz": {
+            "reader": "nibabel get_fdata (scl_slope 1, scl_inter 0 on disk)",
+            "zColumnVoxel": [0, 0],
+            "zColumn": column,
+            "zWorld": [f((aff @ [0, 0, k, 1])[2]) for k in range(phys.shape[2])],
+            "bright": {
+                "voxel": list(SLAB_BRIGHT),
+                "physical": f(phys[SLAB_BRIGHT]),
+                "world": fl((aff @ [*SLAB_BRIGHT, 1])[:3]),
+            },
+        }
+    }
 
 
 def inspect_voxel_box(out: Path) -> dict:
@@ -3036,6 +3153,8 @@ def main() -> int:
     }
     manifest["gifti"] = {p.name: inspect_gifti(p) for p in sorted(out.glob("*.gii"))}
     manifest["voxelBox"] = inspect_voxel_box(out)
+    manifest["raycast"] = inspect_raycast(out)
+    manifest["slab"] = inspect_slab(out)
     manifest["seeg"] = inspect_seeg(out)
     manifest["tracts"] = inspect_tracts(out)
     manifest["freesurfer"] = inspect_fs(out)

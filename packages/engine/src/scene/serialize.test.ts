@@ -30,6 +30,7 @@ import {
   toViewSpec,
 } from './serialize';
 import { SceneStore } from './store';
+import { paneCursor, paneLayers } from '../view/geometry';
 import { defaultMeshLayer, defaultVolumeLayer } from './defaults';
 import type {
   DatasetRef,
@@ -37,6 +38,7 @@ import type {
   MeshDataset,
   Scene,
   SerializableLayer,
+  vec3,
   ViewSpec,
   VolumeDataset,
 } from './types';
@@ -586,5 +588,265 @@ describe('a points layer from a parsed view', () => {
     expect(out.valueMode).toBe('value');
     expect(out.colormap).toBe('turbo');
     expect((out.points as unknown[]).length).toBe(1);
+  });
+});
+
+// =============================================================================================
+// §4.5 / §4.6's `'compare'` layout (2026-12-12)
+// =============================================================================================
+
+describe("the 'compare' layout's panes in a ViewSpec", () => {
+  const COMPARE = ['compare-a', 'compare-b'];
+
+  /** A store in Compare: pane A coronal showing layer1 alone, pane B axial with no override. */
+  function compareStore(): SceneStore {
+    const store = new SceneStore();
+    store.setCompare([
+      {
+        id: 'compare-a',
+        mode: 'coronal',
+        normal: [0, 1, 0],
+        up: [0, 0, 1],
+        camera: { center: [3, -4], mmPerPx: 0.3 },
+        layerVisibility: { layer1: true, layer2: false },
+      },
+      {
+        id: 'compare-b',
+        mode: 'axial',
+        normal: [0, 0, 1],
+        up: [0, 1, 0],
+        camera: { center: [0, 0], mmPerPx: 0.5 },
+      },
+    ]);
+    store.setLayout({ kind: 'compare', cells: COMPARE });
+    return store;
+  }
+
+  it('an existing scene, which has no `compare`, gains none and opens in its own layout', () => {
+    const spec = toViewSpec(movedStore().scene);
+    expect('compare' in spec).toBe(false);
+    const target = compareStore();
+    applyViewSpec(target, spec);
+    expect(target.scene.compare).toBeUndefined();
+    expect(target.scene.layout).toEqual(spec.layout);
+    expect(target.scene.slices.map((s) => s.id)).toEqual(['axial', 'coronal', 'sagittal']);
+  });
+
+  it('writes the 2×2 an older build can show, and reopens in Compare with both panes', () => {
+    const spec = JSON.parse(JSON.stringify(toViewSpec(compareStore().scene))) as ViewSpec;
+    // What a build predating Compare reads: a layout it knows, three canonical slices.
+    expect(spec.layout).toEqual({ kind: '2x2', cells: ['axial', 'coronal', 'sagittal', 'view3d'] });
+    expect(spec.slices.map((s) => s.id)).toEqual(['axial', 'coronal', 'sagittal']);
+    expect(spec.compare?.active).toBe(true);
+
+    const target = new SceneStore();
+    applyViewSpec(
+      target,
+      spec,
+      new Map([
+        ['layer1', 'layer1'],
+        ['layer2', 'layer2'],
+      ])
+    );
+    expect(target.scene.layout).toEqual({ kind: 'compare', cells: COMPARE });
+    expect(target.scene.compare).toEqual(compareStore().scene.compare);
+  });
+
+  it('keeps the panes, inactive, when the scene was saved in another layout', () => {
+    const store = compareStore();
+    store.setLayout({ kind: '1+3', cells: ['view3d', 'axial', 'coronal', 'sagittal'] });
+    const spec = toViewSpec(store.scene);
+    expect(spec.layout.kind).toBe('1+3');
+    expect(spec.compare?.active).toBe(false);
+    const target = new SceneStore();
+    applyViewSpec(target, spec);
+    expect(target.scene.layout.kind).toBe('1+3');
+    expect(target.scene.compare?.map((p) => p.mode)).toEqual(['coronal', 'axial']);
+  });
+
+  it("remaps a pane's `layerVisibility` to the ids the load created", () => {
+    const spec = toViewSpec(compareStore().scene);
+    const { compare } = remapViews(spec, new Map([['layer1', 'layer7']]));
+    // `layer2` names nothing the load created, so it is dropped, as for any view (§4.6).
+    expect(compare?.[0]?.layerVisibility).toEqual({ layer7: true });
+    expect(compare?.[1]?.layerVisibility).toBeUndefined();
+  });
+
+  it('`setView` patches a compare pane like any other view, and `views` lists it', () => {
+    const store = compareStore();
+    store.setView('compare-b', { mode: 'sagittal' });
+    expect(store.view('compare-b')).toMatchObject({ mode: 'sagittal' });
+    expect(store.scene.slices.map((s) => s.mode)).toEqual(['axial', 'coronal', 'sagittal']);
+  });
+});
+
+// =============================================================================================
+// §4.5's per-pane link (2026-12-12): `SliceView.cursor`, present = unlinked
+// =============================================================================================
+
+describe('pane link — SliceView.cursor (§4.5, §4.6)', () => {
+  it('paneCursor is the pane’s own point when unlinked, the shared cursor otherwise', () => {
+    const shared: vec3 = [1, 2, 3];
+    const own: vec3 = [4, 5, 6];
+    const view = new SceneStore().scene.slices[0]!;
+    expect(paneCursor(view, shared)).toBe(shared);
+    expect(paneCursor({ ...view, cursor: own }, shared)).toBe(own);
+    expect(paneCursor(new SceneStore().scene.view3d, shared)).toBe(shared);
+  });
+
+  it('setView unlinks with a point and links with `cursor: undefined`, leaving no key', () => {
+    const store = new SceneStore();
+    const before = structuredClone(store.scene.slices);
+    store.setView('axial', { cursor: [7, 8, 9] });
+    expect(store.view('axial')).toMatchObject({ cursor: [7, 8, 9] });
+    store.setView('axial', { cursor: undefined });
+    expect(store.scene.slices).toEqual(before);
+    expect('cursor' in store.view('axial')!).toBe(false);
+  });
+
+  it('an all-linked scene serialises byte for byte as before: no `cursor` key on any pane', () => {
+    const json = JSON.stringify(toViewSpec(movedStore().scene).slices);
+    expect(json).not.toContain('"cursor"');
+  });
+
+  it('round-trips an unlinked pane’s point, canonical and Compare alike', () => {
+    const source = movedStore();
+    source.setCompare([{ ...source.scene.slices[0]!, id: 'compare-a', cursor: [1.5, -2, 3] }]);
+    source.setView('coronal', { cursor: [-4, 5.25, 6] });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(source.scene))) as ViewSpec;
+    const target = new SceneStore();
+    applyViewSpec(target, spec);
+    expect(target.view('coronal')).toMatchObject({ cursor: [-4, 5.25, 6] });
+    expect(target.view('compare-a')).toMatchObject({ cursor: [1.5, -2, 3] });
+    expect('cursor' in target.view('axial')!).toBe(false);
+    expect(target.scene.cursor).toEqual(source.scene.cursor);
+  });
+
+  it('opens a malformed pane point linked rather than failing the load', () => {
+    const spec = toViewSpec(movedStore().scene);
+    const bad = [[1, 2], [1, 2, Number.NaN], 'x', [1, 2, null]] as unknown as vec3[];
+    for (const cursor of bad) {
+      const slices = spec.slices.map((s) => (s.id === 'axial' ? { ...s, cursor } : s));
+      const { slices: out } = remapViews({ ...spec, slices }, new Map());
+      expect('cursor' in out.find((s) => s.id === 'axial')!, JSON.stringify(cursor)).toBe(false);
+    }
+  });
+});
+
+// =============================================================================================
+// §4.5's per-pane look (2026-12-12): `SliceView.layerDisplay`
+// =============================================================================================
+
+describe('pane look — SliceView.layerDisplay (§4.5, §4.6)', () => {
+  const bone = { scale: { kind: 'linear' as const, lo: -800, hi: 2000 } };
+
+  it('paneLayers substitutes only the fields present, only for that volume, only in that pane', () => {
+    const vol = defaultVolumeLayer('layer1', volumeDataset('ds1'));
+    const other = { ...defaultVolumeLayer('layer2', volumeDataset('ds2')) };
+    const layers: Layer[] = [vol, other];
+    const view = new SceneStore().scene.slices[0]!;
+    expect(paneLayers(view, layers)).toBe(layers);
+    expect(paneLayers({ ...view, layerDisplay: { nope: bone } }, layers)).toBe(layers);
+    const out = paneLayers({ ...view, layerDisplay: { layer1: bone } }, layers);
+    expect(out[0]).toEqual({ ...vol, scale: bone.scale });
+    expect(out[1]).toBe(other);
+    expect(layers[0]).toBe(vol);
+    const mip = { slab: { mode: 'max' as const, thicknessMm: 6 }, colormap: 'hot' };
+    expect(paneLayers({ ...view, layerDisplay: { layer1: mip } }, layers)[0]).toEqual({
+      ...vol,
+      ...mip,
+    });
+    // 2026-12-12: an added volume's opacity in this pane only.
+    expect(paneLayers({ ...view, layerDisplay: { layer1: { opacity: 0.3 } } }, layers)[0]).toEqual({
+      ...vol,
+      opacity: 0.3,
+    });
+  });
+
+  it('setView sets a look and `layerDisplay: undefined` removes the key', () => {
+    const store = new SceneStore();
+    const before = structuredClone(store.scene.slices);
+    store.setView('axial', { layerDisplay: { layer1: bone } });
+    expect(store.view('axial')).toMatchObject({ layerDisplay: { layer1: bone } });
+    store.setView('axial', { layerDisplay: undefined });
+    expect(store.scene.slices).toEqual(before);
+  });
+
+  it('no look serialises byte for byte as before: no `layerDisplay` key on any pane', () => {
+    expect(JSON.stringify(toViewSpec(movedStore().scene))).not.toContain('layerDisplay');
+  });
+
+  it('round-trips a look on a canonical and a Compare pane, remapping its layer id', () => {
+    const source = movedStore();
+    source.setCompare([{ ...source.scene.slices[0]!, id: 'compare-a', layerDisplay: { a: bone } }]);
+    source.setView('coronal', { layerDisplay: { a: { colormap: 'hot' }, gone: bone } });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(source.scene))) as ViewSpec;
+    const target = new SceneStore();
+    applyViewSpec(target, spec, new Map([['a', 'b']]));
+    expect(target.view('compare-a')).toMatchObject({ layerDisplay: { b: bone } });
+    // `gone` names no layer the load created, so it is dropped, as `layerVisibility` is.
+    expect((target.view('coronal') as { layerDisplay?: unknown }).layerDisplay).toEqual({
+      b: { colormap: 'hot' },
+    });
+    expect('layerDisplay' in target.view('axial')!).toBe(false);
+  });
+
+  it('keeps the well-formed fields of a malformed look and drops the rest, never the load', () => {
+    const spec = toViewSpec(movedStore().scene);
+    const layerDisplay = {
+      a: { scale: { kind: 'linear', lo: 0, hi: 'x' }, colormap: 'gray' },
+      b: { slab: { mode: 'max', thicknessMm: -1 } },
+      c: 'bone',
+      d: {
+        slab: { mode: 'mean', thicknessMm: 4 },
+        scale: { kind: 'heat', min: 1, mid: 2, max: 3 },
+      },
+    } as never;
+    const slices = spec.slices.map((s) => (s.id === 'axial' ? { ...s, layerDisplay } : s));
+    const ids = new Map(['a', 'b', 'c', 'd'].map((k) => [k, k]));
+    const { slices: out } = remapViews({ ...spec, slices }, ids);
+    expect(out.find((s) => s.id === 'axial')!.layerDisplay).toEqual({
+      a: { colormap: 'gray' },
+      d: {
+        slab: { mode: 'mean', thicknessMm: 4 },
+        scale: { kind: 'heat', min: 1, mid: 2, max: 3 },
+      },
+    });
+    const junk = spec.slices.map((s) => (s.id === 'axial' ? { ...s, layerDisplay: 7 } : s));
+    // A pane's opacity (2026-12-12) is kept only as a number in 0..1.
+    const fused = {
+      a: { opacity: 0.4 },
+      b: { opacity: 1.5 },
+      c: { opacity: 'half', colormap: 'hot' },
+    } as never;
+    const withOpacity = spec.slices.map((s) =>
+      s.id === 'axial' ? { ...s, layerDisplay: fused } : s
+    );
+    expect(
+      remapViews({ ...spec, slices: withOpacity }, ids).slices.find((s) => s.id === 'axial')!
+        .layerDisplay
+    ).toEqual({ a: { opacity: 0.4 }, c: { colormap: 'hot' } });
+    expect('layerDisplay' in remapViews({ ...spec, slices: junk as never }, ids).slices[0]!).toBe(
+      false
+    );
+  });
+});
+
+describe('Annotations.marks — hiding every mark and measurement (§4.5, 2026-12-12)', () => {
+  it('is absent by default, so a scene that never hid them saves byte for byte as before', () => {
+    expect(JSON.stringify(toViewSpec(movedStore().scene))).not.toContain('"marks":false');
+    expect('marks' in new SceneStore().scene.annotations).toBe(false);
+  });
+
+  it('round-trips `false` through a saved scene, and absent reopens shown', () => {
+    const source = movedStore();
+    source.setAnnotations({ marks: false });
+    const spec = JSON.parse(JSON.stringify(toViewSpec(source.scene))) as ViewSpec;
+    const target = new SceneStore();
+    applyViewSpec(target, spec);
+    expect(target.scene.annotations.marks).toBe(false);
+    delete (spec.annotations as { marks?: boolean }).marks;
+    applyViewSpec(target, spec);
+    expect(target.scene.annotations.marks).toBeUndefined();
   });
 });

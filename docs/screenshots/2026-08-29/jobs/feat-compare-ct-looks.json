@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scene": { "files": ["${TETRAVOX_PUBLIC}/niivue-images/CT_Philips.nii.gz"], "preset": "plain" },
+  "window": { "width": 1600, "height": 1000, "panels": true },
+  "actions": [
+    { "type": "set", "layout": "compare", "cursor": [6, -10, 10] },
+    { "type": "set", "view": "compare-a", "mode": "axial", "show": [{ "layer": "CT_Philips.nii.gz", "look": "brain" }] },
+    { "type": "set", "view": "compare-b", "mode": "axial", "show": [{ "layer": "CT_Philips.nii.gz", "look": "bone" }] },
+    { "type": "screenshot", "out": "feat-compare-ct-looks", "view": "window" }
+  ]
+}

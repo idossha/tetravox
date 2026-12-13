@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "scene": {
+    "files": [
+      "${TETRAVOX_PUBLIC}/niivue-images/CT_Philips.nii.gz"
+    ],
+    "preset": "plain"
+  },
+  "window": {
+    "width": 1600,
+    "height": 1000,
+    "panels": true
+  },
+  "actions": [
+    {
+      "type": "set",
+      "layout": "1+3",
+      "cursor": [
+        6,
+        -10,
+        10
+      ]
+    },
+    {
+      "type": "set",
+      "layer": "CT_Philips.nii.gz",
+      "patch": {
+        "scale": {
+          "kind": "linear",
+          "lo": 0,
+          "hi": 80
+        },
+        "raycast": {
+          "mode": "composite",
+          "scale": {
+            "kind": "linear",
+            "lo": 150,
+            "hi": 1500
+          },
+          "opacity": {
+            "lo": 200,
+            "hi": 1000,
+            "max": 0.2
+          }
+        }
+      }
+    },
+    {
+      "type": "set",
+      "view": "view3d",
+      "camera": "A",
+      "distance": 520
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -50,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 520
+      }
+    },
+    {
+      "type": "screenshot",
+      "out": "feat-volume-render-ct",
+      "view": "window"
+    }
+  ]
+}

@@ -22,13 +22,18 @@ import type {
   Dataset,
   DatasetId,
   DatasetRef,
+  EngineEvents,
+  Iso3dStatus,
   Layer,
   LayerId,
   LayoutKind,
+  AnnotationRef,
+  Mark,
   Measurement,
   ProbeResult,
   QualityLevel,
   ScreenshotOptions,
+  SliceView,
   ViewId,
   ViewSpec,
   vec3,
@@ -140,6 +145,19 @@ export interface UiState {
   measureMode: boolean;
   /** `Scene.measurements` (§4.5), from the `measurements` event — what §8's panel lists. */
   measurements: Measurement[];
+  /** `Scene.marks` (2026-12-12), from the `marks` event; the armed mark tool, a projection like `measureMode`. */
+  marks: Mark[];
+  markTool: Mark['kind'] | null;
+  /**
+   * 2026-12-12: the tool `e` re-arms — the last one armed by any route; `measure` until then.
+   * `annotationsHidden` mirrors `Scene.annotations.marks === false`; `annotationSelection` the
+   * engine's selected mark or measurement.
+   */
+  lastAnnotationTool: Mark['kind'] | 'measure';
+  annotationsHidden: boolean;
+  annotationSelection: AnnotationRef | null;
+  /** The arrow waiting for its label, from the `arrowLabel` event: where the text field goes. */
+  arrowLabel: EngineEvents['arrowLabel'];
   /**
    * The 2D panes' scale bar and the 3D pane's orientation cube, mirrored from `Scene.annotations`
    * (directed task 10, 2026-08-28; appended, never renamed).
@@ -210,11 +228,11 @@ export interface UiState {
   meshPending: Record<LayerId, string[]>;
   /**
    * Per volume layer, its **3D surface** progress (§4.4's `iso3d`, directed task 2, 2026-08-28):
-   * `{pending, total}` straight from `Engine.iso3dStatus`, refreshed by the same `layers`
+   * `Engine.iso3dStatus` as it was (progress, a reduced grid, a refusal), refreshed by the same `layers`
    * subscription everything else here is refreshed by. Chrome, like `meshPending`: the engine owns
    * the fact, this is the last value React saw.
    */
-  iso3dPending: Record<LayerId, { pending: number; total: number }>;
+  iso3dPending: Record<LayerId, Iso3dStatus>;
 
   // -- Phase 2, A-SHELL (appended; §8's scene save/load, dialogs and header panel) ----------------
   /** The scene file this session is attached to, so `Save` can write without asking again (§4.6). */
@@ -388,6 +406,16 @@ export interface UiState {
   updates: UpdateStatus | null;
   /** "Check for updates on launch", mirrored from `settings.json` so the dialog can render it. */
   checkForUpdates: boolean;
+
+  // -- Compare layout (2026-12-12, §4.5/§8; appended) ---------------------------------------------
+  /** `Scene.compare`, mirrored: each pane's mode and `layerVisibility` for its header and the strip. */
+  comparePanes: SliceView[];
+  /** §8's Compare strip thumbnails, layer id → object URL; only filled while in Compare. */
+  thumbnails: Readonly<Record<LayerId, string>>;
+
+  // -- Pane link (2026-12-12, §4.5/§8; appended) --------------------------------------------------
+  /** Every **unlinked** slice pane's own point (`SliceView.cursor`); a linked pane has no entry. */
+  paneCursors: Readonly<Record<ViewId, vec3>>;
 }
 
 /** Where this scene lives on disk, and when it was last written there. */
@@ -475,6 +503,12 @@ export const INITIAL_UI: UiState = {
   colorbars: true,
   measureMode: false,
   measurements: [],
+  marks: [],
+  markTool: null,
+  lastAnnotationTool: 'measure',
+  annotationsHidden: false,
+  annotationSelection: null,
+  arrowLabel: null,
   scaleBar: true,
   orientationCube: true,
   jobMode: false,
@@ -547,6 +581,9 @@ export const INITIAL_UI: UiState = {
   // plain browser tab is forever — and a pill that renders from null renders nothing.
   updates: null,
   checkForUpdates: true,
+  comparePanes: [],
+  thumbnails: {},
+  paneCursors: {},
 };
 
 export type UiStore = StoreApi<UiState>;
@@ -561,6 +598,19 @@ export const uiStore: UiStore = createUiStore(loadPanelPrefs());
 // ------------------------------------------------------------------------------------------------
 // Selectors — pure, so a component never derives anything itself.
 // ------------------------------------------------------------------------------------------------
+
+/**
+ * §8's readout point (2026-12-12): the active pane's own point when it is unlinked, else the
+ * shared cursor. The coordinate bar and the info panel's cursor block read this.
+ */
+export function readoutPoint(state: UiState): vec3 {
+  return state.paneCursors[state.activeViewId ?? ''] ?? state.cursor;
+}
+
+/** Whether the active pane is an unlinked slice pane. */
+export function activePaneUnlinked(state: UiState): boolean {
+  return state.paneCursors[state.activeViewId ?? ''] !== undefined;
+}
 
 export function activeLayer(state: UiState): Layer | null {
   return state.layers.find((l) => l.id === state.activeLayerId) ?? null;

@@ -44,7 +44,8 @@ export interface KeySection {
 /** A `KeyEventLike` with no modifiers and no editable target. */
 function chordEvent(
   key: string,
-  modifier?: 'ctrl' | 'shift' | 'alt'
+  modifier?: 'ctrl' | 'shift' | 'alt',
+  context: Context = {}
 ): Parameters<typeof resolveKey>[0] {
   return {
     key,
@@ -53,13 +54,18 @@ function chordEvent(
     shiftKey: modifier === 'shift',
     altKey: modifier === 'alt',
     editable: false,
+    ...context,
   };
 }
+
+/** The app state a chord only means something in (2026-12-12). */
+type Context = Pick<Parameters<typeof resolveKey>[0], 'compare' | 'annotationSelected'>;
 
 /** Every chord §7.5 names, in the order the sheet reads best. `label` is what the user sees. */
 const CANDIDATES: readonly {
   key: string;
   modifier?: 'ctrl' | 'shift' | 'alt';
+  context?: Context;
   label: string;
   section: string;
   description: string;
@@ -74,6 +80,19 @@ const CANDIDATES: readonly {
     description: 'Toggle the 3D camera between perspective and orthographic',
   },
   { key: 'c', label: 'c', section: 'View', description: 'Toggle the crosshair' },
+  {
+    key: 'k',
+    label: 'k',
+    section: 'View',
+    description: 'Link or unlink the active slice pane from the shared cursor',
+  },
+  {
+    key: 'K',
+    modifier: 'shift',
+    label: '⇧K',
+    section: 'View',
+    description: 'Link every pane again',
+  },
   {
     key: 'Home',
     label: 'Home',
@@ -100,14 +119,49 @@ const CANDIDATES: readonly {
     modifier: 'shift' as const,
     label: '⇧⌫',
     section: 'Measure',
-    description: 'Delete the most recently placed measurement (Clear all is in the panel)',
+    description:
+      'Delete the most recently placed mark or measurement (Clear all is in the Annotate menu)',
   },
   {
     key: 'Delete',
     modifier: 'shift' as const,
     label: '⇧Del',
     section: 'Measure',
-    description: 'Delete the most recently placed measurement',
+    description: 'Delete the most recently placed mark or measurement',
+  },
+  {
+    key: 'Backspace',
+    context: { annotationSelected: true },
+    label: '⌫ · Del',
+    section: 'Measure',
+    description:
+      'Delete the selected mark or measurement (click one with no tool armed, or its row in the panel)',
+  },
+  {
+    key: 'e',
+    label: 'e',
+    section: 'Measure',
+    description: 'Drawing on or off, with the last tool used (arrow, pen, lasso or distance/angle)',
+  },
+  {
+    key: 'h',
+    label: 'h',
+    section: 'Measure',
+    description: 'Hide or show every mark and measurement, in every pane and in screenshots',
+  },
+  // The Annotate menu's mark tools (2026-12-12)
+  {
+    key: 'w',
+    label: 'w',
+    section: 'Measure',
+    description: 'Arrow + label: drag from tail to head in a 2D pane, then type the label',
+  },
+  { key: 'b', label: 'b', section: 'Measure', description: 'Pen: drag to draw in a 2D pane' },
+  {
+    key: 'l',
+    label: 'l',
+    section: 'Measure',
+    description: 'Lasso: drag a closed outline in a 2D pane; it shows its area',
   },
   // Camera presets, one row per §7.5 `1..6`
   ...Object.entries(PRESET_KEYS).map(([key, preset]) => ({
@@ -116,6 +170,21 @@ const CANDIDATES: readonly {
     section: 'Camera presets',
     description: `3D camera preset ${preset}`,
   })),
+  // Compare (2026-12-12): the digits pick the active pane's look instead
+  {
+    key: '0',
+    context: { compare: true },
+    label: '0',
+    section: 'Compare',
+    description: 'The active pane shows its scan in the layer’s own look',
+  },
+  {
+    key: '1',
+    context: { compare: true },
+    label: '1–6',
+    section: 'Compare',
+    description: 'The active pane shows its scan in that look, as numbered in the pane’s Look menu',
+  },
   // Layers
   { key: '[', label: '[', section: 'Layers', description: 'Previous layer becomes active' },
   { key: ']', label: ']', section: 'Layers', description: 'Next layer becomes active' },
@@ -198,7 +267,7 @@ export const POINTER_GESTURES: readonly { title: string; gestures: PointerGestur
         description: 'Move the crosshair to the point under the pointer',
       },
       { chord: 'Wheel', description: 'Step the slice ±1' },
-      { chord: '⌘/Ctrl + wheel', description: 'Zoom about the pointer' },
+      { chord: '⌘/Ctrl + wheel, or pinch', description: 'Zoom about the pointer' },
       { chord: 'Right-drag', description: 'Window/level the active layer' },
       { chord: 'Middle-drag · Space + drag', description: 'Pan the pane — left-drag never pans' },
       { chord: 'Shift + drag', description: "Change the active layer's opacity" },
@@ -210,7 +279,7 @@ export const POINTER_GESTURES: readonly { title: string; gestures: PointerGestur
       { chord: 'Left-drag', description: 'Orbit (arcball)' },
       { chord: 'Right-drag', description: 'Pan' },
       { chord: 'Wheel', description: 'Dolly' },
-      { chord: 'Double-click', description: 'Pick, and move the cursor to the hit point' },
+      { chord: 'Click or double-click', description: 'Pick, and move the cursor to the hit point' },
     ],
   },
   {
@@ -230,7 +299,7 @@ export const POINTER_GESTURES: readonly { title: string; gestures: PointerGestur
 export function keyBindingSections(): KeySection[] {
   const sections = new Map<string, KeyBinding[]>();
   for (const candidate of CANDIDATES) {
-    const command = resolveKey(chordEvent(candidate.key, candidate.modifier));
+    const command = resolveKey(chordEvent(candidate.key, candidate.modifier, candidate.context));
     if (command === null) continue;
     const rows = sections.get(candidate.section) ?? [];
     rows.push({ chord: candidate.label, description: candidate.description, kind: command.kind });

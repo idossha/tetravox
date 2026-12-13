@@ -282,8 +282,9 @@ test.describe('the §8 shell', () => {
    * Directed task 3, 2026-08-28: "the 3D viewer is always on". The catalogue is the enforcement
    * point, so the assertion is about the catalogue: every button the toolbar offers must produce a
    * layout whose cells include the 3D view, and the two 3D-less layouts must not be offered at all.
+   * Compare (2026-12-12, §4.5) is the one exception: two slice panes by design.
    */
-  test('every layout the toolbar offers contains the 3D pane', async () => {
+  test('every layout the toolbar offers contains the 3D pane, except Compare', async () => {
     const view3d = await page.evaluate(
       () => window.__tetravox?.engine?.scene.view3d.id ?? 'view3d'
     );
@@ -291,7 +292,7 @@ test.describe('the §8 shell', () => {
     const ids = await buttons.evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-testid')?.slice('layout-'.length) ?? '')
     );
-    expect(ids).toEqual(['2x2', '1+3', '3d-only']);
+    expect(ids).toEqual(['2x2', '1+3', '3d-only', 'compare']);
     expect(ids).not.toContain('1x1');
     expect(ids).not.toContain('1x3');
 
@@ -299,6 +300,10 @@ test.describe('the §8 shell', () => {
       await page.click(`[data-testid="layout-${kind}"]`);
       await expect(page.locator('[data-testid="view-grid"]')).toHaveAttribute('data-layout', kind);
       const cells = await page.evaluate(() => window.__tetravox?.store.getState().cells ?? []);
+      if (kind === 'compare') {
+        expect(cells).toEqual(['compare-a', 'compare-b']);
+        continue;
+      }
       expect(cells, `${kind} must contain the 3D pane`).toContain(view3d);
       // The 3D pane leads wherever 3D is the subject of the layout.
       if (kind !== '2x2') expect(cells[0]).toBe(view3d);

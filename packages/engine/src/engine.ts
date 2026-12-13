@@ -37,6 +37,7 @@ import type {
   LabelCentroid,
   LoadProgress,
   NewLayer,
+  NewMark,
   NewMeasurement,
   PickResult,
   PointSelection,
@@ -56,8 +57,10 @@ import { Renderer } from './render/renderer';
 import {
   OPAQUE_BLACK,
   OPAQUE_WHITE,
+  boxDownsample,
   composeScreenshot,
   encodeImage,
+  encodePng,
   frameImage,
   matteOverBlackAndWhite,
   screenshotAnnotations,
@@ -73,9 +76,18 @@ import type { MeshEmphasis, MeshScaleInfo } from './layers/mesh';
 import { createLayerRuntime } from './layers/registry';
 import { TRACT_RELOADING, tractFieldOf, TractsLayerRuntime } from './layers/tracts';
 import { createIso3dRuntime, derivedIsoLayers } from './layers/iso3d';
+import { isoKeyPrefix } from './layers/iso';
 import type { Iso3dLayerRuntime } from './layers/iso3d';
 import { DerivedStore } from './derived/store';
 import { nextMeasurementName } from './derived/measure';
+import {
+  ARROW_MIN_PX,
+  STROKE_STEP_PX,
+  STROKE_TOLERANCE_PX,
+  decimateStroke,
+  polygonAreaMm2,
+} from './derived/marks';
+import { filterToFont } from './render/font';
 import { readGlyphInstances } from './derived/glyph-readback';
 import type { GlyphInstance } from './derived/glyph-readback';
 import { VolumeLayerRuntime, buildLabelPalette } from './layers/volume';
@@ -100,11 +112,17 @@ import {
 } from './view/coord-spaces';
 import { viewports } from './view/layout';
 import type { ViewportRect } from './view/layout';
+import { boxCentre, framedCamera3D, framedSliceCamera, layerFrameBounds } from './view/frame';
+import { annotationAt as annotationAtPane } from './render/passes/overlay';
 import {
   camera3dMatrices,
+  centredOnCursor,
+  cursorInFrame,
+  IN_FRAME_MARGIN_CSS_PX,
   effectiveSliceView,
   fitCamera,
   fitMmPerPx,
+  paneCursor,
   paneToWorld,
   planeAnchor,
   planeFromPoints,
@@ -157,6 +175,7 @@ import {
 } from './scene/fromMeta';
 import {
   defaultLayerFor,
+  defaultSliceView,
   seedMeshLayerFromOpt,
   seedSurfaceLayerFromOpt,
   surfaceContourColor,
@@ -189,6 +208,7 @@ import {
 } from './datasets/source';
 import { runTractSample, tractSampleName } from './compute/tract-sample';
 import type {
+  AnnotationRef,
   Annotations,
   Dataset,
   DatasetId,
@@ -196,6 +216,8 @@ import type {
   Layer,
   LayerId,
   mat4,
+  Mark,
+  MarkId,
   Measurement,
   MeasurementId,
   MeshDataset,
@@ -205,6 +227,7 @@ import type {
   Scene,
   SliceMode,
   SliceView,
+  VolumeDisplayOverride,
   Stats,
   SurfaceLayer,
   TemplateSpace,
@@ -228,6 +251,12 @@ import type {
 
 type Listener = (payload: never) => void;
 
+/** §7.5's click-consuming tools; `TetravoxEngine.#armed` holds at most one. */
+type ArmedTool =
+  | { kind: 'measure' }
+  | { kind: 'point'; spec: PointToolSpec }
+  | { kind: 'mark'; tool: Mark['kind'] };
+
 /**
  * The gizmo's ring radius, as a fraction of the scene's bounding-box diagonal.
  *
@@ -238,6 +267,15 @@ type Listener = (payload: never) => void;
 const GIZMO_RADIUS_FRACTION = 0.22;
 /** Radians per device pixel of a rotate-handle drag. A 180 degree turn is ~350 px, like the orbit. */
 const GIZMO_RAD_PER_PX = 0.009;
+/** A volume thumbnail is drawn this many times larger per side and box-averaged down (§4.7). */
+const THUMB_SUPERSAMPLE = 4;
+/**
+ * §8: the top of a Compare pane belongs to the app's pane header — at most two 22 px rows and a
+ * 4 px gap from 4 px down (`ViewGrid.tsx`), so the right-hand colour bars start below it.
+ */
+const COMPARE_HEADER_CSS_PX = 48;
+/** How near a click must land to a mark or measurement's drawn line to select it (§7.5). */
+export const ANNOTATION_HIT_CSS_PX = 6;
 
 interface DatasetRuntime {
   worker: Worker;
@@ -411,9 +449,17 @@ export class TetravoxEngine implements Engine, PointerHost {
   #gizmoHot: 'none' | GizmoHandle = 'none';
   #planePoints: { viewId: ViewId; points: vec3[] } | null = null;
 
+  /**
+   * §7.5's one armed click-consuming tool, or `null`. Single-valued so arming one tool disarms the
+   * other in one place (`#arm`); a new tool is one more `kind` here and one teardown line there.
+   */
+  #armed: ArmedTool | null = null;
+
   // -- measurements (directed task 11, 2026-08-28) ---------------------------------------------
   /** §7.5's measure mode. Off until §8's toolbar turns it on. */
-  #measureMode = false;
+  get #measureMode(): boolean {
+    return this.#armed?.kind === 'measure';
+  }
   /**
    * The gesture in progress.
    *
@@ -423,6 +469,19 @@ export class TetravoxEngine implements Engine, PointerHost {
    */
   #measureDraft: { viewId: ViewId; points: vec3[]; id: MeasurementId | null } | null = null;
   #measureSeq = 0;
+  /**
+   * The mark being drawn (2026-12-12): its points in world mm and in pane-local device px (the
+   * decimation's space), the plane's normal, and `waiting` once an arrow is drawn and wants a label.
+   */
+  #markDraft: {
+    kind: Mark['kind'];
+    viewId: ViewId;
+    normal: vec3;
+    screen: [number, number][];
+    points: vec3[];
+    waiting: boolean;
+  } | null = null;
+  #markSeq = 0;
 
   /**
    * §13's point highlight: which point is selected, and which one the pointer is over.
@@ -434,11 +493,17 @@ export class TetravoxEngine implements Engine, PointerHost {
    * Frame state, never `Scene`: the same reason `#measureDraft` and the gizmo are here.
    */
   #pointSelection: { layerId: LayerId; index: number } | null = null;
+  /** §7.5's selected mark or measurement (2026-12-12): frame state, never `Scene`. */
+  #annotationSelection: AnnotationRef | null = null;
+  /** True only inside `#shootLayer`, so the overlay draws a thumbnail, not a pane. */
+  #thumbnailing = false;
   #pointHot: { layerId: LayerId; index: number } | null = null;
 
   // -- §13's point tool (2026-08-30). §4.7's members; the grammar is §7.5's. --------------------
-  /** What is armed, or `null`. At most one click-consuming mode is (see `setMeasureMode`). */
-  #pointTool: PointToolSpec | null = null;
+  /** The armed point tool, or `null` — a view of `#armed`. */
+  get #pointTool(): PointToolSpec | null {
+    return this.#armed?.kind === 'point' ? this.#armed.spec : null;
+  }
   /**
    * The selection, **by id** — the one piece of tool state that outlives an edit.
    *
@@ -492,7 +557,9 @@ export class TetravoxEngine implements Engine, PointerHost {
 
   #onProbeLanded(world: vec3): void {
     const hover = this.#scene.hover;
-    const atCursor = dist3(world, this.#scene.cursor) < 1e-6;
+    const atCursor = this.#store.views.some(
+      (v) => dist3(world, paneCursor(v, this.#scene.cursor)) < 1e-6
+    );
     const atHover = hover !== null && dist3(world, hover) < 1e-6;
     if (!atCursor && !atHover) return;
     this.#emit('probe', { world, result: this.probe(world) });
@@ -1117,6 +1184,12 @@ export class TetravoxEngine implements Engine, PointerHost {
         this.#scene.slices.map((s) => ({ ...s, camera: { center: [0, 0], mmPerPx } }))
       );
       for (const s of this.#scene.slices) this.#viewFit.set(s.id, mmPerPx);
+      if (this.#scene.compare !== undefined) {
+        this.#store.setCompare(
+          this.#scene.compare.map((s) => ({ ...s, camera: { center: [0, 0], mmPerPx } }))
+        );
+        for (const s of this.#scene.compare) this.#viewFit.set(s.id, mmPerPx);
+      }
       // **Through `setCursor`, not by assignment.** Every pane's crosshair and corner annotation
       // read `scene.cursor` directly, but §8's info panel and coordinate bar are driven by the
       // `cursor` event alone — so a silent move leaves the app describing world (0,0,0) while the
@@ -1274,7 +1347,10 @@ export class TetravoxEngine implements Engine, PointerHost {
 
   removeLayer(id: LayerId): void {
     this.#store.removeLayer(id);
-    this.#layers.get(id)?.dispose();
+    const rt = this.#layers.get(id);
+    rt?.dispose();
+    // A standalone isosurface keeps its last level in the `GpuStore` (`layers/iso.ts`).
+    if (rt?.kind === 'iso') this.#gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(rt.datasetId, id)}|`);
     this.#layers.delete(id);
     this.#dropIso3d(id);
     this.#derived.dropLayer(id);
@@ -1531,7 +1607,12 @@ export class TetravoxEngine implements Engine, PointerHost {
   #dropIso3d(layerId: LayerId): void {
     const owned = this.#iso3d.get(layerId);
     if (owned === undefined) return;
-    for (const rt of owned.values()) rt.dispose();
+    for (const rt of owned.values()) {
+      rt.dispose();
+      // Every level it kept, including a hidden region's (kept so showing it again is not a
+      // rebuild). Derived ids are `${layerId}#iso3d…` (`iso3dLayerId`), so this prefix is exact.
+      this.#gpu.dropSurfacesWithPrefix(`${isoKeyPrefix(rt.datasetId, layerId)}#`);
+    }
     this.#iso3d.delete(layerId);
   }
 
@@ -1556,8 +1637,19 @@ export class TetravoxEngine implements Engine, PointerHost {
     const owned = this.#iso3d.get(layerId);
     if (owned === undefined) return { pending: 0, total: 0 };
     let pending = 0;
-    for (const rt of owned.values()) if (rt.loading) pending += 1;
-    return { pending, total: owned.size };
+    let reduction = 1;
+    let refused: string | undefined;
+    for (const rt of owned.values()) {
+      if (rt.loading) pending += 1;
+      reduction = Math.max(reduction, rt.reduction);
+      refused ??= rt.refusal ?? undefined;
+    }
+    return {
+      pending,
+      total: owned.size,
+      ...(reduction > 1 ? { reduction } : {}),
+      ...(refused !== undefined ? { refused } : {}),
+    };
   }
 
   // -----------------------------------------------------------------------------------------
@@ -1590,7 +1682,23 @@ export class TetravoxEngine implements Engine, PointerHost {
   stepCursor(viewId: ViewId, steps: number): void {
     const view = this.#store.view(viewId);
     if (view === undefined || !isSliceView(view)) return;
-    this.setCursor(this.#alongBy(view.normal, steps, this.#scene.cursor));
+    this.#setPaneCursor(
+      view,
+      this.#alongBy(view.normal, steps, paneCursor(view, this.#scene.cursor))
+    );
+  }
+
+  /**
+   * §4.5 (2026-12-12): a point chosen *in* a pane — click, wheel, arrows, plane-from-3-points — moves
+   * that pane's own point when it is unlinked, and the shared cursor otherwise.
+   */
+  #setPaneCursor(view: SliceView, world: vec3): void {
+    if (view.cursor === undefined) {
+      this.setCursor(world);
+      return;
+    }
+    this.setView(view.id, { cursor: world });
+    for (const rt of this.#runtimesInOrder()) rt.refreshProbe(world);
   }
 
   /**
@@ -1620,11 +1728,12 @@ export class TetravoxEngine implements Engine, PointerHost {
     const view = this.#store.view(viewId);
     if (view === undefined || !isSliceView(view)) return;
     const { right, up } = sliceBasis(view, this.#scene.radiological);
-    let next = this.#scene.cursor;
+    const from = paneCursor(view, this.#scene.cursor);
+    let next = from;
     if (dx !== 0) next = this.#alongBy(right, dx, next);
     if (dy !== 0) next = this.#alongBy(up, dy, next);
-    if (next === this.#scene.cursor) return;
-    this.setCursor(next);
+    if (next === from) return;
+    this.#setPaneCursor(view, next);
   }
 
   /**
@@ -1646,13 +1755,34 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   setLayout(layout: { kind: Scene['layout']['kind']; cells: ViewId[] }): void {
+    if (layout.kind === 'compare') this.#ensureComparePanes(layout.cells);
     this.#store.setLayout(layout);
     this.requestRender();
+  }
+
+  /**
+   * §4.5: a `'compare'` pane is created the first time a layout names it — the first cell sagittal,
+   * the second coronal — with the camera of the canonical pane of that mode, so it opens framed.
+   */
+  #ensureComparePanes(cells: ViewId[]): void {
+    const created: SliceView[] = [];
+    cells.forEach((id, i) => {
+      if (this.#store.view(id) !== undefined) return;
+      const mode: SliceMode = i % 2 === 0 ? 'sagittal' : 'coronal';
+      const twin = this.#scene.slices.find((s) => s.mode === mode);
+      created.push({ ...defaultSliceView(id, mode), ...(twin && { camera: twin.camera }) });
+      const fit = twin && this.#viewFit.get(twin.id);
+      if (fit !== undefined) this.#viewFit.set(id, fit);
+    });
+    if (created.length > 0) this.#store.setCompare([...(this.#scene.compare ?? []), ...created]);
   }
 
   /** P2-03: a view's own camera or plane changes that pane and no other. */
   setView(id: ViewId, patch: Partial<SliceView> | Partial<View3D>): void {
     this.#store.setView(id, patch);
+    if (id !== VIEW3D_ID && 'cursor' in patch && this.#store.view(id) !== undefined) {
+      this.#emit('paneCursor', { viewId: id, world: patch.cursor ?? null });
+    }
     // A camera placed **programmatically** — a spec, a §4.6 scene restore, the app — is the
     // reference the corner `ZOOM` readout measures from: the readout is for a *gesture* off a
     // known place (`zoomViewAt`, `zoomView`), and `resetView` returns to it. Without this the
@@ -1695,11 +1825,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       const rect = this.#lastRects.get(viewId);
       const px = rect !== undefined ? Math.min(rect.width, rect.height) : 512;
       const mmPerPx = fitMmPerPx(b, px);
-      this.#store.setSlices(
-        this.#scene.slices.map((s) =>
-          s.id === viewId ? { ...s, camera: { center: [0, 0], mmPerPx } } : s
-        )
-      );
+      this.#store.setView(viewId, { camera: { center: [0, 0], mmPerPx } });
       this.#viewFit.set(viewId, mmPerPx);
     }
     this.requestRender();
@@ -1926,7 +2052,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     let best: { id: LayerId; d2: number } | null = null;
     for (const scene of this.#scene.layers) {
       const layer = meshView(scene);
-      if (layer === null || !layer.contoursIn2D || !layer.visible) continue;
+      if (layer === null || !layer.contoursIn2D || !visibleIn(scene, view)) continue;
       if (!layer.pickable) continue;
       const ds = this.#scene.datasets.get(layer.datasetId);
       if (ds === undefined || ds.kind !== 'mesh') continue;
@@ -2230,6 +2356,8 @@ export class TetravoxEngine implements Engine, PointerHost {
       canvasHeight: this.#canvas.height,
       activeViewId: null,
       uiScale: Math.max(1, Math.round(this.#dpr())),
+      paneHeaderPx:
+        this.#scene.layout.kind === 'compare' ? Math.ceil(COMPARE_HEADER_CSS_PX * this.#dpr()) : 0,
       showChrome: true,
       theme: this.#theme,
       // §7.5's oblique affordances. `null` whenever no gizmo is shown, which is the default.
@@ -2248,6 +2376,12 @@ export class TetravoxEngine implements Engine, PointerHost {
       // pass. `null` until something sets them, which is every frame this engine drew before today.
       pointSelection: this.#pointSelection,
       pointHot: this.#pointHot,
+      markDraft:
+        this.#markDraft === null
+          ? null
+          : { kind: this.#markDraft.kind, points: this.#markDraft.points },
+      thumbnail: this.#thumbnailing,
+      annotationSelection: this.#annotationSelection,
     };
   }
 
@@ -2348,7 +2482,12 @@ export class TetravoxEngine implements Engine, PointerHost {
    */
   #rendered(view: View, anchor: vec3): View {
     if (!isSliceView(view)) return view;
-    return effectiveSliceView(view, this.#scene.cursor, anchor, this.#scene.radiological);
+    return effectiveSliceView(
+      view,
+      paneCursor(view, this.#scene.cursor),
+      anchor,
+      this.#scene.radiological
+    );
   }
 
   /** Adopt a `QualityLevel` and tell anyone listening (§7.2: never degrade silently). */
@@ -2491,7 +2630,11 @@ export class TetravoxEngine implements Engine, PointerHost {
     const sceneAnnotations = this.#store.scene.annotations;
     const size = { width: this.#canvas.width, height: this.#canvas.height };
     try {
-      this.#store.replaceAnnotations(screenshotAnnotations(opts.include));
+      // A capture matches the screen: annotations hidden there stay hidden here (2026-12-12).
+      this.#store.replaceAnnotations({
+        ...screenshotAnnotations(opts.include),
+        ...(sceneAnnotations.marks === false && { marks: false }),
+      });
       if (plan.renderWidth !== size.width || plan.renderHeight !== size.height) {
         this.#canvas.width = plan.renderWidth;
         this.#canvas.height = plan.renderHeight;
@@ -2529,6 +2672,176 @@ export class TetravoxEngine implements Engine, PointerHost {
       // The drawing buffer was reallocated twice; nothing that was on screen survived it.
       this.renderNow();
     }
+  }
+
+  /**
+   * §4.7's `layerThumbnail` (2026-12-12): one layer alone, no chrome, for §8's Compare strip. A
+   * volume is cut axially through the centre of what it draws and fitted to it in-plane, anything
+   * else is drawn in the 3D view framed on what it shows (`view/frame.ts`). A volume is drawn at
+   * `THUMB_SUPERSAMPLE`× and box-averaged down, so a noisy scan minified onto a card is its local
+   * mean, not one sample per pixel. Like `screenshot`, the canvas is resized and every override
+   * restored inside one task, so the panes on screen never show it; it is re-shot while the draw
+   * itself started worker requests (a mesh's first 3D geometry), so the image is the settled one.
+   */
+  async layerThumbnail(
+    layerId: LayerId,
+    opts: { width?: number; height?: number; display?: VolumeDisplayOverride } = {}
+  ): Promise<Blob | null> {
+    const width = Math.max(1, Math.round(opts.width ?? 96));
+    const height = Math.max(1, Math.round(opts.height ?? 64));
+    let image: Image | null = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await this.whenSettled();
+      const layer = this.#store.layer(layerId);
+      if (layer === undefined) return null;
+      image = this.#shootLayer(layer, width, height, opts.display);
+      if (this.#inFlight.size === 0) break;
+    }
+    return image === null ? null : await encodePng(image.rgba, image.width, image.height);
+  }
+
+  #shootLayer(layer: Layer, width: number, height: number, display?: VolumeDisplayOverride): Image {
+    const scene = this.#scene;
+    const saved = {
+      layout: scene.layout,
+      cursor: scene.cursor,
+      annotations: scene.annotations,
+      slices: scene.slices,
+      view3d: scene.view3d,
+      canvas: { width: this.#canvas.width, height: this.#canvas.height },
+    };
+    const b = layerFrameBounds(layer, this.#store.dataset(layer.datasetId)) ?? this.#store.bounds();
+    const centre = boxCentre(b);
+    const alone = Object.fromEntries(scene.layers.map((l) => [l.id, l.id === layer.id]));
+    const axial = scene.slices.find((s) => s.mode === 'axial') ?? scene.slices[0];
+    const viewId = layer.kind === 'volume' && axial !== undefined ? axial.id : scene.view3d.id;
+    const k = viewId === scene.view3d.id ? 1 : THUMB_SUPERSAMPLE;
+    const savedProj = this.#lastViewProj.get(viewId);
+    // A card identifies its layer, so it is drawn even with its eye off and at full opacity (§4.7).
+    // The swap is silent and the original object goes back, so the strip sees no layer change.
+    const shown = !layer.visible || layer.opacity < 1;
+    try {
+      if (shown) this.#putLayer({ ...layer, visible: true, opacity: 1 });
+      this.#thumbnailing = true;
+      this.#store.replaceAnnotations(
+        screenshotAnnotations({
+          colorbar: false,
+          orientationLabels: false,
+          crosshair: false,
+          cornerInfo: false,
+          scaleBar: false,
+          orientationCube: false,
+        })
+      );
+      this.#store.setLayout({ kind: '1x1', cells: [viewId] });
+      if (viewId === scene.view3d.id) {
+        this.#store.setView3D({
+          ...scene.view3d,
+          camera: framedCamera3D(scene.view3d.camera, b, width * k, height * k),
+          layerVisibility: alone,
+        });
+      } else if (axial !== undefined) {
+        this.#store.setCursor(centre);
+        this.#store.setView(viewId, {
+          camera: framedSliceCamera(
+            axial,
+            b,
+            planeAnchor(this.#store.bounds()),
+            scene.radiological,
+            width * k,
+            height * k
+          ),
+          layerVisibility: alone,
+          cursor: undefined,
+          layerDisplay: display === undefined ? undefined : { [layer.id]: display },
+        });
+      }
+      this.#canvas.width = width * k;
+      this.#canvas.height = height * k;
+      this.renderNow();
+      return boxDownsample(frameImage(this.#gl, width * k, height * k), k);
+    } finally {
+      if (shown) this.#putLayer(layer);
+      this.#thumbnailing = false;
+      this.#store.setLayout(saved.layout);
+      this.#store.setCursor(saved.cursor);
+      this.#store.replaceAnnotations(saved.annotations);
+      this.#store.setSlices(saved.slices);
+      this.#store.setView3D(saved.view3d);
+      this.#canvas.width = saved.canvas.width;
+      this.#canvas.height = saved.canvas.height;
+      this.renderNow();
+      if (savedProj === undefined) this.#lastViewProj.delete(viewId);
+      else this.#lastViewProj.set(viewId, savedProj);
+    }
+  }
+
+  #putLayer(layer: Layer): void {
+    this.#store.putLayer(layer);
+    this.#layers.get(layer.id)?.applyPatch(layer);
+  }
+
+  /**
+   * §4.7 (2026-12-12): frame a slice pane on what one layer shows — §8's Compare drop. The camera
+   * fits that box in the pane's own plane, centred on it; the pane's point (its own when unlinked,
+   * the shared cursor when linked) moves to the box centre only when it lies outside the box, so a
+   * crosshair inside the scan stays where the user put it. The orientation is untouched.
+   */
+  frameLayer(viewId: ViewId, layerId: LayerId): void {
+    const view = this.#store.view(viewId);
+    const layer = this.#store.layer(layerId);
+    if (view === undefined || !isSliceView(view) || layer === undefined) return;
+    const box = layerFrameBounds(layer, this.#store.dataset(layer.datasetId));
+    if (box === null) return;
+    const rect = this.paneRect(viewId);
+    const camera = framedSliceCamera(
+      view,
+      box,
+      planeAnchor(this.#store.bounds()),
+      this.#scene.radiological,
+      rect?.width ?? 512,
+      rect?.height ?? 512
+    );
+    const point = paneCursor(view, this.#scene.cursor);
+    const inside = [0, 1, 2].every((i) => point[i]! >= box.min[i]! && point[i]! <= box.max[i]!);
+    if (!inside && view.cursor !== undefined)
+      this.setView(viewId, { camera, cursor: boxCentre(box) });
+    else {
+      this.setView(viewId, { camera });
+      if (!inside) this.setCursor(boxCentre(box));
+    }
+    this.#viewFit.set(viewId, camera.mmPerPx);
+  }
+
+  /**
+   * §7.5 (2026-12-12): the mark or measurement drawn under a canvas point (CSS px, top-left), within
+   * `ANNOTATION_HIT_CSS_PX`, nearest wins — what a click selects. `null` over nothing, over a pane
+   * not drawn yet, and while annotations are hidden.
+   */
+  annotationAt(x: number, y: number): AnnotationRef | null {
+    const dpr = this.#dpr();
+    const pane = this.paneAt(x * dpr, y * dpr);
+    if (pane === null) return null;
+    const view = this.#store.view(pane.viewId);
+    const rect = this.#lastRects.get(pane.viewId);
+    const viewProj = this.#lastViewProj.get(pane.viewId);
+    if (view === undefined || rect === undefined || viewProj === undefined) return null;
+    const scene = { ...this.#scene, cursor: paneCursor(view, this.#scene.cursor) };
+    return annotationAtPane(
+      view,
+      rect,
+      viewProj,
+      scene,
+      pane.x,
+      pane.y,
+      ANNOTATION_HIT_CSS_PX * dpr
+    );
+  }
+
+  /** §7.5 (2026-12-12): which mark or measurement is drawn selected; `null` for none. */
+  setAnnotationSelection(ref: AnnotationRef | null): void {
+    this.#annotationSelection = ref;
+    this.requestRender();
   }
 
   // -----------------------------------------------------------------------------------------
@@ -2624,7 +2937,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     if (view === undefined || rect === null || !isSliceView(view)) return null;
     return paneToWorld(
       view,
-      this.#scene.cursor,
+      paneCursor(view, this.#scene.cursor),
       planeAnchor(this.#store.bounds()),
       this.#scene.radiological,
       rect,
@@ -2643,7 +2956,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     // every active-layer gesture (window/level, `Shift`+drag opacity) follow the eye.
     const hit = this.contourAtScreen(viewId, x, y);
     if (hit !== null && hit !== this.#scene.activeLayerId) this.setActiveLayer(hit);
-    this.setCursor(world);
+    this.#setPaneCursor(this.#store.view(viewId) as SliceView, world);
   }
 
   /**
@@ -2720,16 +3033,32 @@ export class TetravoxEngine implements Engine, PointerHost {
    * A label volume is excluded on purpose and in both roles: its `Scale` addresses a dense index,
    * not a physical value, so windowing it would slide the palette off the regions it names.
    */
-  windowLevelDrag(_viewId: ViewId, nx: number, ny: number): void {
-    const target = this.#windowLevelTarget();
+  windowLevelDrag(viewId: ViewId, nx: number, ny: number): void {
+    const view = this.#store.view(viewId);
+    const target = this.#windowLevelTarget(view);
     if (target === null) return;
+    // §4.5: a pane showing the layer in its own window re-windows that, the picture under the drag.
+    const display = view !== undefined && isSliceView(view) ? view.layerDisplay : undefined;
+    const own = display?.[target.id];
+    if (own?.scale !== undefined) {
+      const scale = windowLevel(own.scale, nx, ny) as Scale;
+      this.setView(viewId, { layerDisplay: { ...display, [target.id]: { ...own, scale } } });
+      return;
+    }
     this.updateLayer(target.id, { scale: windowLevel(target.scale, nx, ny) as Scale });
   }
 
-  #windowLevelTarget(): { id: LayerId; scale: Scale } | null {
+  /**
+   * The active layer when the pane draws it, else the topmost scalar volume the pane draws
+   * (2026-12-12): a right-drag in a Compare pane that shows only the CT never re-windows the hidden
+   * MRI that happens to be active.
+   */
+  #windowLevelTarget(view: View | undefined): { id: LayerId; scale: Scale } | null {
+    const drawn = (l: Layer): boolean => (view === undefined ? l.visible : visibleIn(l, view));
     const active = this.#scene.layers.find((l) => l.id === this.#scene.activeLayerId);
     if (
       active !== undefined &&
+      drawn(active) &&
       (active.kind === 'volume' || active.kind === 'mesh' || active.kind === 'surface')
     ) {
       const ds = this.#scene.datasets.get(active.datasetId);
@@ -2740,7 +3069,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     }
     for (let i = this.#scene.layers.length - 1; i >= 0; i -= 1) {
       const l = this.#scene.layers[i];
-      if (l === undefined || l.kind !== 'volume' || !l.visible || l.tensor !== undefined) continue;
+      if (l === undefined || l.kind !== 'volume' || !drawn(l) || l.tensor !== undefined) continue;
       const ds = this.#scene.datasets.get(l.datasetId);
       if (ds === undefined || ds.kind !== 'volume' || ds.isLabel) continue;
       return { id: l.id, scale: l.scale };
@@ -2780,14 +3109,26 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   /**
-   * §7.5's 3D double-click: `setCursorFromPick`.
+   * §7.5's 3D click and double-click: `setCursorFromPick`, then a shown slice pane pans to centre
+   * the new cursor only if it is out of that pane's frame. The pan is the gesture's, not `setView`'s,
+   * so the `ZOOM` reference stays put; `setCursorFromPick` itself does not pan, for hosts and jobs.
    *
    * `pick` takes pane-local **CSS** pixels (it scales by the DPR itself); the pointer layer works in
    * device pixels throughout, so the conversion happens here rather than in four call sites.
    */
   pickToCursor(viewId: ViewId, x: number, y: number): boolean {
     const dpr = this.#dpr();
-    return this.setCursorFromPick(viewId, x / dpr, y / dpr);
+    if (!this.setCursorFromPick(viewId, x / dpr, y / dpr)) return false;
+    const anchor = planeAnchor(this.#store.bounds());
+    const { cursor, radiological } = this.#scene;
+    for (const s of this.#scene.slices) {
+      const rect = this.paneRect(s.id);
+      if (rect === null || s.cursor !== undefined) continue;
+      if (cursorInFrame(s, cursor, anchor, radiological, rect, IN_FRAME_MARGIN_CSS_PX * dpr))
+        continue;
+      this.#moveCamera(s.id, { camera: centredOnCursor(s, cursor, anchor, radiological) });
+    }
+    return true;
   }
 
   // -----------------------------------------------------------------------------------------
@@ -2952,7 +3293,12 @@ export class TetravoxEngine implements Engine, PointerHost {
     if (plane === null) return false;
     this.setView(viewId, { mode: 'oblique', normal: plane.normal, up: plane.up });
     // The centroid: on the plane by construction, and the point the three clicks were about.
-    this.setCursor([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]);
+    const centroid: vec3 = [
+      (a[0] + b[0] + c[0]) / 3,
+      (a[1] + b[1] + c[1]) / 3,
+      (a[2] + b[2] + c[2]) / 3,
+    ];
+    this.#setPaneCursor(view, centroid);
     return true;
   }
 
@@ -3008,12 +3354,28 @@ export class TetravoxEngine implements Engine, PointerHost {
    * the button being switched off would reappear on the next click in a mode the user had left.
    */
   setMeasureMode(on: boolean): void {
-    // §7.5's one-armed-mode invariant (2026-08-30): both modes take the left click away from the
-    // cursor, so arming one disarms the other. A user cannot be told which mode a click went to.
-    if (on && this.#pointTool !== null) this.#disarmPointTool('measure');
     if (this.#measureMode === on) return;
-    this.#measureMode = on;
-    if (!on) this.#measureDraft = null;
+    this.#arm(on ? { kind: 'measure' } : null);
+  }
+
+  /**
+   * §7.5's one-armed-tool invariant (2026-08-30): every tool takes the left click away from the
+   * cursor, so arming one disarms whatever else is armed — a user cannot be told which tool a
+   * click went to.
+   */
+  #arm(next: ArmedTool | null): void {
+    const prev = this.#armed;
+    // Each tool that displaces the point tool has its own §4.7 reason.
+    if (prev?.kind === 'point' && next?.kind !== 'point') {
+      this.#disarmPointTool(next?.kind === 'mark' ? 'mark' : 'measure');
+    }
+    // Leaving measure mode abandons the gesture in progress (see `setMeasureMode`).
+    if (prev?.kind === 'measure' && next?.kind !== 'measure') this.#measureDraft = null;
+    // Leaving a mark tool, or switching to another, drops the stroke in progress.
+    if (prev?.kind === 'mark' && (next?.kind !== 'mark' || next.tool !== prev.tool)) {
+      this.cancelMark();
+    }
+    this.#armed = next;
     this.requestRender();
   }
 
@@ -3132,6 +3494,170 @@ export class TetravoxEngine implements Engine, PointerHost {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Marks — the Annotate menu's arrow, pen and lasso (2026-12-12). §4.5, §4.7, §7.5, §8.
+  // -------------------------------------------------------------------------------------------
+
+  setMarkTool(kind: Mark['kind'] | null): void {
+    if (kind === null) {
+      // Disarming one tool never disarms another (§7.5).
+      if (this.#armed?.kind === 'mark') this.#arm(null);
+      return;
+    }
+    if (this.#armed?.kind === 'mark' && this.#armed.tool === kind) return;
+    this.#arm({ kind: 'mark', tool: kind });
+  }
+
+  markTool(): Mark['kind'] | null {
+    return this.#armed?.kind === 'mark' ? this.#armed.tool : null;
+  }
+
+  addMark(spec: NewMark): Mark {
+    let id: MarkId;
+    do {
+      this.#markSeq += 1;
+      id = `mark${this.#markSeq}`;
+    } while (this.#scene.marks.some((m) => m.id === id));
+    const text = spec.text === undefined ? '' : filterToFont(spec.text).kept;
+    const mark: Mark = {
+      id,
+      kind: spec.kind,
+      points: spec.points.map((p) => [p[0], p[1], p[2]] as vec3),
+      normal: [spec.normal[0], spec.normal[1], spec.normal[2]],
+      ...(text !== '' ? { text } : {}),
+      ...(spec.viewId !== undefined ? { viewId: spec.viewId } : {}),
+    };
+    this.#store.addMark(mark);
+    this.#emitMarks();
+    return mark;
+  }
+
+  removeMark(id: MarkId): void {
+    if (!this.#scene.marks.some((m) => m.id === id)) return;
+    this.#store.removeMark(id);
+    this.#emitMarks();
+  }
+
+  cancelMark(): void {
+    const draft = this.#markDraft;
+    if (draft === null) return;
+    this.#markDraft = null;
+    if (draft.waiting) this.#emit('arrowLabel', null);
+    this.requestRender();
+  }
+
+  commitArrow(text: string): Mark | null {
+    const draft = this.#markDraft;
+    if (draft?.waiting !== true) return null;
+    this.#markDraft = null;
+    this.#emit('arrowLabel', null);
+    return this.addMark({
+      kind: 'arrow',
+      points: draft.points,
+      normal: draft.normal,
+      text,
+      viewId: draft.viewId,
+    });
+  }
+
+  /** {@link PointerHost}: a mark tool is armed, so a 2D left drag draws. */
+  get markArmed(): boolean {
+    return this.#armed?.kind === 'mark';
+  }
+
+  /** {@link PointerHost}: a stroke is in progress or an arrow waits for its label — what `Esc` drops. */
+  get markPending(): boolean {
+    return this.#markDraft !== null;
+  }
+
+  /** {@link PointerHost}: the press of a stroke, pane-local device px. */
+  beginMark(viewId: ViewId, x: number, y: number): void {
+    const armed = this.#armed;
+    if (armed?.kind !== 'mark') return;
+    // A press while an arrow waits for its label keeps that arrow, unlabelled.
+    if (this.#markDraft?.waiting === true) this.commitArrow('');
+    const view = this.#store.view(viewId);
+    const world = this.worldAtScreen(viewId, x, y);
+    if (view === undefined || !isSliceView(view) || world === null) return;
+    this.#markDraft = {
+      kind: armed.tool,
+      viewId,
+      normal: [view.normal[0], view.normal[1], view.normal[2]],
+      screen: [[x, y]],
+      points: [world],
+      waiting: false,
+    };
+    this.requestRender();
+  }
+
+  /** {@link PointerHost}: one move of a stroke, in the latched pane. */
+  extendMark(viewId: ViewId, x: number, y: number): void {
+    const draft = this.#markDraft;
+    if (draft === null || draft.waiting || draft.viewId !== viewId) return;
+    const world = this.worldAtScreen(viewId, x, y);
+    if (world === null) return;
+    if (draft.kind === 'arrow') {
+      draft.screen = [draft.screen[0]!, [x, y]];
+      draft.points = [draft.points[0]!, world];
+    } else {
+      // Thin on the way in so the draft stays cheap; `endMark` decimates properly.
+      const last = draft.screen[draft.screen.length - 1]!;
+      if (Math.hypot(x - last[0], y - last[1]) < STROKE_STEP_PX * this.#dpr()) return;
+      draft.screen.push([x, y]);
+      draft.points = [...draft.points, world];
+    }
+    this.requestRender();
+  }
+
+  /**
+   * {@link PointerHost}: the stroke's release (`commit`) or its cancellation. A pen or lasso is
+   * decimated and stored; an arrow waits for its label (`arrowLabel`). A stroke too small to be one
+   * — a click — leaves nothing.
+   */
+  endMark(commit: boolean): void {
+    const draft = this.#markDraft;
+    if (draft === null || draft.waiting) return;
+    if (!commit) {
+      this.cancelMark();
+      return;
+    }
+    const dpr = this.#dpr();
+    if (draft.kind === 'arrow') {
+      const [tail, head] = draft.screen;
+      if (
+        head === undefined ||
+        Math.hypot(head[0] - tail![0], head[1] - tail![1]) < ARROW_MIN_PX * dpr
+      ) {
+        this.cancelMark();
+        return;
+      }
+      draft.waiting = true;
+      const rect = this.paneRect(draft.viewId);
+      this.#emit('arrowLabel', {
+        viewId: draft.viewId,
+        x: ((rect?.x ?? 0) + tail![0]) / dpr,
+        y: ((rect?.y ?? 0) + tail![1]) / dpr,
+      });
+      this.requestRender();
+      return;
+    }
+    this.#markDraft = null;
+    const keep = decimateStroke(draft.screen, STROKE_TOLERANCE_PX * dpr);
+    const points = keep.map((i) => draft.points[i]!);
+    const spec: NewMark = { kind: draft.kind, points, normal: draft.normal, viewId: draft.viewId };
+    const big =
+      draft.kind === 'pen'
+        ? points.length >= 2
+        : points.length >= 3 && polygonAreaMm2(points, draft.normal) > 0;
+    if (big) this.addMark(spec);
+    else this.requestRender();
+  }
+
+  #emitMarks(): void {
+    this.#emit('marks', [...this.#scene.marks]);
+    this.requestRender();
+  }
+
+  // -------------------------------------------------------------------------------------------
   // §13's point highlight (2026-08-30). The render half of point editing: which point wears the
   // selection ring and which wears the hover one.
   // -------------------------------------------------------------------------------------------
@@ -3215,13 +3741,12 @@ export class TetravoxEngine implements Engine, PointerHost {
       this.#disarmPointTool('host');
       return;
     }
-    if (this.#measureMode) this.setMeasureMode(false);
     const next: PointToolSpec = {
       layerId: spec.layerId,
       mode: spec.mode,
       ...(spec.template !== undefined ? { template: { ...spec.template } } : {}),
     };
-    this.#pointTool = next;
+    this.#arm({ kind: 'point', spec: next });
     this.#ensurePointIds(next.layerId);
     if (this.#pointSelectionId !== null && this.#pointSelectionId.layerId !== next.layerId) {
       this.setPointSelection(null);
@@ -3238,7 +3763,7 @@ export class TetravoxEngine implements Engine, PointerHost {
    * tell `Esc` (put it back) from measure mode (do not) from a scene load (wait for the layer),
    * and before this it could only guess from the layer list one event later.
    */
-  #disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host'): void {
+  #disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'mark'): void {
     const tool = this.#pointTool;
     if (tool === null) return;
     // §13 (2026-08-30, review): a drag still in flight is **committed** on the way out, never
@@ -3259,7 +3784,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     ) {
       this.endPointDrag();
     }
-    this.#pointTool = null;
+    this.#armed = null;
     this.#pointDrag = null;
     const layerId = this.#pointSelectionId?.layerId ?? tool.layerId;
     this.#pointSelectionId = null;
@@ -3540,7 +4065,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     if (isSliceView(view)) {
       const place = {
         view,
-        cursor: this.#scene.cursor,
+        cursor: paneCursor(view, this.#scene.cursor),
         anchor: planeAnchor(this.#store.bounds()),
         radiological: this.#scene.radiological,
         rect,
@@ -3777,6 +4302,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       throw new DOMException('Scene load cancelled', 'AbortError');
     this.#cancelSceneLoad?.();
     this.#disarmPointTool('load');
+    this.cancelMark();
     const spec = migrateViewSpec(input);
     const idMap = new Map<DatasetId, DatasetId>();
     const layerMap = new Map<LayerId, LayerId>();
@@ -3872,12 +4398,18 @@ export class TetravoxEngine implements Engine, PointerHost {
         ...this.#scene.view3d,
         layerVisibility: views.view3d.layerVisibility,
       });
-      this.#store.setSlices(
-        this.#scene.slices.map((slice) => ({
-          ...slice,
-          layerVisibility: views.slices.find((saved) => saved.id === slice.id)?.layerVisibility,
-        }))
-      );
+      // A pane's layer-keyed fields, remapped to the layers that exist so far.
+      const keyed = (pane: SliceView, saved: SliceView[] | undefined): SliceView => {
+        const from = saved?.find((s) => s.id === pane.id);
+        const next: SliceView = { ...pane, layerVisibility: from?.layerVisibility };
+        if (from?.layerDisplay === undefined) delete next.layerDisplay;
+        else next.layerDisplay = from.layerDisplay;
+        return next;
+      };
+      this.#store.setSlices(this.#scene.slices.map((slice) => keyed(slice, views.slices)));
+      if (this.#scene.compare !== undefined) {
+        this.#store.setCompare(this.#scene.compare.map((pane) => keyed(pane, views.compare)));
+      }
       const active = spec.activeLayerId === null ? null : layerMap.get(spec.activeLayerId);
       if (!activeRestored && active !== undefined) {
         this.#store.setActiveLayer(active);
@@ -3957,7 +4489,17 @@ export class TetravoxEngine implements Engine, PointerHost {
       }
       check();
       attachReady(true);
+      // Files finish in any order; the list returns to the document's, so a re-save writes it unchanged.
+      for (const ref of spec.datasets) {
+        const id = idMap.get(ref.id);
+        const ds = id === undefined ? undefined : this.#scene.datasets.get(id);
+        if (id === undefined || ds === undefined) continue;
+        this.#scene.datasets.delete(id);
+        this.#scene.datasets.set(id, ds);
+      }
+      this.#emit('datasets', [...this.#scene.datasets.values()]);
       this.#emit('measurements', [...this.#scene.measurements]);
+      this.#emit('marks', [...this.#scene.marks]);
       this.#emit('cursor', this.#scene.cursor);
       const failures = results.flatMap((result, index) =>
         result.status === 'rejected'

@@ -248,6 +248,9 @@ test.describe('@angle measurement tool', () => {
     // One click, then Esc: nothing was placed and nothing is left pending.
     await clickAt(page, 300, 300);
     await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => window.__tvxEngine!.measureMode()), 'Esc keeps the mode').toBe(
+      true
+    );
     await clickAt(page, 500, 300);
     // The click after Esc starts a NEW gesture, so it too is only a pending point.
     expect(await measurementsOf(page)).toEqual([]);

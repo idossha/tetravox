@@ -15,9 +15,9 @@
  *    this feature does, so a 30 fps *frame-rate* gate is only meaningful on the leg with a GPU. The
  *    software leg still runs it and still publishes the cut round trip, which is CPU work in the
  *    dataset worker and therefore renderer-independent.
- * 3. **`Thalamus_TI.msh` isolated to grey matter above the 90th percentile of `TI_max`** — the
+ * 3. **`L_Insula_TI.msh` isolated to grey matter above the 90th percentile of `TI_max`** — the
  *    engine's `visibleTets` against numpy's count of the same predicate.
- * 4. **`grey_Thalamus_TI.msh` — 0 triangles, 1,340,029 tets — renders via `extract_boundary` in
+ * 4. **`leadfields/ernie_ROI.msh` — 0 triangles, 1,843,516 tets — renders via `extract_boundary` in
  *    under 1.5 s.** The file exists to prove that a mesh which ships no surface is not an empty 3D
  *    view.
  *
@@ -33,30 +33,33 @@ import { fileURLToPath } from 'node:url';
 import { expectGolden, readCanvasPixels, readCanvasRect } from '../helpers/pixels';
 import type { Rgba } from '../helpers/pixels';
 import { BACKGROUND, isBackground, PANE } from './mesh-support';
+import { meshRef, meshTags } from './realdata-refs';
 
 const ROOT = process.env.TETRAVOX_TESTDATA ?? '';
 const fsUrl = (rel: string): string => `/@fs${ROOT}/${rel}`;
 
 const ERNIE = 'm2m_ernie/ernie.msh';
 const ERNIE_OPT = 'm2m_ernie/ernie.msh.opt';
-const THALAMUS = 'Simulations/Thalamus/TI/mesh/Thalamus_TI.msh';
-const THALAMUS_OPT = 'Simulations/Thalamus/TI/mesh/Thalamus_TI.msh.opt';
-const GREY = 'Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh';
+/** One scalar `TI_max` over ernie's elements (was `Thalamus_TI.msh` before the 2026-12-12 dataset). */
+const THALAMUS = 'Simulations/L_Insula/TI/mesh/L_Insula_TI.msh';
+const THALAMUS_OPT = 'Simulations/L_Insula/TI/mesh/L_Insula_TI.msh.opt';
+/** Tets only, no triangles (was `grey_Thalamus_TI.msh`). */
+const GREY = 'leadfields/ernie_ROI.msh';
 
-/** AGENTS.md's node bounding box for `ernie.msh` / `Thalamus_TI.msh`. */
-const ERNIE_BBOX_Z = { min: -128.860523, max: 99.951712 };
+/** SimNIBS's node bounding box for `ernie.msh`, from `mesh_refvalues.json`. */
+const ERNIE_BBOX_Z = { min: meshRef(ERNIE).bbox_min[2], max: meshRef(ERNIE).bbox_max[2] };
 /** The mid-axial plane §7.4 quotes its cap budget at: `z = (min + max) / 2`. */
 const MID_Z = (ERNIE_BBOX_Z.min + ERNIE_BBOX_Z.max) / 2;
 
 /**
- * From `scripts/refvalues/mesh_isolate_refvalues.py`, run 2026-08-27 with SimNIBS 4.6:
- * the 90th percentile of `TI_max` over `Thalamus_TI.msh`'s 1,340,029 grey-matter tets, as the
+ * From `scripts/refvalues/mesh_isolate_refvalues.py`, run 2026-12-12 with SimNIBS 4.6:
+ * the 90th percentile of `TI_max` over `L_Insula_TI.msh`'s 1,337,567 grey-matter tets, as the
  * **f32** `IsolateCriteria.field.lo` is, and the number of GM tets at or above it.
  */
-const TI_MAX_GM_P90 = 0.11506406962871552;
-const GM_ABOVE_P90_TETS = 134_004;
+const TI_MAX_GM_P90 = 0.061446767300367355;
+const GM_ABOVE_P90_TETS = 133_757;
 /** The same predicate without the tag term — a spec that lost `combine: 'all'` would land here. */
-const FIELD_ONLY_TETS = 1_521_304;
+const FIELD_ONLY_TETS = 1_134_851;
 
 /** §7.4's drag budget: 30 fps, i.e. 33.3 ms between presented frames. */
 const DRAG_BUDGET_MS = 1000 / 30;
@@ -294,8 +297,8 @@ test('§7.4 ernie.msh: an axial clip plane with exact caps, and §7.4’s own ca
   test.setTimeout(600_000);
   const errors = await openScene(page);
   const info = await openMesh(page, ERNIE, ERNIE_OPT);
-  expect(info.nTris).toBe(1_177_213);
-  expect(info.nTets).toBe(4_722_625);
+  expect(info.nTris).toBe(meshRef(ERNIE).tris);
+  expect(info.nTets).toBe(meshRef(ERNIE).tets);
 
   // The unclipped head, as the baseline the clip is measured against. An absolute coverage number
   // would only be pinning `resetView`'s framing and `.msh.opt`'s `Hide` entries.
@@ -390,7 +393,7 @@ test('@angle §7.4 ernie.msh: dragging the clip plane stays interactive', async 
   test.setTimeout(600_000);
   const errors = await openScene(page);
   const mesh = await openMesh(page, ERNIE, ERNIE_OPT);
-  expect(mesh.nTets).toBe(4_722_625);
+  expect(mesh.nTets).toBe(meshRef(ERNIE).tets);
 
   const drag = await page.evaluate(
     async ([midZ, durationMs]) => {
@@ -526,16 +529,16 @@ test('@angle §7.4 ernie.msh: dragging the clip plane stays interactive', async 
 });
 
 // -------------------------------------------------------------------------------------------
-// 3 — Thalamus_TI.msh isolated to grey matter above the 90th percentile of TI_max
+// 3 — L_Insula_TI.msh isolated to grey matter above the 90th percentile of TI_max
 // -------------------------------------------------------------------------------------------
 
-test('§7.4 isolation on Thalamus_TI.msh: GM above the TI_max p90, counted against numpy', async ({
+test('§7.4 isolation on L_Insula_TI.msh: GM above the TI_max p90, counted against numpy', async ({
   page,
 }) => {
   test.setTimeout(600_000);
   const errors = await openScene(page);
   const info = await openMesh(page, THALAMUS, THALAMUS_OPT);
-  expect(info.nTets).toBe(4_722_625);
+  expect(info.nTets).toBe(meshRef(THALAMUS).tets);
 
   const isolated = await page.evaluate(
     async ([lo]) => {
@@ -579,7 +582,7 @@ test('§7.4 isolation on Thalamus_TI.msh: GM above the TI_max p90, counted again
   expect(isolated.ops).toContain('boundary');
 
   console.log(
-    `[mesh-real] Thalamus_TI GM above TI_max p90 (${String(TI_MAX_GM_P90)}): ` +
+    `[mesh-real] L_Insula_TI GM above TI_max p90 (${String(TI_MAX_GM_P90)}): ` +
       `${isolated.state!.visibleTets.toLocaleString('en-US')} tets ` +
       `(numpy: ${GM_ABOVE_P90_TETS.toLocaleString('en-US')}), ` +
       `mask + topology + boundary in ${isolated.ms.toFixed(0)} ms`
@@ -587,17 +590,17 @@ test('§7.4 isolation on Thalamus_TI.msh: GM above the TI_max p90, counted again
 
   const covered = (await readCanvasPixels(page, grid())).filter((p) => !isBackground(p)).length;
   expect(covered, 'the isolated sub-mesh draws').toBeGreaterThan(0);
-  // …and it is a *sub*-mesh: 134,004 of 4.7 M tets cannot fill the pane the whole head filled.
+  // …and it is a *sub*-mesh: 133,757 of 4.5 M tets cannot fill the pane the whole head filled.
   expect(covered, 'and it is much smaller than the whole head').toBeLessThan(grid().length / 2);
 
   await expectGolden(page, 'mesh-isolate-field-ernie');
 });
 
 // -------------------------------------------------------------------------------------------
-// 4 — grey_Thalamus_TI.msh: 0 triangles, so the 3D view is the derived boundary
+// 4 — ernie_ROI.msh: 0 triangles, so the 3D view is the derived boundary
 // -------------------------------------------------------------------------------------------
 
-test('§6.3 gate: grey_Thalamus_TI.msh (0 tris) renders via extract_boundary in < 1.5 s', async ({
+test('§6.3 gate: ernie_ROI.msh (0 tris) renders via extract_boundary in < 1.5 s', async ({
   page,
 }, testInfo) => {
   test.setTimeout(300_000);
@@ -607,15 +610,15 @@ test('§6.3 gate: grey_Thalamus_TI.msh (0 tris) renders via extract_boundary in 
   expect(errors).toEqual([]);
   // AGENTS.md's mesh table: the file that exists to break "a mesh ships its own surface".
   expect(info.nTris).toBe(0);
-  expect(info.nTets).toBe(1_340_029);
+  expect(info.nTets).toBe(meshRef(GREY).tets);
   // §6.3's default 3D representation for a mesh with no triangles.
   expect(info.ops).toContain('boundary');
   expect(info.ops).not.toContain('surface');
 
-  // `loadMs` above is parse + boundary + upload + first frame, and the parse of a 63 MB file
+  // `loadMs` above is parse + boundary + upload + first frame, and the parse of the file
   // dominates it. The gate is about `extract_boundary`, so it is timed on its own: asking for the
   // **de-indexed** variant (§7.4's `edges.surface` switch) re-runs the same op over the same
-  // 1,340,029 tets, with no file parsing anywhere near it.
+  // tets, with no file parsing anywhere near it.
   const boundaryMs = await page.evaluate(async () => {
     const engine = window.__tvxEngine!;
     const t0 = performance.now();
@@ -626,7 +629,7 @@ test('§6.3 gate: grey_Thalamus_TI.msh (0 tris) renders via extract_boundary in 
   });
 
   console.log(
-    `[mesh-real] grey_Thalamus_TI.msh: parse + boundary + first frame ${info.loadMs.toFixed(0)} ms; ` +
+    `[mesh-real] ernie_ROI.msh: parse + boundary + first frame ${info.loadMs.toFixed(0)} ms; ` +
       `extract_boundary alone (de-indexed variant) ${boundaryMs.toFixed(0)} ms`
   );
   await writeBenchSection(
@@ -634,7 +637,7 @@ test('§6.3 gate: grey_Thalamus_TI.msh (0 tris) renders via extract_boundary in 
     [
       `### \`extract_boundary\` on a mesh with no triangles — \`${testInfo.project.name}\``,
       '',
-      '`grey_Thalamus_TI.msh`: 0 triangles, 1,340,029 tets, 63,926,663 bytes. The mesh that makes',
+      `\`${GREY}\`: 0 triangles, ${meshRef(GREY).tets.toLocaleString('en-US')} tets. The mesh that makes`,
       '"a mesh ships its own surface" false.',
       '',
       '| Quantity | Value |',
@@ -702,7 +705,8 @@ test('§11 Transparency (i): scalp 1005 at 0.35 over GM 1002 blends each sheet e
   test.setTimeout(600_000);
   const errors = await openScene(page);
   const mesh = await openMesh(page, THALAMUS, THALAMUS_OPT);
-  expect(mesh.nTets).toBe(4_722_625);
+  expect(mesh.nTets).toBe(meshRef(THALAMUS).tets);
+  const tags = meshTags(meshRef(THALAMUS));
 
   const SCALP = 1005;
   const GM = 1002;
@@ -711,9 +715,7 @@ test('§11 Transparency (i): scalp 1005 at 0.35 over GM 1002 blends each sheet e
   /** Only the two tags §11 names; every other tissue is out of the way. */
   const only = (scalpOpacity: number | null): Record<number, unknown> => {
     const style: Record<number, unknown> = {};
-    for (const t of [
-      1, 2, 3, 5, 6, 7, 8, 9, 10, 1001, 1002, 1003, 1005, 1006, 1007, 1008, 1009, 1010, 1099,
-    ]) {
+    for (const t of tags) {
       style[t] = { visible: false, opacity: 1 };
     }
     style[GM] = { visible: true, opacity: 1 };
@@ -862,7 +864,7 @@ test('@angle §7.2.3 ernie.msh: the pick pass paints exactly where the frame doe
   test.skip(info.project.name !== 'chromium-angle', 'the pick sweep is gated on the GPU leg');
   const errors = await openScene(page);
   const mesh = await openMesh(page, ERNIE, ERNIE_OPT);
-  expect(mesh.nTets).toBe(4_722_625);
+  expect(mesh.nTets).toBe(meshRef(ERNIE).tets);
 
   await page.evaluate(
     async ([clip, centre]) => {
@@ -953,10 +955,11 @@ test('@angle §7.2.3 ernie.msh: the pick pass paints exactly where the frame doe
   expect(inkWithPick, 'the head really is on screen').toBeGreaterThan(200);
   // §7.2.3's clause: a pixel the frame painted is a pixel `pick` answers for.
   expect(inkNoPick, 'the pick pass reproduces every discard of the main pass').toBe(0);
-  // …and the other direction is the documented snap, never a wider footprint. 5.10 px is the
-  // half-pixel between the pick's integer resolution grid and the anti-aliased silhouette this
-  // measures against, not a sixth pixel of reach.
-  expect(worstNearestInk, 'no hit is snapped further than §7.2.3’s radius').toBeLessThan(5.5);
+  // …and the other direction is the documented snap, never a wider footprint. The pick resolves on
+  // integer offsets within 5 px, and the frame's anti-aliased silhouette can leave the outermost
+  // id pixel within the background tolerance: an id at (3, 4) whose nearest ink is (4, 4) measures
+  // 4√2 = 5.66. One edge pixel, not a sixth pixel of reach.
+  expect(worstNearestInk, 'no hit is snapped further than §7.2.3’s radius').toBeLessThan(6);
   expect(errors).toEqual([]);
 });
 

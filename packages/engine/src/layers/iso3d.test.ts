@@ -15,6 +15,8 @@ import {
   iso3dLabelColor,
   iso3dLabels,
   iso3dLayerId,
+  iso3dSuggestedLevel,
+  otsu,
 } from './iso3d';
 import { defaultVolumeLayer } from '../scene/defaults';
 import type { LabelEntry, Stats, vec4, VolumeDataset, VolumeLayer } from '../scene/types';
@@ -91,12 +93,59 @@ function layerOn(ds: VolumeDataset): VolumeLayer {
   return { ...defaultVolumeLayer('layer1', ds), iso3d: defaultIso3d(ds) };
 }
 
-describe('defaultIso3d', () => {
-  it('opens a scalar volume at its p95, not at the midpoint of [min, max]', () => {
-    // The trap this encodes: `T1.nii.gz` runs to 65535.0, so a midpoint default (32767.5) is an
-    // empty surface and a slider whose whole useful range is one pixel wide.
-    expect(defaultIso3d(SCALAR).iso).toBe(1123.5);
+describe('defaultIso3d / iso3dSuggestedLevel (§4.4, 2026-12-12)', () => {
+  it('opens an MRI at the robust-range background split, not at p95 or the midpoint', () => {
+    // `p2 + 0.1·(p98 − p2)` = 0 + 0.1·65535. Not p95 (1123.5, inside the tissue) and not the
+    // midpoint of [min, max] (32767.5, an empty surface on a volume that runs to 65535.0).
+    expect(defaultIso3d(SCALAR).iso).toBeCloseTo(6553.5, 9);
     expect(defaultIso3d(SCALAR).enabled).toBe(true);
+    // ernie's T1 has ringing below zero; a small negative p2 is still a background.
+    const ringing = { ...SCALAR.stats, percentiles: { ...SCALAR.stats.percentiles, '2': -40 } };
+    expect(iso3dSuggestedLevel(ringing)).toBeCloseTo(-40 + 0.1 * (65535 + 40), 9);
+  });
+
+  it('keeps p95 for a signed map, where a robust-range level encloses everything', () => {
+    const z: Stats = {
+      ...stats(2.5, 8),
+      min: -8,
+      percentiles: { ...stats(2.5, 8).percentiles, '2': -3, '98': 3 },
+    };
+    expect(iso3dSuggestedLevel(z)).toBe(2.5);
+  });
+
+  it('opens a CT in the middle of the gap between air and tissue, padding excluded', () => {
+    // 256 bins over [−3024, 3072): 24 HU each, so bin i covers [−3024 + 24i, −3000 + 24i).
+    const lo = -3024;
+    const hi = 3120;
+    const h = new Uint32Array(256);
+    const bin = (hu: number): number => Math.floor((hu - lo) / 24);
+    h[0] = 900_000; // padding at −3024, below −1100: not the object's air
+    h[bin(-1000)] = 400_000; // air
+    h[bin(40)] = 500_000; // soft tissue
+    h[bin(700)] = 100_000; // bone
+    const ct: Stats = {
+      ...stats(60, 3071),
+      min: -3024,
+      histogram: h,
+      histogramLo: lo,
+      histogramHi: hi,
+    };
+    // Air | tissue+bone: 0.4·0.6·(150 + 1000)² beats air+tissue | bone: 0.9·0.1·(700 + 422.2)²
+    // (in units of the total), and every edge between the air bin and the tissue bin ties, so the
+    // level is the middle of that run of edges: from the air bin's top to the tissue bin's bottom.
+    const top = lo + (bin(-1000) + 1) * 24;
+    const bottom = lo + bin(40) * 24;
+    expect(iso3dSuggestedLevel(ct)).toBeCloseTo((top + bottom) / 2, 9);
+    // Padding included, Otsu splits padding from everything else, in the middle of the empty run
+    // between it and the air: the scan circle's edge, not the skin.
+    expect(otsu(h, lo, hi, -Infinity)).toBeCloseTo((lo + 24 + lo + bin(-1000) * 24) / 2, 9);
+  });
+
+  it('falls back to p95, then the midpoint, when the percentiles cannot say', () => {
+    const flat = { ...stats(7, 10), percentiles: { ...stats(7, 10).percentiles, '98': 0 } };
+    expect(iso3dSuggestedLevel(flat)).toBe(7);
+    const none = { ...flat, percentiles: { ...flat.percentiles, '95': NaN } };
+    expect(iso3dSuggestedLevel(none)).toBe(5);
   });
 });
 
@@ -116,11 +165,13 @@ describe('derivedIsoLayers — a scalar volume', () => {
     expect(rest).toEqual([]);
     expect(iso!.id).toBe(iso3dLayerId('layer1'));
     expect(iso!.kind).toBe('iso');
-    expect(iso!.iso).toBe(1123.5);
+    expect(iso!.iso).toBe(defaultIso3d(SCALAR).iso);
     // Follows the 4D frame: this is the whole reason the volume layer owns the surface.
     expect(iso!.source).toEqual({ datasetId: 'ds1', volumeIndex: 2 });
     expect(iso!.color).toEqual(layer.iso3d!.color);
-    expect(iso!.pickable).toBe(false);
+    // §7.2.3 (2026-12-11): a click on the surface lands, unless the volume layer itself opts out.
+    expect(iso!.pickable).toBe(true);
+    expect(derivedIsoLayers({ ...layer, pickable: false }, SCALAR)[0]!.pickable).toBe(false);
   });
 
   it('follows the volume layer visibility and opacity', () => {

@@ -13,7 +13,13 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CoordSpaceRef, DatasetRef, MeshLayer, ScreenshotOptions } from '@tetravox/engine';
+import type {
+  CoordSpaceRef,
+  DatasetRef,
+  MeshLayer,
+  ScreenshotOptions,
+  ViewSpec,
+} from '@tetravox/engine';
 import type { TetravoxBridge } from '../../../preload/index';
 import { NoGlEngine } from '../engine/mockEngine';
 import { ShellController } from './controller';
@@ -293,6 +299,44 @@ describe('scene load (§4.6, §8, audit P2-07)', () => {
     expect(state.layoutKind).toBe('1+3');
     expect(state.cells).toHaveLength(4);
     expect(state.cells[0]).toBe(second.engine.scene.view3d.id);
+  });
+
+  it('keeps `3d+1` live for a job, and reopens a scene saved in it as 1+3 (§7.5)', async () => {
+    const { fs, store, controller, engine } = await loadedScene();
+    const scenePath = '/scenes/two-pane.tetravox.json';
+    fs.savePath = scenePath;
+    // A `--job`'s `set.layout` goes straight to `setLayout`: the retired toolbar layout still renders.
+    controller.setLayout('3d+1');
+    expect(store.getState().layoutKind).toBe('3d+1');
+    // The 3D pane and one slice — the active one, as `layoutCells` picks it.
+    expect(store.getState().cells).toHaveLength(2);
+    expect(store.getState().cells[0]).toBe(engine.scene.view3d.id);
+    await controller.saveSceneAs();
+
+    const second = harness();
+    await expect(second.controller.openScenePath(scenePath)).resolves.toBe(true);
+    expect(second.store.getState().layoutKind).toBe('1+3');
+    expect(second.store.getState().cells).toHaveLength(4);
+  });
+
+  it("reopens a scene saved in Compare in Compare, with each pane's orientation (§4.6)", async () => {
+    const { fs, store, controller } = await loadedScene();
+    const scenePath = '/scenes/compare.tetravox.json';
+    fs.savePath = scenePath;
+    controller.setLayout('compare');
+    controller.setComparePaneMode('compare-a', 'axial');
+    await controller.saveSceneAs();
+    // What a build predating Compare reads: a 2×2 it can show.
+    const saved = JSON.parse(fs.writes.at(-1)?.text as string) as ViewSpec;
+    expect(saved.layout.kind).toBe('2x2');
+    expect(store.getState().layoutKind).toBe('compare');
+
+    const second = harness();
+    await expect(second.controller.openScenePath(scenePath)).resolves.toBe(true);
+    const state = second.store.getState();
+    expect(state.layoutKind).toBe('compare');
+    expect(state.cells).toEqual(['compare-a', 'compare-b']);
+    expect(state.comparePanes.map((p) => p.mode)).toEqual(['axial', 'coronal']);
   });
 
   it('resolves a dataset that moved with the scene, without a dialog', async () => {

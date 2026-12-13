@@ -27,6 +27,7 @@
  */
 
 import type {
+  AnnotationRef,
   Annotations,
   Camera3D,
   Capabilities,
@@ -44,9 +45,11 @@ import type {
   Layer,
   LayerId,
   Layout,
+  Mark,
   Measurement,
   MeshDataset,
   NewLayer,
+  NewMark,
   NewMeasurement,
   OverlayTheme,
   PanePlacement,
@@ -61,6 +64,7 @@ import type {
   QualityLevel,
   Scene,
   ScreenshotOptions,
+  SliceMode,
   SliceView,
   TemplateSpace,
   TractFieldInfo,
@@ -89,6 +93,7 @@ import {
   // camera is pointing (2026-09-03).
   presetRotation,
   probeSpaces,
+  readMarks,
   toSpace as toCoordSpace,
 } from '@tetravox/engine';
 import type { CameraPreset } from '../keyboard/keymap';
@@ -225,6 +230,7 @@ export class NoGlEngine implements Engine {
       // Directed task 11: the stand-in holds measurements for real, because §8's panel is developed
       // against it and a stand-in that could not hold one would make the panel untestable.
       measurements: [],
+      marks: [],
     };
   }
 
@@ -278,7 +284,7 @@ export class NoGlEngine implements Engine {
   }
 
   get views(): ReadonlyArray<View> {
-    return [...this.state.slices, this.state.view3d];
+    return [...this.state.slices, this.state.view3d, ...(this.state.compare ?? [])];
   }
 
   heapBytes(id: DatasetId): number | undefined {
@@ -513,6 +519,17 @@ export class NoGlEngine implements Engine {
   }
 
   setLayout(layout: Layout): void {
+    // §4.5: like the engine, a `'compare'` layout creates the panes it names, sagittal then coronal.
+    if (layout.kind === 'compare') {
+      const have = this.state.compare ?? [];
+      const created = layout.cells
+        .filter((id) => !this.views.some((v) => v.id === id))
+        .map((id): SliceView => {
+          const twin = CANONICAL_SLICES[layout.cells.indexOf(id) % 2]!;
+          return { ...twin, id, camera: { center: [0, 0], mmPerPx: 0.5 } };
+        });
+      if (created.length > 0) this.state.compare = [...have, ...created];
+    }
     this.state.layout = layout;
     this.requestRender();
   }
@@ -521,11 +538,47 @@ export class NoGlEngine implements Engine {
     if (id === this.state.view3d.id) {
       this.state.view3d = { ...this.state.view3d, ...(patch as Partial<View3D>) };
     } else {
-      this.state.slices = this.state.slices.map((s) =>
-        s.id === id ? { ...s, ...(patch as Partial<SliceView>) } : s
-      );
+      const apply = (s: SliceView): SliceView => {
+        if (s.id !== id) return s;
+        const next = { ...s, ...(patch as Partial<SliceView>) };
+        // As the engine's store: `undefined` removes the key (§4.5).
+        if (next.cursor === undefined) delete next.cursor;
+        if (next.layerDisplay === undefined) delete next.layerDisplay;
+        return next;
+      };
+      this.state.slices = this.state.slices.map(apply);
+      if (this.state.compare !== undefined) this.state.compare = this.state.compare.map(apply);
     }
     this.requestRender(id);
+  }
+
+  setSliceMode(viewId: ViewId, mode: SliceMode): void {
+    const preset = CANONICAL_SLICES.find((s) => s.mode === mode);
+    if (preset === undefined) return;
+    this.setView(viewId, { mode, normal: preset.normal, up: preset.up });
+  }
+
+  /** Nothing to draw without GL. */
+  layerThumbnail(layerId: string): Promise<Blob | null> {
+    void layerId;
+    return Promise.resolve(null);
+  }
+
+  /** No geometry to fit without data: the view is left as it is. */
+  frameLayer(viewId: ViewId, layerId: string): void {
+    void layerId;
+    this.requestRender(viewId);
+  }
+
+  /** Nothing is drawn, so nothing is under a point. */
+  annotationAt(x: number, y: number): AnnotationRef | null {
+    void x;
+    void y;
+    return null;
+  }
+
+  setAnnotationSelection(ref: AnnotationRef | null): void {
+    void ref;
   }
 
   setRadiological(on: boolean): void {
@@ -612,6 +665,7 @@ export class NoGlEngine implements Engine {
     // §7.5's one-armed-mode invariant (2026-08-30): arming one click-consuming mode disarms the
     // other, here as in the real engine.
     if (on && this.pointToolSpec !== null) this.disarmPointTool('measure');
+    if (on) this.markToolKind = null;
     this.measureModeOn = on;
     this.requestRender();
   }
@@ -647,6 +701,51 @@ export class NoGlEngine implements Engine {
   /** Nothing is ever half-placed here — the stand-in has no pointer — so this is a no-op by design. */
   cancelMeasurement(): void {
     this.requestRender();
+  }
+
+  // -- marks (2026-12-12): the tool state and the list, for real; no pointer, so no drawing. ------
+
+  private markToolKind: Mark['kind'] | null = null;
+  private markSeq = 0;
+
+  setMarkTool(kind: Mark['kind'] | null): void {
+    if (kind === null) {
+      this.markToolKind = null;
+      return;
+    }
+    if (this.pointToolSpec !== null) this.disarmPointTool('mark');
+    this.measureModeOn = false;
+    this.markToolKind = kind;
+    this.requestRender();
+  }
+
+  markTool(): Mark['kind'] | null {
+    return this.markToolKind;
+  }
+
+  addMark(spec: NewMark): Mark {
+    this.markSeq += 1;
+    const [mark] = readMarks([{ ...spec, id: `mark${this.markSeq}` }]);
+    if (mark === undefined) throw new Error('malformed mark');
+    this.state.marks = [...this.state.marks, mark];
+    this.emit('marks', [...this.state.marks]);
+    this.requestRender();
+    return mark;
+  }
+
+  removeMark(id: string): void {
+    const next = this.state.marks.filter((m) => m.id !== id);
+    if (next.length === this.state.marks.length) return;
+    this.state.marks = next;
+    this.emit('marks', [...this.state.marks]);
+    this.requestRender();
+  }
+
+  cancelMark(): void {}
+
+  commitArrow(text: string): Mark | null {
+    void text;
+    return null;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -685,6 +784,7 @@ export class NoGlEngine implements Engine {
     }
     // §7.5's one-armed-mode invariant, the same way round as in the real engine.
     if (this.measureModeOn) this.setMeasureMode(false);
+    this.markToolKind = null;
     this.pointToolSpec = {
       layerId: spec.layerId,
       mode: spec.mode,
@@ -702,7 +802,7 @@ export class NoGlEngine implements Engine {
    * `?engine=mock` is what the app's E2E drives and a module reads the reason to decide whether to
    * arm again.
    */
-  private disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host'): void {
+  private disarmPointTool(reason: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'mark'): void {
     const tool = this.pointToolSpec;
     if (tool === null) return;
     // §13 (2026-08-30): a drag in flight is committed on the way out, never dropped — the real
@@ -1364,7 +1464,14 @@ export class NoGlEngine implements Engine {
       activeLayerId: this.state.activeLayerId,
       slices: this.state.slices,
       view3d: this.state.view3d,
-      layout: this.state.layout,
+      // §4.6: Compare is written as the 2×2 an older build can show, plus the panes.
+      layout:
+        this.state.layout.kind === 'compare'
+          ? { kind: '2x2', cells: ['axial', 'coronal', 'sagittal', 'view3d'] }
+          : this.state.layout,
+      ...(this.state.compare !== undefined && {
+        compare: { panes: this.state.compare, active: this.state.layout.kind === 'compare' },
+      }),
       cursor: this.state.cursor,
       radiological: this.state.radiological,
       background: this.state.background,
@@ -1375,6 +1482,7 @@ export class NoGlEngine implements Engine {
         ...m,
         points: m.points.map((p) => [...p] as vec3),
       })),
+      ...(this.state.marks.length > 0 ? { marks: readMarks(this.state.marks) } : {}),
     };
   }
 
@@ -1399,7 +1507,12 @@ export class NoGlEngine implements Engine {
     }
     this.state.slices = spec.slices;
     this.state.view3d = spec.view3d;
-    this.state.layout = spec.layout;
+    if (spec.compare === undefined) delete this.state.compare;
+    else this.state.compare = spec.compare.panes;
+    this.state.layout =
+      spec.compare?.active === true
+        ? { kind: 'compare', cells: spec.compare.panes.map((p) => p.id) }
+        : spec.layout;
     this.state.cursor = spec.cursor;
     this.state.radiological = spec.radiological;
     this.state.background = spec.background;
@@ -1411,6 +1524,8 @@ export class NoGlEngine implements Engine {
       points: m.points.map((p) => [...p] as vec3),
     }));
     this.emit('measurements', [...this.state.measurements]);
+    this.state.marks = readMarks(spec.marks);
+    this.emit('marks', [...this.state.marks]);
     this.emit('cursor', this.state.cursor);
     this.requestRender();
   }

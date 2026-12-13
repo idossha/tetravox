@@ -19,6 +19,7 @@
 import type {
   // §13's point tool (2026-08-30): a placement template carries a colour.
   vec4,
+  AnnotationRef,
   Annotations,
   Dataset,
   DatasetId,
@@ -27,6 +28,8 @@ import type {
   LayerId,
   Layout,
   LoadPhase,
+  Mark,
+  MarkId,
   Measurement,
   MeasurementId,
   MeshDataset,
@@ -42,10 +45,12 @@ import type {
   SliceView,
   TemplateSpace,
   vec3,
+  VolumeDisplayOverride,
   View,
   View3D,
   ViewId,
   ViewSpec,
+  SliceMode,
 } from './scene/types';
 import type { Capabilities } from './gl/caps';
 // Directed task 9 (2026-08-28): the pass-3 chrome palette `setTheme` carries.
@@ -71,13 +76,14 @@ export type CameraPreset = 1 | 2 | 3 | 4 | 5 | 6 | 'A' | 'P' | 'L' | 'R' | 'S' |
 export interface PickResult {
   layerId: LayerId;
   datasetId: DatasetId;
-  /** Gmsh element number (§6.2), or plane index for slice quads. */
+  /** Gmsh element number (§6.2), plane index for slice quads, 0 for an isosurface or a raycast. */
   elementId: number;
   /**
    * `'slice'` from the layer kind; `'tri'` vs `'tet'` from payload bit 24, written by the shader
-   * (§7.2.3).
+   * (§7.2.3). A volume layer's own 3D surface reports that layer with `'tri'`, and its volume render
+   * with `'volume'` (§7.3.1, 2026-12-12).
    */
-  elementKind: 'tri' | 'tet' | 'slice' | 'streamline';
+  elementKind: 'tri' | 'tet' | 'slice' | 'streamline' | 'volume';
   world: vec3;
   depth: number;
 }
@@ -272,6 +278,14 @@ export interface ScreenshotOptions {
 export interface Iso3dStatus {
   pending: number;
   total: number;
+  /**
+   * Appended 2026-12-12 (§4.4): the block-average factor of the coarsest surface on screen, present
+   * when one was built over a reduced grid because its level would pass §6.3's triangle cap. Absent
+   * is full resolution.
+   */
+  reduction?: number;
+  /** Appended 2026-12-12 (§4.4): why the level asked for has no surface, when it was refused. */
+  refused?: string;
 }
 
 /**
@@ -286,6 +300,18 @@ export interface NewMeasurement {
   points: vec3[];
   name?: string;
   color?: Measurement['color'];
+  viewId?: ViewId;
+}
+
+/**
+ * A mark to place — {@link Engine.addMark}'s argument (2026-12-12). The engine assigns the id; the
+ * points must lie on the plane `normal` describes, as a drawn mark's do.
+ */
+export interface NewMark {
+  kind: Mark['kind'];
+  points: vec3[];
+  normal: vec3;
+  text?: string;
   viewId?: ViewId;
 }
 
@@ -401,8 +427,10 @@ export interface PointToolEvent {
    *   assumed anyway.
    * * `'selection'` — only the **selection** went; the tool is still armed. `setPointSelection(null)`
    *   and a `points` replacement that lost the selected id both land here.
+   * * `'mark'` — {@link Engine.setMarkTool} armed an annotation tool (2026-12-12); like `'measure'`,
+   *   the user picked the other tool, so wait for them.
    */
-  reason?: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'selection';
+  reason?: 'esc' | 'measure' | 'load' | 'layer' | 'host' | 'selection' | 'mark';
 }
 
 export interface EngineEvents {
@@ -443,6 +471,18 @@ export interface EngineEvents {
    * second during a drag. This says what happened, once, and `dragEnd` says when it is over.
    */
   pointTool: PointToolEvent;
+  /** `Scene.marks` changed (2026-12-12): one was drawn, labelled, deleted, or a scene loaded. */
+  marks: Mark[];
+  /**
+   * A slice pane's own point (§4.5's `SliceView.cursor`, 2026-12-12) changed: `world` is the point
+   * an unlinked pane now cuts through, `null` when it was linked again. Not emitted by a load.
+   */
+  paneCursor: { viewId: ViewId; world: vec3 | null };
+  /**
+   * An arrow is drawn and waits for its label (2026-12-12): the pane and its tail, in **CSS px from
+   * the canvas's top-left**, where a host puts a text field. `null` when it is committed or dropped.
+   */
+  arrowLabel: { viewId: ViewId; x: number; y: number } | null;
   progress: LoadProgress;
   frame: { viewId: ViewId; cpuMs: number; gpuMs?: number; quality: QualityLevel['name'] };
   quality: QualityLevel;
@@ -550,6 +590,23 @@ export interface Engine {
   removeMeasurement(id: MeasurementId): void;
   /** `Esc`: abandon the measurement being placed. Nothing already placed is touched. */
   cancelMeasurement(): void;
+
+  // -- marks: the Annotate menu's arrow, pen and lasso (2026-12-12; §4.5, §7.5, §8) -------------
+  /**
+   * Arm an annotation tool, or disarm it with `null`. While one is armed a left drag in a **2D**
+   * pane draws that mark instead of moving the cursor; the 3D pane is untouched. Arming displaces
+   * measure mode and the point tool (§7.5's one armed tool); `null` disarms only a mark tool.
+   */
+  setMarkTool(kind: Mark['kind'] | null): void;
+  markTool(): Mark['kind'] | null;
+  /** Place a mark from world points — the programmatic twin of the drag. */
+  addMark(spec: NewMark): Mark;
+  /** Delete one. A no-op for an id nothing answers to. */
+  removeMark(id: MarkId): void;
+  /** `Esc`: drop the stroke in progress, or an arrow still waiting for its label. */
+  cancelMark(): void;
+  /** Commit the arrow waiting for its label with `text` (`''` = no label); `null` when none waits. */
+  commitArrow(text: string): Mark | null;
 
   // -- §13's point tool (2026-08-30; §4.4, §7.5, §13; `docs/DECISIONS.md`) ----------------------
   /**
@@ -798,6 +855,31 @@ export interface Engine {
 
   on<E extends keyof EngineEvents>(e: E, cb: (p: EngineEvents[E]) => void): () => void;
   destroy(): void;
+
+  // §4.5's `'compare'` layout (2026-12-12). Additive; a host that never calls them sees no change.
+  /** Put a 2D pane on a preset orientation — its `mode` with that preset's `normal` and `up`. */
+  setSliceMode(viewId: ViewId, mode: SliceMode): void;
+  /**
+   * One layer alone, `width × height` device pixels (default 96 × 64), as a PNG: a volume cut
+   * axially through its dataset's centre, anything else in the 3D view. Not live; `null` for an
+   * unknown layer. `display` (2026-12-12) draws a volume in that §4.5 per-pane look.
+   */
+  layerThumbnail(
+    layerId: LayerId,
+    opts?: { width?: number; height?: number; display?: VolumeDisplayOverride }
+  ): Promise<Blob | null>;
+
+  // 2026-12-12, additive: §8's Compare drop and §7.5's annotation selection.
+  /**
+   * Fit a slice pane to what one layer shows (a volume's voxels above its background, a point set's
+   * points, else its dataset), centred on it, orientation kept; the pane's point moves to the box
+   * centre only when it lies outside the box (the shared cursor for a linked pane).
+   */
+  frameLayer(viewId: ViewId, layerId: LayerId): void;
+  /** The mark or measurement drawn under a canvas point (CSS px, top-left origin), or `null`. */
+  annotationAt(x: number, y: number): AnnotationRef | null;
+  /** Draw this mark or measurement selected (`OverlayTheme.select`); `null` for none. */
+  setAnnotationSelection(ref: AnnotationRef | null): void;
 }
 
 export function create(canvas: HTMLCanvasElement, opts?: EngineOptions): Engine {
@@ -929,6 +1011,28 @@ export class MockEngine implements Engine {
     throw new Error('phase 1');
   }
   cancelMeasurement(): void {
+    throw new Error('phase 1');
+  }
+  setMarkTool(kind: Mark['kind'] | null): void {
+    void kind;
+    throw new Error('phase 1');
+  }
+  markTool(): Mark['kind'] | null {
+    throw new Error('phase 1');
+  }
+  addMark(spec: NewMark): Mark {
+    void spec;
+    throw new Error('phase 1');
+  }
+  removeMark(id: MarkId): void {
+    void id;
+    throw new Error('phase 1');
+  }
+  cancelMark(): void {
+    throw new Error('phase 1');
+  }
+  commitArrow(text: string): Mark | null {
+    void text;
     throw new Error('phase 1');
   }
   // §13's point tool (2026-08-30). Every member throws, like the rest of this class: its job is to
@@ -1139,5 +1243,31 @@ export class MockEngine implements Engine {
   }
   destroy(): void {
     throw new Error('phase 1');
+  }
+  setSliceMode(viewId: ViewId, mode: SliceMode): void {
+    void viewId;
+    void mode;
+    throw new Error('phase 1');
+  }
+  layerThumbnail(
+    layerId: LayerId,
+    opts?: { width?: number; height?: number; display?: VolumeDisplayOverride }
+  ): Promise<Blob | null> {
+    void layerId;
+    void opts;
+    throw new Error('phase 1');
+  }
+  frameLayer(viewId: ViewId, layerId: LayerId): void {
+    void viewId;
+    void layerId;
+    throw new Error('phase 1');
+  }
+  annotationAt(x: number, y: number): AnnotationRef | null {
+    void x;
+    void y;
+    return null;
+  }
+  setAnnotationSelection(ref: AnnotationRef | null): void {
+    void ref;
   }
 }

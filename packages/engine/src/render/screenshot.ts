@@ -496,6 +496,25 @@ export async function encodeImage(image: Image, opts: ScreenshotOptions): Promis
   return new Blob([stamped.buffer as ArrayBuffer], { type: 'image/png' });
 }
 
+/** Each `k × k` block of `image` averaged into one pixel; `k = 1` is the image itself. */
+export function boxDownsample(image: Image, k: number): Image {
+  if (k <= 1) return image;
+  const width = Math.floor(image.width / k);
+  const height = Math.floor(image.height / k);
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const n = k * k;
+  for (let y = 0; y < height; y += 1)
+    for (let x = 0; x < width; x += 1)
+      for (let c = 0; c < 4; c += 1) {
+        let sum = 0;
+        for (let dy = 0; dy < k; dy += 1)
+          for (let dx = 0; dx < k; dx += 1)
+            sum += image.rgba[((y * k + dy) * image.width + x * k + dx) * 4 + c]!;
+        rgba[(y * width + x) * 4 + c] = Math.round(sum / n);
+      }
+  return { rgba, width, height };
+}
+
 /** Read the default framebuffer back as an {@link Image}. */
 export function frameImage(gl: WebGL2RenderingContext, width: number, height: number): Image {
   return { rgba: readFrame(gl, width, height), width, height };

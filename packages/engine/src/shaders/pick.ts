@@ -46,6 +46,9 @@ export const MESH_PICK_VS = `${VERSION}
 #ifndef TVX_CAP
 #define TVX_CAP 0
 #endif
+#ifndef TVX_NO_OWNER
+#define TVX_NO_OWNER 0
+#endif
 ${CLIP_DEFINES}
 ${CLIP_EXTENSION}
 ${PRECISION_FLOAT}
@@ -71,7 +74,9 @@ out vec3 vWorld;
 flat out uint vId;
 void main() {
   vec4 w = uModel * vec4(aPos, 1.0);
-#if TVX_CAP
+#if TVX_NO_OWNER
+  uint owner = 0u;  // an isosurface: where it is, not which element (§7.2.3)
+#elif TVX_CAP
   uint owner = aOwnerTet;
 #else
   int tri = gl_VertexID / 3;

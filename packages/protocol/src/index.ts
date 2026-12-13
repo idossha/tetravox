@@ -289,6 +289,11 @@ export interface SurfacePayload {
   perTag: { tag: number; first: number; count: number }[];
   orient: MeshMeta['orient'];
   bounds: MeshMeta['bounds'];
+  /**
+   * `marchingCubes` with `maxReduction` only (2026-12-12): the block-average factor the surface was
+   * built at, present when it is more than 1. Absent is full resolution.
+   */
+  reduction?: number;
 }
 
 export interface CutCounts {
@@ -558,7 +563,18 @@ export interface OpArgs {
    * A field with the same name (the same file attached twice) is replaced, table and all.
    */
   attachField: { handle: number; source: LoadSource };
-  marchingCubes: { handle: number; volumeIndex: number; iso: number; smooth: boolean };
+  marchingCubes: {
+    handle: number;
+    volumeIndex: number;
+    iso: number;
+    smooth: boolean;
+    /**
+     * Appended 2026-12-12 (§6.3's `marching_cubes_fit`). Absent: a level past the triangle cap is
+     * refused, as before. Present: it is built over the volume block-averaged by the smallest factor
+     * up to this one that fits, and the payload's `reduction` says which.
+     */
+    maxReduction?: number;
+  };
   /**
    * One **region** of a label volume, isolated at the sample (§6.3's `marching_cubes_label`;
    * appended 2026-08-28 for §4.4's `VolumeLayer.iso3d` — see `docs/DECISIONS.md`).

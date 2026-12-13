@@ -12,7 +12,7 @@
 
 /* eslint-disable no-empty-pattern */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -97,6 +97,10 @@ async function facts(): Promise<Facts> {
 
 test.describe('lh.ernie_DK40.annot onto lh.pial.gii', () => {
   test.skip(PIAL === null, 'TETRAVOX_TESTDATA is unset — real-data tests skip, never fail');
+  test.skip(
+    PIAL !== null && (!existsSync(PIAL) || !existsSync(annot('lh'))),
+    'lh.pial.gii or lh.ernie_DK40.annot is not in this dataset'
+  );
 
   test('the atlas colours the surface and fills its table', async ({}, workerInfo) => {
     const target = workerInfo.project.name as LaunchTarget;

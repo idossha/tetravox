@@ -49,14 +49,22 @@ The files that matter and why:
 |---|---|
 | `m2m_ernie/T1.nii.gz` | **float32, max exactly 65535.0** — which is why R16F is not the default (half-float tops out at 65504). Also the `qfac = −1` reference |
 | `m2m_ernie/DTI_coregT1_tensor.nii.gz` | FSL six-component tensors with **no tensor intent** — frame count alone cannot select tensor mode. `scripts/refvalues/tensor_refvalues.py` regenerates the NumPy eigen/shape reference. |
-| `m2m_ernie/segmentation/labeling.nii.gz` | a **float32 label volume**, 57 integral values to 530 — an `is_label` heuristic that requires an integer dtype misclassifies it |
-| `m2m_ernie/ernie.msh` | 184 MB, 847,165 nodes / 1,177,213 tris / 4,722,625 tets. **No `$PhysicalNames`** — its `.msh.opt` is the only source of tissue names |
-| `Simulations/*/high_Frequency/mesh/ernie_TDCS_1_scalar.msh` | 420 MB, the **only reference file with a vector field** (`E`, 3 components) — the test file for glyphs, `component: 0\|1\|2` and the electrode/gel palette |
-| `Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh` | 1,340,029 tets and **0 triangles** — anything assuming a mesh ships its own surface renders an empty 3D view |
-| `m2m_ernie/ernie_seeg.msh` / `m2m_ernie-seeg/ernie-seeg.msh` | **two different files**, both over 2²¹ nodes, so both break a 3×21-bit packed face key. Either is the face-key-width test |
-| `m2m_ernie/surfaces/lh.pial.gii` | GIfTI `GZipBase64Binary` (a **zlib** stream — `ZlibDecoder`, not `GzDecoder`); the contour reference |
+| `m2m_ernie/ernie.msh` | 174 MB, 797,287 nodes / 1,113,887 tris / 4,463,007 tets; tag 4 absent. **No `$PhysicalNames`** — its `.msh.opt` is the only source of tissue names |
+| `Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh` | 397 MB, the **only reference file with a vector field** (`E`, 3 components) — the test file for glyphs, `component: 0\|1\|2` and the electrode/gel palette (tags 101/102/501/502, 1101–2102) |
+| `Simulations/L_Insula/TI/mesh/L_Insula_TI.msh` | the head mesh plus **exactly one** element field, `TI_max` |
+| `leadfields/ernie_ROI.msh` | 1,843,516 WM + GM tets and **0 triangles** — anything assuming a mesh ships its own surface renders an empty 3D view |
+| `m2m_ernie/surfaces/lh.central.gii` | GIfTI `GZipBase64Binary` (a **zlib** stream — `ZlibDecoder`, not `GzDecoder`), 154,919 vertices; `lh.sphere.reg.gii` shares its numbering |
 | `m2m_ernie/eeg_positions/GSN-HydroCel-185.geo` | a Gmsh parsed view: 187 `SP` points + 187 `T3` labels |
-| `~/datasets/000/derivatives/qsiprep/sub-CHN/anat/sub-CHN_space-ACPC_desc-aseg_dseg.nii.gz`, `…_dseg.nii.gz` | a real aseg (32 ids, no lookup file) and a 3-tissue dseg: §7.6's FreeSurfer safety test has to name the first and refuse the second. `scripts/refvalues/label_ids_refvalues.py` regenerates their ids |
+| `~/datasets/000/derivatives/qsiprep/sub-CHN/anat/sub-CHN_space-ACPC_desc-aseg_dseg.nii.gz`, `…_dseg.nii.gz` | a real aseg (32 ids, no lookup file) and a 3-tissue dseg: §7.6's FreeSurfer safety test has to name the first and refuse the second. `scripts/refvalues/label_ids_refvalues.py` regenerates their ids (no longer on this machine since 2026-12-12; the committed ids stand) |
+
+The dataset was replaced on 2026-12-12 (`docs/DECISIONS.md`). It no longer has `segmentation/labeling.nii.gz`
+(the float32 label volume), `segmentation/*.annot`, `surfaces/lh.pial.gii` (the contour reference),
+`ernie_seeg.msh` (the only mesh over 2²¹ nodes) or `label_prep/`: the tests that read them skip with the path.
+The git-ignored `data/ernie/` still holds the earlier subset.
+
+`TETRAVOX_CT_TESTDATA` names one CT NIfTI for the triangle-cap tests (`tvx-geom`'s `real_data.rs`,
+`volume-iso3d-ct.spec.ts`). The maintainer's is patient-derived: never copy it into the repository or pin
+anything about it beyond dims and dtype.
 
 Also on this machine: `~/Applications/SimNIBS-4.6/bin/gmsh` (the only local way to make Gmsh 4.1 fixtures),
 and `simnibs/mesh_tools/mesh_io.py` as a **read-only** cross-check — note its element-block skip arithmetic

@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CoordSpaceRef, Engine, MeshDataset, MeshLayer } from '@tetravox/engine';
 import { NoGlEngine } from '../engine/mockEngine';
+import { allLooks } from '../lib/looks';
 import { ShellController } from './controller';
 import { activeLayer, createUiStore } from './store';
 import type { UiStore } from './store';
@@ -460,6 +461,81 @@ describe('automatic update notices open the Software Update dialog (§12.4)', ()
   });
 });
 
+describe('annotation keys (2026-12-12): e, h, Delete with a selection, Shift+⌫ across kinds', () => {
+  const mark = (engine: NoGlEngine): string =>
+    engine.addMark({
+      kind: 'pen',
+      points: [
+        [0, 0, 0],
+        [1, 1, 0],
+      ],
+      normal: [0, 0, 1],
+    }).id;
+  const measure = (engine: NoGlEngine): string =>
+    engine.addMeasurement({
+      kind: 'distance',
+      points: [
+        [0, 0, 0],
+        [3, 0, 0],
+      ],
+    }).id;
+
+  it('Shift+⌫ removes whichever kind was placed last', () => {
+    const { engine, store, controller } = harness();
+    const m1 = measure(engine);
+    const k1 = mark(engine);
+    const m2 = measure(engine);
+    controller.runCommand({ kind: 'removeLastAnnotation' });
+    expect(store.getState().measurements.map((m) => m.id)).toEqual([m1]);
+    controller.runCommand({ kind: 'removeLastAnnotation' });
+    expect(store.getState().marks).toEqual([]);
+    expect(store.getState().measurements.map((m) => m.id)).toEqual([m1]);
+    void k1;
+    void m2;
+  });
+
+  it('Delete removes the selection and only the selection; removing it clears the selection', () => {
+    const { engine, store, controller } = harness();
+    const k = mark(engine);
+    const m = measure(engine);
+    controller.runCommand({ kind: 'removeSelectedAnnotation' });
+    expect(store.getState().marks).toHaveLength(1);
+    expect(store.getState().measurements).toHaveLength(1);
+    controller.selectAnnotation({ kind: 'mark', id: k });
+    controller.runCommand({ kind: 'removeSelectedAnnotation' });
+    expect(store.getState().marks).toEqual([]);
+    expect(store.getState().measurements.map((x) => x.id)).toEqual([m]);
+    expect(store.getState().annotationSelection).toBeNull();
+  });
+
+  it('h hides every annotation in the scene and clears the selection; arming a tool shows them', () => {
+    const { engine, store, controller } = harness();
+    const k = mark(engine);
+    controller.selectAnnotation({ kind: 'mark', id: k });
+    controller.runCommand({ kind: 'toggleAnnotationsHidden' });
+    expect(engine.scene.annotations.marks).toBe(false);
+    expect(store.getState().annotationsHidden).toBe(true);
+    expect(store.getState().annotationSelection).toBeNull();
+    controller.runCommand({ kind: 'toggleMarkTool', tool: 'lasso' });
+    expect(engine.scene.annotations.marks).toBe(true);
+    expect(store.getState().annotationsHidden).toBe(false);
+  });
+
+  it('e re-arms the last tool armed by any route, and disarms whatever is armed', () => {
+    const { store, controller } = harness();
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().measureMode).toBe(true);
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().measureMode).toBe(false);
+    controller.runCommand({ kind: 'toggleMarkTool', tool: 'pen' });
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().markTool).toBeNull();
+    controller.runCommand({ kind: 'toggleDrawing' });
+    expect(store.getState().markTool).toBe('pen');
+    expect(store.getState().measureMode).toBe(false);
+  });
+});
+
 describe('deleting measurements (§8 panel, §7.5 Shift+⌫)', () => {
   const place = (engine: NoGlEngine, x: number): string =>
     engine.addMeasurement({
@@ -476,13 +552,13 @@ describe('deleting measurements (§8 panel, §7.5 Shift+⌫)', () => {
     const second = place(engine, 2);
     expect(store.getState().measurements.map((m) => m.id)).toEqual([first, second]);
 
-    controller.runCommand({ kind: 'removeLastMeasurement' });
+    controller.runCommand({ kind: 'removeLastAnnotation' });
     // Newest-last is the engine's order, so "last" is the second one placed, never the first.
     expect(store.getState().measurements.map((m) => m.id)).toEqual([first]);
-    controller.runCommand({ kind: 'removeLastMeasurement' });
+    controller.runCommand({ kind: 'removeLastAnnotation' });
     expect(store.getState().measurements).toEqual([]);
     // Nothing left: the key must not throw — a keyboard user leans on it.
-    expect(() => controller.runCommand({ kind: 'removeLastMeasurement' })).not.toThrow();
+    expect(() => controller.runCommand({ kind: 'removeLastAnnotation' })).not.toThrow();
   });
 
   it('Clear all empties the list, the engine, and what `serialize()` writes (§4.6)', () => {
@@ -636,5 +712,86 @@ describe('per-vertex files for a surface (§4.7 `attachSurfaceData`, 2026-09-06)
     await until(() => store.getState().toasts.length > 0);
     expect(store.getState().toasts[0]?.detail).toContain('open the surface');
     expect(store.getState().loads).toEqual([]);
+  });
+});
+
+describe('the Compare layout (§4.5, §8, 2026-12-12)', () => {
+  async function inCompare() {
+    const h = harness();
+    h.controller.open([pathRequest('/d/T1.nii.gz'), pathRequest('/d/ct.nii.gz')]);
+    await settled(h.store);
+    h.controller.setLayout('compare');
+    return h;
+  }
+
+  it('shows two panes, sagittal and coronal, and leaves the canonical slices alone', async () => {
+    const { engine, store, controller } = await inCompare();
+    expect(store.getState().cells).toEqual(['compare-a', 'compare-b']);
+    expect(store.getState().comparePanes.map((p) => p.mode)).toEqual(['sagittal', 'coronal']);
+    expect(engine.scene.slices.map((s) => s.id)).toEqual(['sagittal', 'coronal', 'axial']);
+    // The other layouts never see Compare's panes.
+    controller.setLayout('2x2');
+    expect(store.getState().cells).toEqual(['axial', 'coronal', 'sagittal', 'view3d']);
+    controller.setLayout('1+3');
+    expect(store.getState().cells).toEqual(['view3d', 'axial', 'coronal', 'sagittal']);
+    // Leaving and coming back keeps each pane's own state.
+    controller.setComparePaneMode('compare-b', 'axial');
+    controller.setLayout('compare');
+    expect(store.getState().comparePanes.map((p) => p.mode)).toEqual(['sagittal', 'axial']);
+  });
+
+  it('a drop shows one layer alone; Shift adds it on top of what the pane shows', async () => {
+    const { engine, store, controller } = await inCompare();
+    const [t1, ct] = store.getState().layers.map((l) => l.id) as [string, string];
+    controller.sendLayerToPane(ct, 0);
+    expect(engine.views.find((v) => v.id === 'compare-a')).toMatchObject({
+      layerVisibility: { [t1]: false, [ct]: true },
+    });
+    controller.sendLayerToPane(t1, 1);
+    controller.sendLayerToPane(ct, 1, true);
+    expect(store.getState().comparePanes[1]?.layerVisibility).toEqual({ [t1]: true, [ct]: true });
+    // The canonical panes are untouched.
+    expect(engine.scene.slices.every((s) => s.layerVisibility === undefined)).toBe(true);
+  });
+
+  it('asks the engine for no thumbnail outside Compare', async () => {
+    const h = harness();
+    const calls: string[] = [];
+    h.engine.layerThumbnail = (id: string) => {
+      calls.push(id);
+      return Promise.resolve(null);
+    };
+    h.controller.open([pathRequest('/d/T1.nii.gz')]);
+    await settled(h.store);
+    expect(calls).toEqual([]);
+    h.controller.setLayout('compare');
+    await h.controller.thumbnailsSettled();
+    // The plain card, then one per look of the scalar volume (§8), each drawn by the engine.
+    const layer = h.engine.scene.layers[0]!;
+    const looks = allLooks(layer, h.engine.scene.datasets.get(layer.datasetId));
+    expect(looks.length).toBeGreaterThan(0);
+    expect(calls).toEqual(Array(looks.length + 1).fill(layer.id));
+  });
+
+  it('a look card writes that pane’s own look of the layer, and the plain card or the × clears it', async () => {
+    const { engine, store, controller } = await inCompare();
+    const [t1, ct] = store.getState().layers.map((l) => l.id) as [string, string];
+    const layer = engine.scene.layers.find((l) => l.id === ct)!;
+    const bone = allLooks(layer, engine.scene.datasets.get(layer.datasetId)).find(
+      (l) => l.id === 'bone'
+    )!;
+    controller.sendLayerToPane(ct, 0, false, 'bone');
+    expect(store.getState().comparePanes[0]?.layerDisplay).toEqual({ [ct]: bone.display });
+    expect(store.getState().comparePanes[1]?.layerDisplay).toBeUndefined();
+    // Shift adds another layer without touching the look already there.
+    controller.sendLayerToPane(t1, 0, true);
+    expect(store.getState().comparePanes[0]?.layerDisplay).toEqual({ [ct]: bone.display });
+    controller.sendLayerToPane(ct, 0, true);
+    expect('layerDisplay' in store.getState().comparePanes[0]!).toBe(false);
+    controller.sendLayerToPane(ct, 1, false, 'bone');
+    controller.clearPaneLook('compare-b', ct);
+    expect('layerDisplay' in store.getState().comparePanes[1]!).toBe(false);
+    // The layer itself never changed.
+    expect(engine.scene.layers.find((l) => l.id === ct)).toBe(layer);
   });
 });

@@ -303,7 +303,9 @@ export function makeVolume(
     ? makeStats(20, CT_PHANTOM.contactHu + 240)
     : isLabel
       ? makeStats(0, 10)
-      : makeStats(-41.807507, 65535);
+      : /ct_hu/i.test(name)
+        ? makeStats(-1024, 3071)
+        : makeStats(-41.807507, 65535);
   const labelIds = isLabel ? Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) : undefined;
   const denseIndexOf = isLabel ? Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) : undefined;
   const entries = isLabel

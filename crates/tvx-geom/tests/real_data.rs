@@ -14,9 +14,9 @@ use std::path::PathBuf;
 use tvx_core::{BitMask, NoProgress, Plane};
 use tvx_geom::{
     build_point_locator, build_tet_blocks, build_topology, extract_boundary, isolate,
-    label_centroids, locate_point, marching_cubes, marching_cubes_label, marching_tets,
-    morton_reorder, orient_surface, plane_cut, surface_contours, tag_surfaces, tet_centroids,
-    vertex_normals, IsolateCriteria, SurfaceVariant,
+    label_centroids, locate_point, marching_cubes, marching_cubes_fit, marching_cubes_label,
+    marching_tets, morton_reorder, orient_surface, plane_cut, surface_contours, tag_surfaces,
+    tet_centroids, vertex_normals, IsolateCriteria, SurfaceVariant,
 };
 use tvx_mesh_io::{read_msh, Mesh};
 
@@ -57,32 +57,32 @@ fn load_time(mesh: &mut Mesh) {
 #[test]
 fn stored_tris_are_the_exterior_and_interface_face_set_on_ernie() {
     let mut m = require_mesh!("m2m_ernie/ernie.msh");
-    assert_eq!(m.nodes.len(), 847_165);
-    assert_eq!(m.tris.len(), 1_177_213);
-    assert_eq!(m.tets.len(), 4_722_625);
+    // mesh_refvalues.json; the face split is numpy over SimNIBS's reader (DECISIONS 2026-12-12).
+    assert_eq!(m.nodes.len(), 797_287);
+    assert_eq!(m.tris.len(), 1_113_887);
+    assert_eq!(m.tets.len(), 4_463_007);
     load_time(&mut m);
 
     // Derived from the tets, with no reference to the stored triangles at all.
     let b = extract_boundary(&m, None, None, SurfaceVariant::Indexed, &mut NoProgress).unwrap();
     assert_eq!(
         b.owner_elm.len(),
-        1_177_213,
-        "§6.3: 128,614 exterior + 1,048,599 tag-differing interior"
+        1_113_887,
+        "§6.3: 112,064 exterior + 1,001,823 tag-differing interior"
     );
     // ... and the stored triangles carry the same tag census (AGENTS.md).
     let s = tag_surfaces(&m, SurfaceVariant::Indexed, &mut NoProgress).unwrap();
-    assert_eq!(s.owner_elm.len(), 1_177_213);
-    let want: [(i32, u32); 10] = [
-        (1001, 249_245),
-        (1002, 335_930),
-        (1003, 121_238),
-        (1005, 77_032),
-        (1006, 2_178),
-        (1007, 143_499),
-        (1008, 158_262),
-        (1009, 35_930),
-        (1010, 2_317),
-        (1099, 51_582),
+    assert_eq!(s.owner_elm.len(), 1_113_887);
+    let want: [(i32, u32); 9] = [
+        (1001, 249_041),
+        (1002, 319_021),
+        (1003, 121_846),
+        (1005, 112_064),
+        (1006, 2_524),
+        (1007, 139_245),
+        (1008, 138_429),
+        (1009, 29_437),
+        (1010, 2_280),
     ];
     assert_eq!(s.per_tag.len(), want.len());
     for (r, (tag, count)) in s.per_tag.iter().zip(want) {
@@ -105,23 +105,23 @@ fn stored_tris_are_the_exterior_and_interface_face_set_on_ernie() {
 #[test]
 fn orient_surface_reports_the_tissue_complex() {
     let mut m = require_mesh!("m2m_ernie/ernie.msh");
-    // Measured here on 2026-08-27 with `cargo run --release -p tvx-geom --example measure`;
+    // Measured here on 2026-12-12 with `cargo run --release -p tvx-geom --example measure`;
     // neither AGENTS.md nor §6.3 publishes an OrientReport.
     let r = orient_surface(&m.nodes, &mut m.tris);
-    assert_eq!(r.components, 696);
-    assert_eq!(r.open_components, 510);
-    assert_eq!(r.non_manifold_edges, 10_311);
-    assert_eq!(r.flipped_components, 41);
+    assert_eq!(r.components, 523);
+    assert_eq!(r.open_components, 363);
+    assert_eq!(r.non_manifold_edges, 7_783);
+    assert_eq!(r.flipped_components, 20);
 }
 
-/// `grey_Thalamus_TI.msh` is the canonical tri-less mesh: 0 triangles, so it renders empty without
+/// `leadfields/ernie_ROI.msh` is the canonical tri-less mesh: 0 triangles, so it renders empty without
 /// `extract_boundary` (§6.3).
 #[test]
-fn extract_boundary_rescues_grey_thalamus() {
-    let mut m = require_mesh!("Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh");
+fn extract_boundary_rescues_the_tri_less_roi_mesh() {
+    let mut m = require_mesh!("leadfields/ernie_ROI.msh");
     assert_eq!(m.tris.len(), 0, "AGENTS.md: 0 tris");
-    assert_eq!(m.tets.len(), 1_340_029);
-    assert_eq!(m.nodes.len(), 368_762);
+    assert_eq!(m.tets.len(), 1_843_516);
+    assert_eq!(m.nodes.len(), 400_148);
     load_time(&mut m);
 
     assert!(
@@ -133,18 +133,15 @@ fn extract_boundary_rescues_grey_thalamus() {
     );
     let b = extract_boundary(&m, None, None, SurfaceVariant::Indexed, &mut NoProgress).unwrap();
     assert!(!b.owner_elm.is_empty());
-    // A single tet tag (2) means there are no tag-differing pairs, so the face set is the exterior
-    // alone.
-    assert_eq!(b.per_tag.len(), 1);
-    assert_eq!(b.per_tag[0].tag, 2);
-    assert_eq!(b.owner_elm.len(), 561_320);
-    // Measured 2026-08-27. Grey matter is folded tightly enough that its tet region pinches: 30
-    // edges where the surface touches itself, and 17 sheets left open by those pinches. This is a
-    // property of the data, not of the extraction — the assertion exists so that a *change* in it
-    // is visible, and a naive "a single tag must give a closed manifold" expectation is wrong here.
-    assert_eq!(b.orient.components, 109);
-    assert_eq!(b.orient.open_components, 17);
-    assert_eq!(b.orient.non_manifold_edges, 30);
+    // WM and GM tets: the face set is the exterior plus the WM/GM interface, 335,894 + 232,313
+    // (numpy over SimNIBS's reader, 2026-12-12).
+    assert_eq!(b.per_tag.len(), 2);
+    assert_eq!(b.owner_elm.len(), 568_207);
+    // Measured with this crate, 2026-12-12 (no other reader reports an OrientReport). A tissue
+    // complex is not a closed manifold; the assertion exists so that a *change* in it is visible.
+    assert_eq!(b.orient.components, 138);
+    assert_eq!(b.orient.open_components, 72);
+    assert_eq!(b.orient.non_manifold_edges, 2_085);
 }
 
 /// §11's face-key-width test on real data. `ernie_seeg.msh` has 2,301,899 nodes = 22 bits, so a
@@ -236,7 +233,7 @@ fn plane_cut_is_bit_identical_with_and_without_the_block_index_on_ernie() {
         assert_eq!(real * 6, a[0].edge_segments.len(), "{name}: edge_segments");
     }
 
-    // §6.3 publishes 62,966 cap triangles for the axial plane `[M2Max]`; this reproduces it
+    // §6.3 publishes 51,159 cap triangles for the axial plane `[M2Max]`; this reproduces it
     // exactly, which is what pins "the axial plane" to the one through the bbox centre.
     let axial = plane_cut(
         &m,
@@ -248,7 +245,7 @@ fn plane_cut_is_bit_identical_with_and_without_the_block_index_on_ernie() {
         None,
     )
     .unwrap();
-    assert_eq!(axial[0].tag.len(), 62_966, "§6.3 [M2Max]");
+    assert_eq!(axial[0].tag.len(), 51_159, "§6.3 [M2Max]");
 }
 
 /// §6.3: `locate_point` returns the whole probe in one round trip, and `gmsh_elm` is what the UI
@@ -261,7 +258,7 @@ fn locate_point_returns_a_containing_tet_on_ernie() {
 
     // Probe the centroid of a known tet: the answer must be a tet that really contains the point.
     // Asserting a specific element number instead would only pin the Morton order, not correctness.
-    for &j in &[0usize, 1_000_000, 4_722_624] {
+    for &j in &[0usize, 1_000_000, m.tets.len() - 1] {
         let tet = m.tets[j];
         let mut c = [0.0f32; 3];
         for &v in &tet {
@@ -347,24 +344,21 @@ fn morton_reorder_is_a_permutation_that_preserves_gmsh_numbers() {
     for &t in &m.tet_tags {
         *counts.entry(t).or_insert(0u32) += 1;
     }
-    assert_eq!(counts.get(&1), Some(&517_144));
-    assert_eq!(counts.get(&2), Some(&1_340_029));
-    assert_eq!(counts.get(&7), Some(&1_056_826));
+    assert_eq!(counts.get(&1), Some(&505_949));
+    assert_eq!(counts.get(&2), Some(&1_337_567));
+    assert_eq!(counts.get(&7), Some(&917_518));
     assert_eq!(counts.get(&4), None, "tag 4 does not exist");
 }
 
 /// The only reference mesh with a scalar element field, per AGENTS.md.
 #[test]
-fn fields_convert_both_ways_on_thalamus_ti() {
-    let mut m = require_mesh!("Simulations/Thalamus/TI/mesh/Thalamus_TI.msh");
+fn fields_convert_both_ways_on_l_insula_ti() {
+    let mut m = require_mesh!("Simulations/L_Insula/TI/mesh/L_Insula_TI.msh");
     assert_eq!(m.elm_fields.len(), 1, "AGENTS.md: exactly one $ElementData");
     assert_eq!(m.elm_fields[0].name, "TI_max");
     assert_eq!(m.elm_fields[0].ncomp, 1);
     let stats = m.elm_fields[0].stats.clone();
-    assert!(
-        (f64::from(stats.max) - 10.293_712).abs() < 1e-4,
-        "{stats:?}"
-    );
+    assert!((f64::from(stats.max) - 9.680_271).abs() < 1e-4, "{stats:?}");
     load_time(&mut m);
 
     let node = tvx_geom::elm_to_node(&m, &m.elm_fields[0]).unwrap();
@@ -526,12 +520,13 @@ fn build_topology_counts_ernies_faces() {
     let mut m = require_mesh!("m2m_ernie/ernie.msh");
     load_time(&mut m);
     let topo = build_topology(&m, &mut NoProgress).unwrap();
-    // §9.2: "For ernie.msh (847,165 nodes; 1,177,213 tris; 4,722,625 tets; 9,509,557 unique faces)".
-    assert_eq!(topo.faces.len(), 9_509_557);
+    // §9.2: "For ernie.msh (797,287 nodes; 1,113,887 tris; 4,463,007 tets; 8,982,046 unique faces)",
+    // the face count from numpy over SimNIBS's reader.
+    assert_eq!(topo.faces.len(), 8_982_046);
     assert_eq!(topo.face_tets.len(), topo.faces.len());
-    // §6.3: 128,614 of the mesh's 1,177,213 stored triangles are exterior — a face with one tet.
+    // §6.3: 112,064 of the mesh's 1,113,887 stored triangles are exterior — a face with one tet.
     let boundary = topo.face_tets.iter().filter(|ft| ft[1] < 0).count();
-    assert_eq!(boundary, 128_614);
+    assert_eq!(boundary, 112_064);
     // Every face names a real tet, and an interior face names two different ones.
     for ft in topo.face_tets.iter().take(1_000_000) {
         assert!(ft[0] >= 0 && (ft[0] as usize) < m.tets.len());
@@ -541,7 +536,7 @@ fn build_topology_counts_ernies_faces() {
 }
 
 /// `isolate` (§6.3) on ernie — synthetic-only in Phase 1. §9.1 row 17b names the answer: "isolating
-/// ernie's GM leaves exactly 1,340,029 tets".
+/// ernie's GM leaves exactly 1,337,567 tets".
 #[test]
 fn isolate_selects_ernies_grey_matter() {
     let mut m = require_mesh!("m2m_ernie/ernie.msh");
@@ -554,7 +549,7 @@ fn isolate_selects_ernies_grey_matter() {
     assert_eq!(mask.len(), m.tets.len());
     assert_eq!(
         mask.count_ones(),
-        1_340_029,
+        1_337_567,
         "§9.1 row 17b, AGENTS.md tag 2"
     );
     for (j, &t) in m.tet_tags.iter().enumerate() {
@@ -723,22 +718,22 @@ fn marching_cubes_encloses_the_head_in_final_tissues() {
 ///
 /// The counts are AGENTS.md's per-tag census, the bounds are AGENTS.md's node bounding box, and the
 /// element numbers are §6.2's identity rule — `n_tris + tet_perm[j] + 1`, so the whole range is
-/// 1,177,214…5,899,838 and nothing may fall outside it.
+/// 1,113,888…5,576,894 and nothing may fall outside it.
 #[test]
 fn tet_centroids_on_ernie_are_tagged_bounded_and_strideable() {
     let mut m = require_mesh!("m2m_ernie/ernie.msh");
     load_time(&mut m);
-    assert_eq!(m.tets.len(), 4_722_625);
+    assert_eq!(m.tets.len(), 4_463_007);
 
     let all = tet_centroids(&m, None, 1, None).expect("centroids");
-    assert_eq!(all.owner_tet.len(), 4_722_625);
-    assert_eq!(all.positions.len(), 3 * 4_722_625);
+    assert_eq!(all.owner_tet.len(), 4_463_007);
+    assert_eq!(all.positions.len(), 3 * 4_463_007);
 
     // A centroid is a convex combination of four nodes, so it cannot leave the node bounding box.
     // AGENTS.md's node bounding box, in f64 so the published digits survive verbatim (they do not
     // fit an f32 literal), with a micron of slack for the f32 → f64 widening of a corner value.
-    let lo = [-84.436_612_f64, -92.398_125, -128.860_523];
-    let hi = [83.397_800_f64, 136.157_040, 99.951_712];
+    let lo = [-83.857_579_f64, -92.184_6, -138.042_201];
+    let hi = [84.939_97_f64, 133.674_203, 99.929_783];
     const SLACK: f64 = 1e-3;
     for (i, p) in all.positions.chunks_exact(3).enumerate() {
         for c in 0..3 {
@@ -752,15 +747,15 @@ fn tet_centroids_on_ernie_are_tagged_bounded_and_strideable() {
     let first = *all.owner_tet.iter().min().expect("tets");
     let last = *all.owner_tet.iter().max().expect("tets");
     assert!(
-        first >= 1_177_214 && last <= 5_899_838,
+        first >= 1_113_888 && last <= 5_576_894,
         "gmsh element numbers {first}..{last} leave the tet block"
     );
 
-    // AGENTS.md: tag 2 (GM) has 1,340,029 tets, and `tags` filters before `stride`.
+    // AGENTS.md: tag 2 (GM) has 1,337,567 tets, and `tags` filters before `stride`.
     let gm = tet_centroids(&m, None, 1, Some(&[2])).expect("centroids");
-    assert_eq!(gm.owner_tet.len(), 1_340_029);
+    assert_eq!(gm.owner_tet.len(), 1_337_567);
     let strided = tet_centroids(&m, None, 64, Some(&[2])).expect("centroids");
-    assert_eq!(strided.owner_tet.len(), 1_340_029_usize.div_ceil(64));
+    assert_eq!(strided.owner_tet.len(), 1_337_567_usize.div_ceil(64));
 
     // Morton order is what makes `stride` a density control rather than a spatial bias: the mean of
     // a 1-in-64 subsample lands on the mean of the whole tag — **0.0156 mm apart** here `[M2Max]`,
@@ -919,7 +914,7 @@ fn sphere_map_matches_brute_force_on_ernie_to_fsaverage() {
     };
     let subject = tvx_mesh_io::read_gifti(sub_bytes, &mut NoProgress).expect("sphere.reg parses");
     let fsavg = tvx_mesh_io::read_fs_surface(fs_bytes).expect("fsaverage lh.sphere parses");
-    assert_eq!(subject.nodes.len(), 245_762, "SimNIBS lh.sphere.reg.gii");
+    assert_eq!(subject.nodes.len(), 154_919, "SimNIBS lh.sphere.reg.gii");
     assert_eq!(fsavg.nodes.len(), 163_842, "fsaverage ico7 lh.sphere");
 
     // The two files are on **different spheres** — radius 1.0 and radius 100 `[DATA]` — which is
@@ -947,38 +942,26 @@ fn sphere_map_matches_brute_force_on_ernie_to_fsaverage() {
     let t0 = std::time::Instant::now();
     let map = tvx_geom::sphere_map(&subject.nodes, &fsavg.nodes);
     let ms = t0.elapsed().as_secs_f64() * 1e3;
-    eprintln!("[sphere_map] 245,762 -> 163,842 in {ms:.0} ms");
-    assert_eq!(map.len(), 245_762);
+    eprintln!("[sphere_map] 154,919 -> 163,842 in {ms:.0} ms");
+    assert_eq!(map.len(), 154_919);
     assert!(
         ms < 5_000.0,
         "sphere_map took {ms:.0} ms; the budget is 5 s (debug builds are ~10x the release cost)"
     );
 
-    // nibabel + numpy, 2026-08-28, on the **unit-normalised** directions. Vertex 0 of
-    // `lh.sphere.reg.gii` is (-0.30849877, 0.15114133, -0.93914044) and its nearest fsaverage
-    // sphere vertex is 40,188, a chord of 0.00183 away. The subject's `lh.central.gii` shares this
-    // vertex numbering (245,762 nodes as well), so this is also the answer for "lh.central vertex
-    // 0", and `fsaverage/surf/lh.pial[40188]` = (-42.9853, -10.8039, -44.4108) is the coordinate
-    // the coordinate bar reports for it.
-    //
-    // The third column is what the SAME reference computes without normalising, and it is here to
-    // be disagreed with: fsaverage's sphere has a 0.0157 radius spread, which swamps the ~0.003
-    // chord between true neighbours (see `spheremap.rs`'s header). A regression that dropped the
-    // normalisation would land on those values, and they are wrong.
-    for (v, want, raw_and_wrong) in [
-        (0usize, 40_188u32, 161_546u32),
-        (1, 23_001, 128_588),
-        (100, 158_750, 158_757),
-        (1_000, 152_958, 37_333),
-        (50_000, 96_296, 60_649),
-        (123_456, 124_073, 82_384),
-        (245_761, 48_810, 145_976),
+    // nibabel + scipy's cKDTree, 2026-12-12, on the unit-normalised directions. On this pair both
+    // spheres have radius 100, so the un-normalised nearest neighbour agrees everywhere and cannot
+    // catch a dropped normalisation here; `spheremap.rs`'s synthetic radii test does that.
+    for (v, want) in [
+        (0usize, 15_347u32),
+        (1, 101_355),
+        (100, 43_667),
+        (1_000, 39_227),
+        (50_000, 23_811),
+        (123_456, 27_166),
+        (154_918, 113_681),
     ] {
         assert_eq!(map[v], want, "subject vertex {v}");
-        assert_ne!(
-            map[v], raw_and_wrong,
-            "subject vertex {v} took the un-normalised nearest neighbour"
-        );
     }
 
     // And every one of those, plus a 1-in-5,000 sweep of the rest, against a brute force over all
@@ -1021,18 +1004,18 @@ fn nearest_vertex_on_lh_central() {
         return;
     };
     let m = tvx_mesh_io::read_gifti(bytes, &mut NoProgress).expect("lh.central parses");
-    assert_eq!(m.nodes.len(), 245_762);
+    assert_eq!(m.nodes.len(), 154_919);
 
-    // nibabel, 2026-08-28: `lh.central.gii` vertex 0 is (-28.724436, 22.045265, -26.645943).
+    // nibabel, 2026-12-12: `lh.central.gii` vertex 0 is (-10.474328, -79.690628, 7.579539).
     let v0 = m.nodes[0];
-    assert!((v0[0] - -28.724_436).abs() < 1e-4, "{v0:?}");
-    assert!((v0[1] - 22.045_265).abs() < 1e-4, "{v0:?}");
-    assert!((v0[2] - -26.645_943).abs() < 1e-4, "{v0:?}");
+    assert!((v0[0] - -10.474_328).abs() < 1e-4, "{v0:?}");
+    assert!((v0[1] - -79.690_63).abs() < 1e-4, "{v0:?}");
+    assert!((v0[2] - 7.579_539).abs() < 1e-4, "{v0:?}");
 
     let t0 = std::time::Instant::now();
     let (idx, coord) = tvx_geom::nearest_vertex(&m.nodes, v0).expect("a hit");
     eprintln!(
-        "[nearest_vertex] 245,762 nodes in {:.2} ms",
+        "[nearest_vertex] 154,919 nodes in {:.2} ms",
         t0.elapsed().as_secs_f64() * 1e3
     );
     assert_eq!(idx, 0, "a node's own coordinate must return that node");
@@ -1239,4 +1222,164 @@ fn point_segment_distance(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
     };
     let q = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
     ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+}
+
+/// `marching_cubes` across the whole range of a CT (§6.3's triangle cap, 2026-12-11).
+///
+/// **Skipped, never failed, when `TETRAVOX_CT_TESTDATA` is unset.** It names one CT NIfTI; the
+/// reference machine's is patient-derived and stays out of the repository, so this asserts properties
+/// only: every level is a surface under the cap or `Error::Unsupported`, never a panic, and a level
+/// that builds is a well-formed indexed surface. On a CT the noise near air and water is tens of
+/// millions of triangles, which is what used to trap the worker; the synthetic half is
+/// `march::tests::a_surface_past_the_triangle_cap_is_an_error_not_a_trap`.
+///
+/// ```sh
+/// export TETRAVOX_CT_TESTDATA=/path/to/a/ct.nii.gz
+/// ```
+#[test]
+fn marching_cubes_answers_every_level_of_a_ct() {
+    let Ok(path) = std::env::var("TETRAVOX_CT_TESTDATA") else {
+        eprintln!("skipping: TETRAVOX_CT_TESTDATA is unset");
+        return;
+    };
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {path}");
+        return;
+    };
+    let vol = tvx_nifti::read_nifti(bytes, &mut NoProgress).expect("CT");
+    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+    let n = vol.dims.iter().product::<usize>();
+    let mut sample = vec![0.0f32; n];
+    physical(&vol, &mut sample);
+    for &v in &sample {
+        lo = lo.min(v);
+        hi = hi.max(v);
+    }
+    let (mut built, mut refused) = (0, 0);
+    for step in 0..=24 {
+        let iso = lo + (hi - lo) * step as f32 / 24.0;
+        match marching_cubes(&vol, 0, iso, true, &mut NoProgress) {
+            Ok(s) => {
+                built += 1;
+                let ix = s.indices.as_ref().expect("smooth is indexed");
+                let verts = (s.positions.len() / 3) as u32;
+                assert!(s.owner_elm.len() <= 1 << 24, "iso {iso}");
+                assert_eq!(ix.len(), s.owner_elm.len() * 3);
+                assert!(
+                    ix.iter().all(|&i| i < verts),
+                    "iso {iso}: index out of range"
+                );
+                assert!(s.positions.iter().all(|x| x.is_finite()), "iso {iso}");
+            }
+            Err(tvx_core::Error::Unsupported(m)) => {
+                refused += 1;
+                eprintln!("[ct] iso {iso}: refused ({m})");
+            }
+            Err(e) => panic!("iso {iso}: {e}"),
+        }
+    }
+    eprintln!("[ct] {built} levels built, {refused} refused, range {lo}..{hi}");
+    assert!(built > 0, "no level of a CT built at all");
+    // With a reduced grid allowed (§4.4's Surface, 2026-12-12), no level is refused.
+    for step in 0..=24 {
+        let iso = lo + (hi - lo) * step as f32 / 24.0;
+        let (s, f) = marching_cubes_fit(&vol, 0, iso, true, 8, &mut NoProgress)
+            .unwrap_or_else(|e| panic!("iso {iso}: {e}"));
+        assert!(
+            s.owner_elm.len() <= 1 << 24 && (1..=8).contains(&f),
+            "iso {iso}"
+        );
+        assert!(s.positions.iter().all(|x| x.is_finite()), "iso {iso}");
+    }
+}
+
+/// §4.4's default Surface level on `m2m_ernie/T1.nii.gz` (2026-12-12): `p2 + 0.1·(p98 − p2)` over
+/// the volume's own §6.1 stats — the engine's `iso3dSuggestedLevel`, restated — builds at full
+/// resolution, under half of §6.3's cap. The old default, p95, is printed beside it: a level in the
+/// white matter's texture, not the head. Whether the level is the head is `[MEAS]` in DECISIONS
+/// 2026-12-12 (a filled-mask Dice against `final_tissues`); this pins the cost.
+#[test]
+fn the_default_surface_level_of_a_t1_builds_at_full_resolution() {
+    let Some(root) = root() else {
+        eprintln!("skipping: TETRAVOX_TESTDATA is unset");
+        return;
+    };
+    let p = root.join("m2m_ernie/T1.nii.gz");
+    let Ok(bytes) = std::fs::read(&p) else {
+        eprintln!("skipping: {}", p.display());
+        return;
+    };
+    let vol = tvx_nifti::read_nifti(bytes, &mut NoProgress).expect("T1");
+    let st = vol.stats(0);
+    // tvx_core::PERCENTILES: 0.1, 1, 2, 5, 50, 95, 98, 99, 99.9.
+    let (p2, p95, p98) = (st.percentiles[2], st.percentiles[5], st.percentiles[6]);
+    let level = p2 + 0.1 * (p98 - p2);
+    for (name, iso) in [("p95 (old default)", p95), ("default", level)] {
+        let (s, f) = marching_cubes_fit(&vol, 0, iso, true, 8, &mut NoProgress).unwrap();
+        eprintln!(
+            "[t1] {name} {iso}: {} triangles, factor {f}",
+            s.owner_elm.len()
+        );
+        assert_eq!(f, 1, "{name}");
+    }
+    let (s, _) = marching_cubes_fit(&vol, 0, level, true, 8, &mut NoProgress).unwrap();
+    assert!(
+        s.owner_elm.len() < 1 << 23,
+        "{} triangles",
+        s.owner_elm.len()
+    );
+    // The level is the background split, so the surface spans the head: at least the extent of the
+    // tissue `final_tissues` labels, in every axis (its voxels are the T1's, 1 mm, same affine), to
+    // within 6 mm: anteriorly the labels run past the last T1 voxel above the level (nibabel: 5 mm on
+    // the reference ernie, 3 mm on a later charm run); a brain-only level falls short by centimetres.
+    let ft = std::fs::read(root.join("m2m_ernie/final_tissues.nii.gz")).expect("final_tissues");
+    let ft = tvx_nifti::read_nifti(ft, &mut NoProgress).expect("final_tissues");
+    let tvx_nifti::VolumeData::U16(lab) = &ft.data else {
+        panic!("AGENTS.md says uint16");
+    };
+    let [nx, ny, _] = ft.dims;
+    let (mut lo, mut hi) = ([usize::MAX; 3], [0usize; 3]);
+    for (n, _) in lab.iter().enumerate().filter(|(_, &v)| v > 0) {
+        let ijk = [n % nx, n / nx % ny, n / (nx * ny)];
+        for a in 0..3 {
+            lo[a] = lo[a].min(ijk[a]);
+            hi[a] = hi[a].max(ijk[a]);
+        }
+    }
+    let world = |ijk: [usize; 3]| {
+        let a = &ft.affine;
+        [0, 1, 2].map(|r| {
+            (a[r][0] * ijk[0] as f64 + a[r][1] * ijk[1] as f64 + a[r][2] * ijk[2] as f64 + a[r][3])
+                as f32
+        })
+    };
+    let (w0, w1) = (world(lo), world(hi));
+    for a in 0..3 {
+        let (min, max) = (w0[a].min(w1[a]), w0[a].max(w1[a]));
+        assert!(
+            s.bounds.min[a] <= min + 6.0 && s.bounds.max[a] >= max - 6.0,
+            "axis {a}: surface {:?}..{:?} against labelled tissue {min}..{max}",
+            s.bounds.min,
+            s.bounds.max
+        );
+    }
+}
+
+/// Physical samples of frame 0, for the range the test sweeps.
+fn physical(vol: &tvx_nifti::Volume, out: &mut [f32]) {
+    use tvx_nifti::VolumeData as D;
+    let raw: Box<dyn Fn(usize) -> f32> = match &vol.data {
+        D::U8(v) => Box::new(|i| f32::from(v[i])),
+        D::I8(v) => Box::new(|i| f32::from(v[i])),
+        D::U16(v) => Box::new(|i| f32::from(v[i])),
+        D::I16(v) => Box::new(|i| f32::from(v[i])),
+        D::U32(v) => Box::new(|i| v[i] as f32),
+        D::I32(v) => Box::new(|i| v[i] as f32),
+        D::F32(v) => Box::new(|i| v[i]),
+        D::F64(v) => Box::new(|i| v[i] as f32),
+        _ => panic!("not a scalar CT"),
+    };
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = raw(i) * vol.scl_slope + vol.scl_inter;
+    }
 }

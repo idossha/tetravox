@@ -24,6 +24,8 @@ import type {
   Layer,
   LayerId,
   Layout,
+  Mark,
+  MarkId,
   Measurement,
   MeasurementId,
   Scene,
@@ -62,7 +64,7 @@ export class SceneStore {
   // -------------------------------------------------------------------------------------------
 
   get views(): View[] {
-    return [...this.#scene.slices, this.#scene.view3d];
+    return [...this.#scene.slices, this.#scene.view3d, ...(this.#scene.compare ?? [])];
   }
 
   view(id: ViewId): View | undefined {
@@ -144,6 +146,11 @@ export class SceneStore {
     return next;
   }
 
+  /** Put this exact layer object in its id's place — a thumbnail's override and its restore. */
+  putLayer(layer: Layer): void {
+    this.#scene.layers = this.#scene.layers.map((l) => (l.id === layer.id ? layer : l));
+  }
+
   /** Anything the caller forgot keeps its relative order at the top rather than vanishing. */
   reorderLayers(order: LayerId[]): void {
     const byId = new Map(this.#scene.layers.map((l) => [l.id, l]));
@@ -191,13 +198,26 @@ export class SceneStore {
       this.#scene.view3d = { ...this.#scene.view3d, ...(patch as Partial<View3D>) };
       return;
     }
-    this.#scene.slices = this.#scene.slices.map((s) =>
-      s.id === id ? ({ ...s, ...(patch as Partial<SliceView>) } as SliceView) : s
-    );
+    const apply = (s: SliceView): SliceView => {
+      if (s.id !== id) return s;
+      const next = { ...s, ...(patch as Partial<SliceView>) } as SliceView;
+      // `cursor: undefined` links the pane (§4.5): the key goes, so a linked pane is what it was.
+      if (next.cursor === undefined) delete next.cursor;
+      if (next.layerDisplay === undefined) delete next.layerDisplay;
+      return next;
+    };
+    this.#scene.slices = this.#scene.slices.map(apply);
+    if (this.#scene.compare !== undefined) this.#scene.compare = this.#scene.compare.map(apply);
   }
 
   setSlices(slices: SliceView[]): void {
     this.#scene.slices = slices;
+  }
+
+  /** §4.5's `'compare'` panes; `undefined` removes them. */
+  setCompare(panes: SliceView[] | undefined): void {
+    if (panes === undefined) delete this.#scene.compare;
+    else this.#scene.compare = panes;
   }
 
   setView3D(view: View3D): void {
@@ -242,6 +262,20 @@ export class SceneStore {
     this.#scene.measurements = this.#scene.measurements.map((m) =>
       m.id === id ? { ...m, ...patch } : m
     );
+  }
+
+  // -- Marks (2026-12-12). Appended; the measurement trio's shape. ------------------------------
+
+  setMarks(marks: Mark[]): void {
+    this.#scene.marks = marks;
+  }
+
+  addMark(mark: Mark): void {
+    this.#scene.marks = [...this.#scene.marks, mark];
+  }
+
+  removeMark(id: MarkId): void {
+    this.#scene.marks = this.#scene.marks.filter((m) => m.id !== id);
   }
 
   /**

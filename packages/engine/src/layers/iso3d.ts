@@ -33,11 +33,12 @@
  */
 
 import { IsoLayerRuntime } from './iso';
-import type { DrawItem, LayerRuntimeContext } from './runtime';
+import type { DrawItem, LayerRuntimeContext, PickItem } from './runtime';
 import { isSliceView } from '../scene/store';
 import type {
   IsosurfaceLayer,
   LabelTable,
+  Stats,
   VolumeDataset,
   VolumeIso3d,
   VolumeLayer,
@@ -45,27 +46,93 @@ import type {
   View,
 } from '../scene/types';
 
-/** Where the p95 default comes from, named once so the UI and the engine cannot disagree. */
-export const ISO3D_DEFAULT_PERCENTILE = '95' as const;
-
 const DEFAULT_ISO3D_COLOR: vec4 = [0.85, 0.78, 0.72, 1];
 
+/** A minimum at or below this is air in Hounsfield units — the CT signature §8's presets use too. */
+const CT_AIR_HU = -500;
+/** CT padding outside the scan circle (−1024, −2048, −3024 HU …) below this is not the object's air. */
+const CT_PADDING_HU = -1100;
+
 /**
- * The settings the **3D surface** switch turns on with.
+ * The level the **Surface** switch turns on at: the object's outer boundary against its background
+ * (§4.4, 2026-12-12), from `Stats` alone.
  *
- * `iso` is the volume's p95 for a scalar volume (directed task 2), and is unused for a label volume,
- * where each region is its own surface.
+ * * **CT** (minimum ≤ −500 HU): Otsu's split of the 256-bin histogram, padding excluded — air
+ *   against everything else, so skin. Where the best split is a run of equal ones (an empty valley
+ *   between air and tissue), its middle.
+ * * **Other volumes**: `p2 + 0.1 · (p98 − p2)`, BET's background/foreground threshold over the robust
+ *   range. Otsu is no good on an MRI: its bright, broad tissue class drags the split into the tissue
+ *   (6362 on ernie's T1, inside the scalp, where this rule gives 2035 `[MEAS]`).
+ * * **Signed data** (`p2` below −10 % of `p98`, a z-map rather than an MRI's ringing): p95, the
+ *   previous default, because a robust-range level of a zero-centred map encloses everything.
  *
- * p95 rather than the midpoint of `[min, max]` because `m2m_ernie/T1.nii.gz` runs to exactly 65535.0
- * `[DATA]` — a midpoint default is an empty surface, and a slider anchored on it is useless. What p95
- * actually finds is worth stating plainly: measured on that file it is **15991.17**, against a median
- * of −0.78, because a head volume is mostly background — so it lands up the tissue histogram rather
- * than on the scalp rind. It is a level that reliably finds *something* on an arbitrary scalar volume,
- * not a scalp preset; a scalp preset would need the histogram's first tissue mode.
+ * The old default for every volume was p95, which on a T1 is a level inside the white matter's
+ * texture — 3.0 M triangles that are not the head on ernie, and past §6.3's cap on a 0.5 mm T1.
+ */
+export function iso3dSuggestedLevel(s: Stats): number {
+  const p2 = s.percentiles['2'];
+  const p98 = s.percentiles['98'];
+  const p95 = s.percentiles['95'];
+  if (s.min <= CT_AIR_HU) {
+    const t = otsu(s.histogram, s.histogramLo, s.histogramHi, CT_PADDING_HU);
+    if (t !== null) return t;
+  }
+  if (Number.isFinite(p2) && Number.isFinite(p98) && p98 > p2 && p2 >= -0.1 * p98) {
+    return p2 + 0.1 * (p98 - p2);
+  }
+  return Number.isFinite(p95) ? p95 : (s.min + s.max) / 2;
+}
+
+/**
+ * Otsu's threshold over the bins whose centre is at or above `floor`, as a value: the edge between
+ * the two classes with the largest between-class variance, or the middle of the run of edges that
+ * tie for it. `null` when fewer than two bins hold samples.
+ */
+export function otsu(hist: Uint32Array, lo: number, hi: number, floor: number): number | null {
+  const n = hist.length;
+  const w = (hi - lo) / n;
+  if (!(w > 0)) return null;
+  const centre = (i: number): number => lo + (i + 0.5) * w;
+  let total = 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    if (centre(i) < floor) continue;
+    total += hist[i]!;
+    sum += hist[i]! * centre(i);
+  }
+  let best = 0;
+  let first = -1;
+  let last = -1;
+  let w0 = 0;
+  let s0 = 0;
+  for (let i = 0; i < n - 1; i++) {
+    if (centre(i) >= floor) {
+      w0 += hist[i]!;
+      s0 += hist[i]! * centre(i);
+    }
+    const w1 = total - w0;
+    if (w0 === 0 || w1 === 0) continue;
+    const d = s0 / w0 - (sum - s0) / w1;
+    const v = w0 * w1 * d * d;
+    if (v > best) {
+      best = v;
+      first = i;
+      last = i;
+    } else if (v === best) {
+      last = i;
+    }
+  }
+  if (first < 0) return null;
+  // The edge after bin `i` is `lo + (i + 1) · w`.
+  return lo + ((first + last) / 2 + 1) * w;
+}
+
+/**
+ * The settings the **3D surface** switch turns on with: {@link iso3dSuggestedLevel} for a scalar
+ * volume; `iso` is unused for a label volume, where each region is its own surface.
  */
 export function defaultIso3d(ds: VolumeDataset): VolumeIso3d {
-  const p95 = ds.stats.percentiles[ISO3D_DEFAULT_PERCENTILE];
-  const iso = Number.isFinite(p95) ? p95 : (ds.stats.min + ds.stats.max) / 2;
+  const iso = iso3dSuggestedLevel(ds.stats);
   return {
     enabled: true,
     iso,
@@ -134,9 +201,9 @@ export function derivedIsoLayers(layer: VolumeLayer, ds: VolumeDataset): Isosurf
     // a multiplier on top (1 by default, so a scene saved before this looks the same). A surface
     // that ignored the slider read as a bug to every user who dragged it (2026-08-30).
     opacity: layer.opacity * spec.opacity,
-    // §7.2.3 keeps isosurfaces out of the pick target (`layers/iso.ts`), and a derived surface has
-    // even less identity to report than a standalone one.
-    pickable: false,
+    // §7.2.3 (2026-12-11): a click on the surface moves the cursor there, so it follows the volume
+    // layer's own `pickable`, and the hit reports that layer.
+    pickable: layer.pickable,
     showColorbar: false,
     smooth: spec.smooth,
     faceMode: spec.faceMode,
@@ -194,7 +261,7 @@ export class Iso3dLayerRuntime extends IsoLayerRuntime {
     ctx: LayerRuntimeContext,
     notify: () => void
   ) {
-    super(layer, ds, ctx);
+    super(layer, ds, ctx, true);
     this.#notify = notify;
   }
 
@@ -216,6 +283,10 @@ export class Iso3dLayerRuntime extends IsoLayerRuntime {
       this.#notify();
     }
     return items;
+  }
+
+  override pickItems(view: View): PickItem[] {
+    return isSliceView(view) ? [] : super.pickItems(view);
   }
 }
 

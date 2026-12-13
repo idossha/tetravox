@@ -24,6 +24,10 @@ It was built for neuroimaging first — segmented head models, atlases, and simu
 checked against the anatomy they were computed on — but nothing in it is head-specific. A chest CT with
 organ labels or a lumbar MRI with per-vertebra segmentations opens exactly the same way.
 
+For reading a scan it has CT window presets in Hounsfield units, thick-slab MIP / MinIP / mean, a Compare
+layout with two independent panes and ready-made looks, panes you can unlink, a clickable volume render and
+3D surface, and arrows, pen and lasso annotations saved with the scene.
+
 **[idossha.github.io/tetravox](https://idossha.github.io/tetravox/)**.
 
 Tetravox is MIT licensed. 

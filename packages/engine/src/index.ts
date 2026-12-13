@@ -41,12 +41,21 @@ export {
 /**
  * §4.4's `VolumeLayer.iso3d` (directed task 2, 2026-08-28): the defaults the **3D surface** switch
  * turns on with, and the derivation the engine reconciles against. The app's editor needs the first
- * — a switch that has to invent a p95 itself would be §8's "no logic in React" broken — and the unit
+ * — a switch that has to invent a level itself would be §8's "no logic in React" broken — and the unit
  * tests need the second.
  */
-export { defaultIso3d, derivedIsoLayers, iso3dLabels, iso3dLayerId } from './layers/iso3d';
+export {
+  defaultIso3d,
+  derivedIsoLayers,
+  iso3dLabels,
+  iso3dLayerId,
+  iso3dSuggestedLevel,
+} from './layers/iso3d';
 /** §4.4's `clearBackground` default rule, so the app's stand-in engine seeds layers the same way. */
 export { backgroundLevel, hasBackgroundFill } from './scene/defaults';
+/** §7.3.1: whether a volume layer can be raycast, so the panel offers the control exactly then. */
+export { raycastSupported } from './layers/volume';
+export { defaultRaycastOpacity, raycastOpacity, raycastScale } from './render/raycast-math';
 
 /**
  * §4.6's sidecar resolution, for the host that owns the filesystem.
@@ -132,6 +141,16 @@ export {
   pointsNeeded,
 } from './derived/measure';
 
+/** Mark arithmetic and the label charset (2026-12-12), for §8's marks panel and arrow field. */
+export {
+  decimateStroke,
+  formatMarkArea,
+  formatMarkAreaHtml,
+  polygonAreaMm2,
+} from './derived/marks';
+export { filterToFont } from './render/font';
+export { readMarks } from './scene/serialize';
+
 /**
  * §4.3's **bounded local reads** (2026-08-30) — the neighbourhood arithmetic §13's point tools snap
  * with.
@@ -172,3 +191,5 @@ export {
   pointIdAt,
 } from './layers/points';
 export type { PanePlacement, PointPaneHit } from './layers/points';
+/** §7.3's thick slab (2026-12-12): the tap cap and the panel's thickness range. */
+export { SLAB_MAX_TAPS, slabApplies, slabRangeMm, slabTaps } from './render/passes/slab';

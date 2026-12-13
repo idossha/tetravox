@@ -245,7 +245,7 @@ describe('formatTick', () => {
 describe('drawColorbar — placement', () => {
   const m = overlayMetrics(PANE.w, PANE.h, 1);
 
-  function bar(slot = 0): OverlayBuilder {
+  function bar(slot = 0, inset = 0): OverlayBuilder {
     const layer = layerWith(
       { kind: 'linear', lo: 0, hi: 10 },
       { threshold: { lo: 2, hi: 8, symmetric: false, mode: 'hide', softEdge: 0 } }
@@ -253,7 +253,7 @@ describe('drawColorbar — placement', () => {
     const spec = volumeColorbarSpec(layer, volume(), bakeScale(layer.scale, 'gray'))!;
     const b = new OverlayBuilder();
     b.begin(PANE.w, PANE.h);
-    drawColorbar(b, m, spec, TEXT, slot);
+    drawColorbar(b, m, spec, TEXT, slot, inset);
     return b;
   }
 
@@ -310,6 +310,18 @@ describe('drawColorbar — placement', () => {
       expect(toPx(second[i]!.x, PANE.w)).toBeCloseTo(toPx(first[i]!.x, PANE.w), 3);
       expect(toPx(first[i]!.y, PANE.h) - toPx(second[i]!.y, PANE.h)).toBeCloseTo(layout.pitch, 3);
     }
+  });
+
+  it('a host header band (§8, Compare) moves the whole bar, text included, below it', () => {
+    const band = 48;
+    const plain = vertices(bar(0));
+    const shifted = vertices(bar(0, band));
+    expect(shifted.length).toBe(plain.length);
+    for (let i = 0; i < plain.length; i += 1) {
+      expect(toPx(shifted[i]!.x, PANE.w)).toBeCloseTo(toPx(plain[i]!.x, PANE.w), 3);
+      expect(toPx(plain[i]!.y, PANE.h) - toPx(shifted[i]!.y, PANE.h)).toBeCloseTo(band, 3);
+    }
+    for (const v of shifted) expect(toPx(v.y, PANE.h)).toBeLessThanOrEqual(PANE.h - band);
   });
 
   it('a threshold notch is drawn across the bar at its own fraction of the length', () => {

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "scene": { "files": ["/data/ct.nii.gz", "/data/T1.nii.gz"], "preset": "plain" },
+  "window": { "width": 1600, "height": 900 },
+  "actions": [
+    { "type": "set", "layout": "compare" },
+    {
+      "type": "set",
+      "view": "compare-a",
+      "mode": "axial",
+      "show": [{ "layer": "ct.nii.gz", "look": "brain" }]
+    },
+    {
+      "type": "set",
+      "view": "compare-b",
+      "mode": "axial",
+      "show": [{ "layer": "ct.nii.gz", "look": "bone" }, "T1.nii.gz"]
+    },
+    { "type": "set", "view": "compare-b", "linked": false },
+    { "type": "set", "view": "compare-a", "viewCursor": [0.0, -10.0, 20.0] },
+    {
+      "type": "set",
+      "layer": "T1.nii.gz",
+      "patch": { "slab": { "mode": "max", "thicknessMm": 10 } }
+    },
+    {
+      "type": "set",
+      "layer": "ct.nii.gz",
+      "patch": {
+        "raycast": {
+          "mode": "composite",
+          "scale": { "kind": "linear", "lo": 150, "hi": 1500 },
+          "opacity": { "lo": 200, "hi": 1000, "max": 0.2 }
+        }
+      }
+    },
+    { "type": "set", "annotations": { "marks": false } },
+    {
+      "type": "screenshot",
+      "out": "compare",
+      "view": "grid",
+      "background": "black",
+      "include": { "crosshair": true, "orientationCube": true }
+    }
+  ]
+}

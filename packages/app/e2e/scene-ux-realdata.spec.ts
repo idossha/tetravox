@@ -41,8 +41,8 @@ import { decodePng } from './png';
 const ROOT = process.env.TETRAVOX_TESTDATA ?? '';
 const M2M = join(ROOT, 'm2m_ernie');
 const T1 = join(M2M, 'T1.nii.gz');
-/** The 57-value float32 label volume of AGENTS.md, with its SimNIBS LUT beside it. */
-const ATLAS = join(M2M, 'segmentation', 'labeling.nii.gz');
+/** A label volume with its SimNIBS LUT beside it (the earlier ernie's `labeling.nii.gz` is gone). */
+const ATLAS = join(M2M, 'final_tissues.nii.gz');
 const ERNIE = join(M2M, 'ernie.msh');
 /** SimNIBS's electrode positions: 187 `SP` points and 187 `T3` labels (§6.2, directed task 6). */
 const GEO = join(M2M, 'eeg_positions', 'GSN-HydroCel-185.geo');
@@ -208,7 +208,7 @@ async function buildRichScene(page: Page): Promise<void> {
     if (engine == null || tv?.controller == null) throw new Error('__tetravox missing');
     const layers = engine.scene.layers;
     const atlas = layers.find(
-      (l) => l.kind === 'volume' && l.name.includes('labeling')
+      (l) => l.kind === 'volume' && l.name.includes('final_tissues')
     ) as (typeof layers)[number] & { kind: 'volume' };
     const mesh = layers.find((l) => l.kind === 'mesh') as (typeof layers)[number] & {
       kind: 'mesh';

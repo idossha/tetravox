@@ -20,6 +20,10 @@ Everything below was measured on an M2 Max with
 Playwright specs (`mesh-real`, `derived-r4`, `phase1-gate`), which also write their own current
 figures into `docs/benchmarks/` on every run.
 
+**These tables were measured on the reference subject as it was until 2026-12-12** (`ernie.msh` 184,207,351 B,
+847,165 nodes). The dataset on the reference machine was then replaced by a different charm run (174,021,639 B,
+797,287 nodes; `docs/DECISIONS.md` 2026-12-12) and the figures here have not been re-measured on it.
+
 ## Load to first frame
 
 | File | Bytes | Renderer | Load → first frame |
@@ -93,6 +97,25 @@ the cut source drops the repeat, which is what keeps three panes from costing th
 Orbiting ernie's tag surfaces: plain 1.18 M-tri pass 2.32 ms, with the wireframe 2.24 ms.
 Six clip planes: `discard` 2.89 ms vs `gl_ClipDistance` 2.07 ms.
 
+**Volume raycast — §9.1 row 24** (2026-12-12, `[Metal]`, engine harness, M2 Max). `m2m_ernie/T1.nii.gz`
+(256 × 256 × 208) after `resetView` in a 1536 × 1536 pane, 35 orbit frames, each `renderNow` + a 1-px
+`readPixels` (wall clock, so it includes the GPU). Reproduce with `volume-raycast-realdata.spec.ts`
+(`TETRAVOX_TESTDATA` set, `chromium-angle`).
+
+| | Median | Worst |
+|---|---|---|
+| Empty 3D pane | 0.4 ms | |
+| MIP | **4.8 ms** | 5.5 ms |
+
+Composite, and the depth copy every raycast now pays (same harness, 2026-12-12, three runs, the default
+ramp — 0.1/mm, so early termination rarely fires inside a head):
+
+| | Median | Worst |
+|---|---|---|
+| Empty 3D pane | 0.5 ms | |
+| MIP, ray ending at the depth copy | **5.0 – 5.3 ms** | 5.9 – 6.1 ms |
+| Composite | **5.8 – 6.0 ms** | 6.2 – 7.4 ms |
+
 ## Tractograms — §9.1 rows 21–23
 
 `tracks_ifod2_200k.tck` (396 MB, 200,000 streamlines, 32.8 M points), offscreen on ANGLE/Metal, 1500 × 950, DPR 1.
@@ -133,3 +156,17 @@ holding 195,199 streamlines. `meshSample` on the CHN head: 0.89 s for 348,789 po
 After `buildTopology` the same two reach **846.1 MB** and **1,893.1 MB** resident — 21 % and 47 %
 of wasm32's 4,032 MiB usable ceiling. Linear memory grows and never shrinks, so the observable
 peak is the load path's resident total *plus* the topology arena, not the larger of the two.
+
+## Slab projection — §9.1 row 25
+
+`slice-slab.spec.ts`'s `@angle bench` on `[Metal]`, 2026-12-12: a synthetic 256³ int16 volume (R16), layout
+1x3 (axial, coronal, sagittal), each pane zoomed so the volume spans its short side, a MIP slab asking for
+1000 mm (clamped to the cap: 64 taps), 30 `stepCursor('axial', 1)` frames, each timed around `renderNow()`
+plus a 1-pixel `readPixels` so the GPU's work is inside the number.
+
+| Canvas | Plain median | Slab median | Slab p95 |
+|---|---|---|---|
+| 768 × 768, DPR 1 | 0.7 ms | 1.5 ms | 1.8 ms |
+| 2880 × 1620, DPR 2 | 0.7 ms | **2.3 ms** | 2.8 ms |
+
+The same bench with the cap at 128: 3.3 ms median at 2880 × 1620. Reference machine `B` was not measured.

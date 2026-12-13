@@ -25,12 +25,13 @@ import { DerivedPass } from './passes/derived';
 import { MeshPass } from './passes/mesh';
 import { OverlayPass } from './passes/overlay';
 import { PickPass } from './passes/pick';
+import { RaycastPass } from './passes/raycast';
 import { SlicePass, sliceCamera } from './passes/slice';
 import { TractsPass } from './passes/tracts';
 import type { SliceQuad } from './passes/slice';
 import type { DrawInput, PassContext } from './passes/pass';
 import { isSliceView } from '../scene/store';
-import { camera3dMatrices } from '../view/geometry';
+import { camera3dMatrices, paneCursor, paneLayers } from '../view/geometry';
 import type { ViewportRect } from '../view/layout';
 import type { mat4, Scene, vec3, View, View3D } from '../scene/types';
 import type { PickResult } from '../api';
@@ -52,6 +53,8 @@ export class Renderer {
   readonly #tracts: TractsPass;
   readonly #overlay: OverlayPass;
   readonly #pick: PickPass;
+  /** §7.3.1: after every geometry pass, before the overlay, so the chrome draws over a raycast. */
+  readonly #raycast: RaycastPass;
 
   constructor(gl: WebGL2RenderingContext, caps: Capabilities) {
     this.#gl = gl;
@@ -63,6 +66,7 @@ export class Renderer {
     this.#tracts = new TractsPass(gl, this.#state);
     this.#overlay = new OverlayPass(gl, this.#state);
     this.#pick = new PickPass(gl, this.#state);
+    this.#raycast = new RaycastPass(gl, this.#state);
   }
 
   get caps(): Capabilities {
@@ -80,7 +84,8 @@ export class Renderer {
   }
 
   /** Render one pane. Returns the view-projection used, for the pick pass to reuse. */
-  renderView(view: View, rect: ViewportRect, input: DrawInput): mat4 {
+  renderView(view: View, rect: ViewportRect, frame: DrawInput): mat4 {
+    const input = paneInput(view, frame);
     const gl = this.#gl;
     gl.viewport(rect.x, rect.y, rect.width, rect.height);
     gl.enable(gl.SCISSOR_TEST);
@@ -123,6 +128,7 @@ export class Renderer {
       this.#mesh.run(ctx);
       this.#derived.run(ctx);
       this.#tracts.runTranslucent(ctx);
+      this.#raycast.run(ctx);
       this.#overlay.run(ctx);
     }
 
@@ -138,10 +144,11 @@ export class Renderer {
     view: View,
     rect: ViewportRect,
     viewProj: mat4,
-    input: DrawInput,
+    frame: DrawInput,
     px: number,
     py: number
   ): PickResult | null {
+    const input = paneInput(view, frame);
     return this.#pick.run({
       gl: this.#gl,
       view,
@@ -177,7 +184,23 @@ export class Renderer {
     this.#overlay.dispose();
     this.#pick.dispose();
     this.#tracts.dispose();
+    this.#raycast.dispose();
   }
+}
+
+/**
+ * §4.5 (2026-12-12): an unlinked slice pane sees its own point as `scene.cursor`, so every pass —
+ * slice quad, mesh cut, tracts, crosshair, corner info, measurements, marks, pick — cuts through it
+ * with no pass knowing panes can be unlinked. The 3D pane is never handed one. A pane's
+ * `layerDisplay` is the same substitution for `scene.layers`: the slice pass, colour bar and pick see
+ * the pane's look, because `collectDrawItems` / `collectPickItems` take each item's layer from there.
+ */
+function paneInput(view: View, input: DrawInput): DrawInput {
+  const own = paneCursor(view, input.scene.cursor);
+  const layers = paneLayers(view, input.scene.layers);
+  return own === input.scene.cursor && layers === input.scene.layers
+    ? input
+    : { ...input, scene: { ...input.scene, cursor: own, layers } };
 }
 
 export type { DrawInput };

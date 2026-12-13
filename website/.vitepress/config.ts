@@ -101,6 +101,7 @@ export default defineConfig({
             items: [
               { text: 'Opening data & formats', link: '/guide/opening-data' },
               { text: 'The panes', link: '/guide/panes' },
+              { text: 'Compare', link: '/guide/compare' },
               { text: 'Volume layers', link: '/guide/volume-layers' },
               { text: 'Atlases & regions', link: '/guide/atlases-regions' },
               { text: 'Meshes', link: '/guide/meshes' },
@@ -109,7 +110,7 @@ export default defineConfig({
               { text: 'Isosurfaces', link: '/guide/isosurfaces' },
               { text: 'Vector fields', link: '/guide/vector-fields' },
               { text: 'Points & electrodes', link: '/guide/points-electrodes' },
-              { text: 'Measurements', link: '/guide/measurements' },
+              { text: 'Measurements & annotations', link: '/guide/measurements' },
               { text: 'Coordinates', link: '/guide/coordinates' },
               { text: 'Themes & settings', link: '/guide/themes-settings' },
               { text: 'Scenes', link: '/guide/scenes' },

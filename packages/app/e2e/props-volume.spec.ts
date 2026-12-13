@@ -17,7 +17,7 @@
 
 /* eslint-disable no-empty-pattern */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -30,6 +30,7 @@ const TESTDATA = resolve(APP_ROOT, '..', '..', 'testdata');
 const LABELS = join(TESTDATA, 'labels_simnibs.nii.gz');
 /** `_4d` in the name is what makes the stand-in report `nvols > 1` — audit P2-05's spinner. */
 const FOUR_D = join(TESTDATA, 'vol_4d.nii.gz');
+const CT_NAME = 'ct_hu.nii.gz';
 
 /**
  * A private Chromium user-data directory per run.
@@ -45,9 +46,12 @@ let userDataDir: string | null = null;
 
 async function boot(target: LaunchTarget): Promise<{ app: ElectronApplication; page: Page }> {
   userDataDir = mkdtempSync(join(tmpdir(), 'tvx-props-volume-'));
+  // The stand-in reads only the name: `ct_hu` gets a −1024 minimum, which `ct_shafts` (no air) lacks.
+  const ct = join(userDataDir, CT_NAME);
+  writeFileSync(ct, '');
   const app = await launchApp(target, {
     search: 'engine=mock&mockStepMs=20',
-    args: [`--user-data-dir=${userDataDir}`, LABELS, FOUR_D],
+    args: [`--user-data-dir=${userDataDir}`, LABELS, FOUR_D, ct],
   });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => {
@@ -55,7 +59,7 @@ async function boot(target: LaunchTarget): Promise<{ app: ElectronApplication; p
   });
   await page.waitForSelector('[data-testid="shell"][data-ready="true"]', { timeout: 30_000 });
   await page.waitForFunction(
-    () => (window.__tetravox?.store.getState().layers.length ?? 0) >= 2,
+    () => (window.__tetravox?.store.getState().layers.length ?? 0) >= 3,
     undefined,
     { timeout: 30_000 }
   );
@@ -68,6 +72,14 @@ async function boot(target: LaunchTarget): Promise<{ app: ElectronApplication; p
     ).toBe(true);
   }
   return { app, page };
+}
+
+/** Open a part's collapsed §8 "Advanced" disclosure (`2d` or `3d`) if it is not open already. */
+async function openAdvanced(page: Page, part: '2d' | '3d', id: string): Promise<void> {
+  const section = page.getByTestId(`volume-${part}-advanced-${id}`);
+  if ((await section.getAttribute('data-open')) !== 'true')
+    await page.getByTestId(`volume-${part}-advanced-${id}-toggle`).click();
+  await expect(section).toHaveAttribute('data-open', 'true');
 }
 
 async function commitNumber(input: Locator, value: string): Promise<void> {
@@ -168,7 +180,9 @@ test.describe('the §8 volume property editor', () => {
     expect((await layerState(page, fourD))['colormap']).toBe('viridis');
   });
 
-  test('scalar controls always show contrast and threshold beneath the histogram', async () => {
+  test('the threshold sits under 2D ▸ Advanced, below the window and its histogram', async () => {
+    await expect(page.getByTestId(`volume-threshold-lo-${fourD}`)).toHaveCount(0);
+    await openAdvanced(page, '2d', fourD);
     await expect(page.getByTestId(`volume-scale-kind-${fourD}`)).toHaveCount(0);
     await expect(page.getByTestId(`volume-histogram-${labels}`)).toHaveCount(0);
     await expect(page.getByTestId(`volume-colormap-${labels}`)).toHaveCount(0);
@@ -188,6 +202,7 @@ test.describe('the §8 volume property editor', () => {
   });
 
   test('numeric drafts may be erased, committed on Enter or blur, and cancelled with Escape', async () => {
+    await openAdvanced(page, '2d', fourD);
     for (const field of ['scale', 'threshold']) {
       const input = page.getByTestId(`volume-${field}-lo-${fourD}`);
       const before = (await layerState(page, fourD))[field];
@@ -220,6 +235,7 @@ test.describe('the §8 volume property editor', () => {
   });
 
   test('percentile threshold entry changes cutoffs, while switching units preserves visibility', async () => {
+    await openAdvanced(page, '2d', fourD);
     const units = page.getByTestId(`volume-threshold-units-${fourD}`);
     const before = (await layerState(page, fourD))['threshold'];
     await units.selectOption('percentiles');
@@ -250,6 +266,7 @@ test.describe('the §8 volume property editor', () => {
   });
 
   test('constant volumes show percentile endpoints and retain an explicitly entered tied rank', async () => {
+    await openAdvanced(page, '2d', fourD);
     const saved = await page.evaluate((id) => {
       const tv = window.__tetravox!;
       const state = tv.store.getState();
@@ -325,26 +342,53 @@ test.describe('the §8 volume property editor', () => {
     }
   });
 
-  test('3D slices and 3D surface share one row with distinct descriptions', async () => {
-    const slices = page.getByTestId(`volume-show-in-3d-${fourD}`);
-    const surface = page.getByTestId(`volume-iso3d-toggle-${fourD}`);
-    await expect(slices).toHaveText('3D slices');
-    await expect(surface).toHaveText('3D surface');
-    await expect(slices).toHaveAttribute('title', /slice planes/);
-    await expect(surface).toHaveAttribute('title', /extracted 3D surface/);
-    await slices.scrollIntoViewIfNeeded();
-    const a = await slices.boundingBox();
-    const b = await surface.boundingBox();
-    expect(a).not.toBeNull();
-    expect(b).not.toBeNull();
-    expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1);
-    expect(b!.x).toBeGreaterThanOrEqual(a!.x + a!.width);
+  test('the 3D part has three distinctly named switches with hints, and no two rows share a label', async () => {
+    const group = page.getByTestId(`volume-3d-${fourD}`);
+    await expect(page.getByTestId(`volume-show-in-3d-${fourD}`)).toHaveText('Slice planes');
+    await expect(page.getByTestId(`volume-iso3d-toggle-${fourD}`)).toHaveText('Surface');
+    await expect(page.getByTestId(`volume-raycast-toggle-${fourD}`)).toHaveText('Volume render');
+    await expect(page.getByTestId(`volume-show-in-3d-${fourD}`)).toHaveAttribute(
+      'title',
+      /slice planes/
+    );
+    await expect(page.getByTestId(`volume-iso3d-toggle-${fourD}`)).toHaveAttribute(
+      'title',
+      /extracted 3D surface/
+    );
+    await expect(group).toBeVisible();
+    // The surface and the render say they answer a click, in the part, without opening anything.
+    await expect(group).toContainText(
+      'A solid surface at one level. Click it to set the crosshair.'
+    );
+    await expect(group).toContainText('The volume itself. Click it to set the crosshair.');
+    // Every row label in the editor, with every switch on and every disclosure open.
+    await page.getByTestId(`volume-iso3d-toggle-${fourD}`).click();
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    await page.getByTestId(`volume-raycast-composite-${fourD}`).click();
+    await openAdvanced(page, '2d', fourD);
+    await openAdvanced(page, '3d', fourD);
+    const labels = await page
+      .getByTestId(`volume-properties-${fourD}`)
+      .locator(':is(label, [role="group"]) > span:first-child')
+      .allTextContents();
+    expect(labels).toContain('Opacity');
+    expect(labels).toContain('Density');
+    expect(new Set(labels).size, labels.join(' | ')).toBe(labels.length);
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+    // The surface switch's own tests start from a layer that never had one.
+    await page.evaluate(
+      (id) => window.__tetravox?.controller?.patchLayer(id, { iso3d: undefined }),
+      fourD
+    );
+    await expect(page.getByTestId(`volume-iso3d-${fourD}`)).toHaveAttribute(
+      'data-enabled',
+      'false'
+    );
   });
 
-  test('contrast controls fit a narrow panel and expose only the three volume presets', async () => {
-    const panel = page
-      .getByTestId(`volume-properties-${fourD}`)
-      .getByRole('region', { name: 'Contrast and visibility' });
+  test('the 2D part fits a narrow panel and offers every preset in one menu', async () => {
+    const panel = page.getByTestId(`volume-2d-${fourD}`);
     await panel.evaluate((element) => {
       element.style.width = '250px';
     });
@@ -353,9 +397,17 @@ test.describe('the §8 volume property editor', () => {
       content: element.scrollWidth,
     }));
     expect(bounds.content).toBeLessThanOrEqual(bounds.width);
-    await expect(panel.getByRole('button', { name: '1–99%', exact: true })).toHaveCount(1);
-    await expect(panel.getByRole('button', { name: '50–99.9%', exact: true })).toHaveCount(1);
-    await expect(panel.getByRole('button', { name: '95–99.9%', exact: true })).toHaveCount(1);
+    const menu = page.getByTestId(`volume-histogram-${fourD}-presets`);
+    // No air in this volume, so the percentiles lead — and the CT windows are still reachable.
+    expect(
+      await menu.locator('optgroup').evaluateAll((g) => g.map((x) => x.getAttribute('label')))
+    ).toEqual(['Percentiles', 'CT (HU)']);
+    expect(await menu.locator('optgroup').first().locator('option').allTextContents()).toEqual([
+      '1–99%',
+      '50–99.9%',
+      '95–99.9%',
+    ]);
+    await expect(panel.getByRole('button', { name: '1–99%', exact: true })).toHaveCount(0);
     for (const suffix of ['symmetric', 'mode', 'softedge']) {
       await expect(page.getByTestId(`volume-threshold-${suffix}-${fourD}`)).toHaveCount(0);
     }
@@ -367,12 +419,13 @@ test.describe('the §8 volume property editor', () => {
 
   test('showIn3D is a toggle, and it starts off (§7.3’s planes are opt-in)', async () => {
     const toggle = page.getByTestId(`volume-show-in-3d-${fourD}`);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
     expect((await layerState(page, fourD))['showIn3D']).toBe(true);
   });
 
   test('Clear background: seeded by the default rule, toggled and cut in one patch each', async () => {
+    await openAdvanced(page, '2d', fourD);
     const stats = await datasetStats(page, fourD);
     const box = page.getByTestId(`volume-clear-background-${fourD}`);
     const value = page.getByTestId(`volume-clear-background-value-${fourD}`);
@@ -413,6 +466,147 @@ test.describe('the §8 volume property editor', () => {
     await expect(page.getByTestId(`volume-clear-background-${labels}`)).toHaveCount(0);
   });
 
+  test('a surface under a MIP render says it is covered, and Show both switches the render to Translucent', async () => {
+    const note = page.getByTestId(`volume-iso3d-hidden-${fourD}`);
+    await page.getByTestId(`volume-iso3d-toggle-${fourD}`).click();
+    await expect(note).toHaveCount(0);
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    await expect(note).toBeVisible();
+    await page.getByTestId(`volume-iso3d-show-both-${fourD}`).click();
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'composite' });
+    await expect(note).toHaveCount(0);
+    await expect(page.getByTestId(`volume-raycast-${fourD}`)).toHaveAttribute(
+      'data-value',
+      'composite'
+    );
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    await page.evaluate(
+      (id) => window.__tetravox?.controller?.patchLayer(id, { iso3d: undefined }),
+      fourD
+    );
+  });
+
+  test('Volume render: off is an absent field, on is MIP in one patch, and labels are not offered it', async () => {
+    const toggle = page.getByTestId(`volume-raycast-toggle-${fourD}`);
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId(`volume-raycast-${fourD}`)).toHaveCount(0);
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+    await toggle.click();
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'mip' });
+    await expect(page.getByTestId(`volume-raycast-look-${fourD}`)).toHaveValue('slice');
+    await toggle.click();
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+    await expect(page.getByTestId(`volume-raycast-toggle-${labels}`)).toHaveCount(0);
+  });
+
+  test('Translucent shows the window-derived ramp under 3D ▸ Advanced, and Density writes the whole ramp', async () => {
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    await expect(page.getByTestId(`volume-raycast-density-${fourD}`)).toHaveCount(0);
+    await page.getByTestId(`volume-raycast-composite-${fourD}`).click();
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'composite' });
+    const scale = (await layerState(page, fourD))['scale'] as { lo: number; hi: number };
+    // §7.3.1's default: a quarter of the way up the window to its top, 0.1 per mm.
+    const lo = scale.lo + 0.25 * (scale.hi - scale.lo);
+    await openAdvanced(page, '3d', fourD);
+    await expect(page.getByTestId(`volume-raycast-lo-${fourD}`)).toHaveValue(String(lo));
+    await expect(page.getByTestId(`volume-raycast-hi-${fourD}`)).toHaveValue(String(scale.hi));
+    await expect(page.getByTestId(`volume-raycast-range-lo-${fourD}`)).toHaveValue(
+      String(scale.lo)
+    );
+    await page.getByTestId(`volume-raycast-density-${fourD}`).fill('0.3');
+    expect((await layerState(page, fourD))['raycast']).toEqual({
+      mode: 'composite',
+      opacity: { lo, hi: scale.hi, max: 0.3 },
+    });
+    // Back to MIP keeps the ramp for the next composite; off drops the field.
+    await page.getByTestId(`volume-raycast-mip-${fourD}`).click();
+    expect(((await layerState(page, fourD))['raycast'] as { mode: string }).mode).toBe('mip');
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    expect((await layerState(page, fourD))['raycast']).toBeUndefined();
+  });
+
+  test('a look sets the render window and ramp in one patch, and leaves the slice window alone', async () => {
+    const stats = await datasetStats(page, fourD);
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+    await page.getByTestId(`volume-raycast-composite-${fourD}`).click();
+    const before = (await layerState(page, fourD))['scale'];
+    const look = page.getByTestId(`volume-raycast-look-${fourD}`);
+    await look.selectOption('auto');
+    const p = stats.percentiles;
+    expect((await layerState(page, fourD))['raycast']).toEqual({
+      mode: 'composite',
+      scale: { kind: 'linear', lo: p['50'], hi: p['99.9'] },
+      opacity: { lo: p['50'], hi: p['99'], max: 0.05 },
+    });
+    await look.selectOption('bone');
+    expect((await layerState(page, fourD))['raycast']).toMatchObject({
+      scale: { kind: 'linear', lo: 150, hi: 1500 },
+      opacity: { lo: 200, hi: 1000, max: 0.2 },
+    });
+    expect((await layerState(page, fourD))['scale']).toEqual(before);
+    await page.getByTestId(`volume-raycast-density-${fourD}`).fill('0.5');
+    await expect(look).toHaveValue('');
+    // Slice window: the render follows the layer window again, ramp and all.
+    await look.selectOption('slice');
+    expect((await layerState(page, fourD))['raycast']).toEqual({ mode: 'composite' });
+    await expect(look).toHaveValue('slice');
+    await page.getByTestId(`volume-raycast-toggle-${fourD}`).click();
+  });
+
+  test('Slab: a mode and a thickness in one patch each, clamped to the tap cap, named in the readout', async () => {
+    const mode = page.getByTestId(`volume-slab-mode-${fourD}`);
+    const choose = (m: string) => page.getByTestId(`volume-slab-mode-${m}-${fourD}`).click();
+    const thickness = page.getByTestId(`volume-slab-thickness-${fourD}`);
+    // §7.3's range, derived from the dataset: one smallest voxel up to 63 of them (64 taps).
+    const voxel = await page.evaluate((layerId) => {
+      const state = window.__tetravox?.store.getState();
+      const layer = state?.layers.find((l) => l.id === layerId);
+      const ds = state?.datasets.find((d) => d.id === layer?.datasetId);
+      if (ds === undefined || ds.kind !== 'volume') throw new Error('no volume dataset');
+      return Math.min(...ds.spacing);
+    }, fourD);
+    expect((await layerState(page, fourD))['slab']).toBeUndefined();
+    await expect(mode).toHaveAttribute('data-value', 'off');
+    await expect(thickness).toHaveCount(0);
+
+    await choose('max');
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'max',
+      thicknessMm: Math.min(63 * voxel, Math.max(voxel, 10)),
+    });
+    await commitNumber(thickness, String(4 * voxel));
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'max',
+      thicknessMm: 4 * voxel,
+    });
+    await choose('mean');
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'mean',
+      thicknessMm: 4 * voxel,
+    });
+    await commitNumber(thickness, '100000');
+    expect((await layerState(page, fourD))['slab']).toEqual({
+      mode: 'mean',
+      thicknessMm: 63 * voxel,
+    });
+
+    // The probe still reads the centre voxel, and the readout says so beside the value.
+    await page.evaluate(() => window.__tetravox?.engine?.emit?.('cursor', [0, 0, 0]));
+    const note = page.locator(
+      `[data-testid="info-cursor"] [data-testid="probe-row-${fourD}"] [data-testid="probe-slab"]`
+    );
+    await expect(note).toContainText('Mean');
+    await expect(note).toContainText('centre voxel');
+
+    await choose('off');
+    expect((await layerState(page, fourD))['slab']).toBeUndefined();
+    await expect(note).toHaveCount(0);
+  });
+
+  test('a label volume offers no slab', async () => {
+    await expect(page.getByTestId(`volume-slab-mode-${labels}`)).toHaveCount(0);
+  });
+
   test('the 4D spinner steps the frame and disables itself at the ends (audit P2-05)', async () => {
     await expect(page.getByTestId(`volume-frame-prev-${fourD}`)).toBeDisabled();
     await page.getByTestId(`volume-frame-next-${fourD}`).click();
@@ -429,6 +623,7 @@ test.describe('the §8 volume property editor', () => {
   });
 
   test('a label volume’s interpolation is nearest by definition, and says which reason', async () => {
+    await openAdvanced(page, '2d', labels);
     await expect(page.getByTestId(`volume-interpolation-${labels}`)).toBeDisabled();
     const flag = page.getByTestId(`volume-forced-nearest-${labels}`);
     await expect(flag).toHaveAttribute('data-reason', 'label');
@@ -437,14 +632,15 @@ test.describe('the §8 volume property editor', () => {
   test('a filterable float volume is interpolable, and switching it is one patch', async () => {
     // The stand-in reports `floatLinear: true` and a filterable R32F, so §7.1's fallback is silent —
     // audit P2-08's *warning* leg is asserted by `patches.test.ts` against `filterable: false`.
+    await openAdvanced(page, '2d', fourD);
     await expect(page.getByTestId(`volume-forced-nearest-${fourD}`)).toHaveCount(0);
-    await page.getByTestId(`volume-interpolation-${fourD}`).selectOption('nearest');
+    await page.getByTestId(`volume-interpolation-nearest-${fourD}`).click();
     expect((await layerState(page, fourD))['interpolation']).toBe('nearest');
   });
 
   test('label mode reveals the outline width only when there is an outline to size', async () => {
     await expect(page.getByTestId(`volume-outline-width-${labels}`)).toHaveCount(0);
-    await page.getByTestId(`volume-label-mode-${labels}`).selectOption('both');
+    await page.getByTestId(`volume-label-mode-both-${labels}`).click();
     expect((await layerState(page, labels))['labelMode']).toBe('both');
     await page.getByTestId(`volume-outline-width-${labels}`).fill('3');
     expect((await layerState(page, labels))['outlineWidthPx']).toBe(3);
@@ -476,16 +672,32 @@ test.describe('the §8 histogram widget', () => {
       ['p50-p99.9', stats.percentiles['50'] as number, stats.percentiles['99.9'] as number],
       ['p95-p99.9', stats.percentiles['95'] as number, stats.percentiles['99.9'] as number],
     ];
+    const menu = page.getByTestId(`${prefix}-presets`);
     for (const [preset, lo, hi] of cases) {
-      await page.getByTestId(`${prefix}-preset-${preset}`).click();
+      await menu.selectOption(preset);
       const scale = (await layerState(page, id))['scale'] as { lo: number; hi: number };
       expect(scale.lo, preset).toBeCloseTo(lo, 6);
       expect(scale.hi, preset).toBeCloseTo(hi, 6);
-      await expect(page.getByTestId(`${prefix}-preset-${preset}`)).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      );
+      await expect(menu).toHaveValue(preset);
     }
+  });
+
+  test('the CT windows lead on a volume with air, stay reachable without it, and Bone sets 600 ± 1400', async () => {
+    const ct = await layerIdFor(page, 'ct_hu');
+    const ctMenu = page.getByTestId(`volume-histogram-${ct}-presets`);
+    const groups = (menu: Locator): Promise<(string | null)[]> =>
+      menu.locator('optgroup').evaluateAll((g) => g.map((x) => x.getAttribute('label')));
+    expect(await groups(ctMenu)).toEqual(['CT (HU)', 'Percentiles']);
+    await ctMenu.selectOption('ct-bone');
+    const scale = (await layerState(page, ct))['scale'] as { lo: number; hi: number };
+    expect(scale).toMatchObject({ lo: -800, hi: 2000 });
+    await expect(page.getByTestId(`volume-wl-${ct}`)).toHaveText('W 2800 L 600');
+    await expect(ctMenu).toHaveValue('ct-bone');
+    // No air: percentiles first, and Bone is still one pick away.
+    const menu = page.getByTestId(`${prefix}-presets`);
+    expect(await groups(menu)).toEqual(['Percentiles', 'CT (HU)']);
+    await expect(menu.locator('option[value="ct-bone"]')).toHaveCount(1);
+    await expect(page.getByTestId(`volume-wl-${id}`)).toContainText('W ');
   });
 
   test('the strip along x says which colormap it would paint even before it can paint it', async () => {
@@ -495,6 +707,7 @@ test.describe('the §8 histogram widget', () => {
 
   for (const location of ['overlapping', 'outside the axis'] as const) {
     test(`all four explicit handles remain independently draggable when ${location}`, async () => {
+      await openAdvanced(page, '2d', id);
       await page.getByTestId(`volume-threshold-units-${id}`).selectOption('values');
       const stats = await datasetStats(page, id);
       const span = stats.histogramHi - stats.histogramLo;
@@ -557,6 +770,7 @@ test.describe('the §8 histogram widget', () => {
   }
 
   test('dragging the window’s low handle lands on the value under the pointer', async () => {
+    await openAdvanced(page, '2d', id);
     await commitNumber(
       page.getByTestId(`volume-scale-lo-${id}`),
       String((await datasetStats(page, id)).min)
@@ -601,6 +815,7 @@ test.describe('the §8 histogram widget', () => {
   });
 
   test('dragging a threshold handle moves the threshold and leaves the window alone', async () => {
+    await openAdvanced(page, '2d', id);
     const stats = await datasetStats(page, id);
     await commitNumber(page.getByTestId(`volume-threshold-lo-${id}`), String(stats.histogramLo));
     await commitNumber(page.getByTestId(`volume-threshold-hi-${id}`), String(stats.histogramHi));
@@ -820,7 +1035,7 @@ test.describe('the R5 Region panel', () => {
 // ------------------------------------------------------------------------------------------------
 
 test.describe('the 3D surface switch', () => {
-  test('is off until pressed, and opens a scalar volume at its p95', async () => {
+  test('is off until pressed, and opens a scalar volume at its background split', async () => {
     await expect(page.getByTestId(`volume-iso3d-${fourD}`)).toHaveAttribute(
       'data-enabled',
       'false'
@@ -833,8 +1048,11 @@ test.describe('the 3D surface switch', () => {
     const stats = await datasetStats(page, fourD);
     const iso3d = (await layerState(page, fourD))['iso3d'] as Record<string, unknown>;
     expect(iso3d['enabled']).toBe(true);
-    // Derived from the dataset the stand-in produced, never transcribed.
-    expect(iso3d['iso']).toBeCloseTo(stats.percentiles['95'] as number, 6);
+    // Derived from the dataset the stand-in produced, never transcribed: §4.4's default for a
+    // volume that is not a CT, `p2 + 0.1·(p98 − p2)` (2026-12-12; p95 before).
+    const p2 = stats.percentiles['2'] as number;
+    const p98 = stats.percentiles['98'] as number;
+    expect(iso3d['iso']).toBeCloseTo(p2 + 0.1 * (p98 - p2), 6);
     await expect(page.getByTestId(`volume-iso3d-${fourD}`)).toHaveAttribute('data-enabled', 'true');
   });
 

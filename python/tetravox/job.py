@@ -30,12 +30,19 @@ PRESETS: Tuple[str, ...] = (
     "atlas-outline",
 )
 
-VIEWS: Tuple[str, ...] = ("axial", "coronal", "sagittal", "view3d")
+VIEWS: Tuple[str, ...] = ("axial", "coronal", "sagittal", "view3d", "compare-a", "compare-b")
 # What a `screenshot` or a `tween` may photograph: a pane, the whole view grid, or the whole window
 # — panels, toolbar and status bar included. `window` needs `Job(panels=True)` to have anything to
 # show, and it is the only capture that does not come off the engine's canvas.
 CAPTURE_TARGETS: Tuple[str, ...] = VIEWS + ("grid", "window")
 SLICE_VIEWS: Tuple[str, ...] = ("axial", "coronal", "sagittal")
+# The Compare layout's two panes; `set(mode=..., show=...)` applies to one of them.
+COMPARE_VIEWS: Tuple[str, ...] = ("compare-a", "compare-b")
+# A Compare pane's orientation.
+SLICE_MODES: Tuple[str, ...] = ("sagittal", "coronal", "axial")
+# The Compare strip's looks, as `set(show=[(layer, look)])` names them: four CT windows in HU, then two
+# from the volume's own percentiles. A look the layer cannot take is a warning in the result, not an error.
+LOOKS: Tuple[str, ...] = ("brain", "soft-tissue", "bone", "bone-mip", "contrast", "hot")
 LAYOUTS: Tuple[str, ...] = (
     "1x1",
     "1x3",
@@ -44,6 +51,7 @@ LAYOUTS: Tuple[str, ...] = (
     "3d-only",
     "1+3",
     "3d+1",
+    "compare",
 )
 FORMATS: Tuple[str, ...] = ("png", "gif", "mp4")
 BACKGROUNDS: Tuple[str, ...] = ("scene", "white", "black", "transparent")
@@ -77,6 +85,7 @@ def _include(
     crosshair: Optional[bool] = None,
     corner_info: Optional[bool] = None,
     scale_bar: Optional[bool] = None,
+    orientation_cube: Optional[bool] = None,
 ) -> Optional[Dict[str, bool]]:
     bag = _drop_none(
         {
@@ -85,9 +94,30 @@ def _include(
             "crosshair": crosshair,
             "cornerInfo": corner_info,
             "scaleBar": scale_bar,
+            "orientationCube": orientation_cube,
         }
     )
     return bag or None
+
+
+ShowEntry = Union[int, str, Tuple[Union[int, str], str], Dict[str, Any]]
+
+
+def _show_entry(entry: ShowEntry) -> Union[int, str, Dict[str, Any]]:
+    """One `show` entry: a layer selector as is, or `(layer, look)` / `{"layer", "look"}` as the dict
+    the schema takes."""
+    if isinstance(entry, (int, str)) and not isinstance(entry, bool):
+        return entry
+    if isinstance(entry, tuple) and len(entry) == 2:
+        entry = {"layer": entry[0], "look": entry[1]}
+    if isinstance(entry, dict) and set(entry) <= {"layer", "look"} and "layer" in entry:
+        layer, look = entry["layer"], entry.get("look")
+        if isinstance(layer, bool) or not isinstance(layer, (int, str)):
+            raise JobError(f"show entry {entry!r}: layer must be an index or a name")
+        if look is not None and look not in LOOKS:
+            raise JobError(f"show entry {entry!r}: unknown look {look!r}; expected one of {', '.join(LOOKS)}")
+        return _drop_none({"layer": layer, "look": look})
+    raise JobError(f"show entry {entry!r}: expected a layer index or name, (layer, look) or {{'layer': ..., 'look': ...}}")
 
 
 class Job:
@@ -168,6 +198,10 @@ class Job:
         radiological: Optional[bool] = None,
         reset: Optional[bool] = None,
         annotations: Optional[Dict[str, bool]] = None,
+        mode: Optional[str] = None,
+        show: Optional[Sequence[ShowEntry]] = None,
+        linked: Optional[bool] = None,
+        view_cursor: Optional[Vec3] = None,
     ) -> "Job":
         """Change the scene: a layer patch, the cursor, the layout, the 3D camera.
 
@@ -189,7 +223,31 @@ class Job:
         `active` selects the layer the panels show — the same selector as `layer`, and the same
         thing as clicking a row in the layer panel. It changes nothing an engine screenshot can see,
         and everything a `view="window"` capture can.
+
+        With `layout="compare"` set, `view="compare-a"` (left) or `"compare-b"` (right) takes `mode`
+        (`"sagittal"`, `"coronal"` or `"axial"`) and `show`, the layers that pane shows and no
+        others, by the same selectors as `layer`. The first entry replaces what the pane showed and
+        frames the pane on it, as a plain drop does; later entries are added on top. An entry
+        `("ct.nii.gz", "bone")` shows that volume in one of the Compare strip's looks (`LOOKS`) in that
+        pane only.
+
+        Everything else a clinical view needs is a layer `patch` in the app's vocabulary: a thick slab
+        `{"slab": {"mode": "max", "thicknessMm": 10}}`, a volume render `{"raycast": {"mode": "mip"}}`,
+        the volume's 3D surface `{"iso3d": {...}}`. `annotations={"marks": False}` hides every mark and
+        measurement, as the `h` key does.
+
+        `linked=False` unlinks the 2D `view` from the shared cursor at the cursor's current point, and
+        `view_cursor` gives an unlinked `view` its own point (unlinking it if needed); `linked=True`
+        links it again (ARCHITECTURE §4.5).
         """
+        if (linked is not None or view_cursor is not None) and view in (None, "view3d"):
+            raise JobError("linked and view_cursor need a 2D view")
+        if (mode is not None or show is not None) and view not in COMPARE_VIEWS:
+            raise JobError("mode and show need view='compare-a' or view='compare-b'")
+        if mode is not None and mode not in SLICE_MODES:
+            raise JobError(f"unknown mode {mode!r}; expected one of {', '.join(SLICE_MODES)}")
+        if linked is True and view_cursor is not None:
+            raise JobError("linked=True cannot go with view_cursor, which unlinks the view")
         if layout is not None and layout not in LAYOUTS:
             raise JobError(f"unknown layout {layout!r}; expected one of {', '.join(LAYOUTS)}")
         if view is not None and view not in VIEWS:
@@ -210,6 +268,10 @@ class Job:
                 "radiological": radiological,
                 "reset": reset,
                 "annotations": annotations,
+                "mode": mode,
+                "show": [_show_entry(e) for e in show] if show is not None else None,
+                "linked": linked,
+                "viewCursor": [float(v) for v in view_cursor] if view_cursor is not None else None,
             }
         )
         self._actions.append(action)
@@ -231,6 +293,7 @@ class Job:
         crosshair: Optional[bool] = None,
         corner_info: Optional[bool] = None,
         scale_bar: Optional[bool] = None,
+        orientation_cube: Optional[bool] = None,
     ) -> "Job":
         """One PNG. `view="grid"` captures the whole view grid; a view id captures that pane.
 
@@ -254,7 +317,9 @@ class Job:
                     "dpi": dpi,
                     "background": background,
                     "autoTrim": autotrim,
-                    "include": _include(colorbar, orientation_labels, crosshair, corner_info, scale_bar),
+                    "include": _include(
+                        colorbar, orientation_labels, crosshair, corner_info, scale_bar, orientation_cube
+                    ),
                 }
             )
         )
@@ -341,6 +406,7 @@ class Job:
         crosshair: Optional[bool] = None,
         corner_info: Optional[bool] = None,
         scale_bar: Optional[bool] = None,
+        orientation_cube: Optional[bool] = None,
     ) -> "Job":
         """Turntable the 3D view: a PNG sequence, a GIF, and an MP4 when asked for.
 
@@ -369,7 +435,7 @@ class Job:
                     "height": height,
                     "background": background,
                     "include": _include(
-                        colorbar, orientation_labels, crosshair, corner_info, scale_bar
+                        colorbar, orientation_labels, crosshair, corner_info, scale_bar, orientation_cube
                     ),
                 }
             )
@@ -399,6 +465,7 @@ class Job:
         crosshair: Optional[bool] = None,
         corner_info: Optional[bool] = None,
         scale_bar: Optional[bool] = None,
+        orientation_cube: Optional[bool] = None,
     ) -> "Job":
         """N eased frames between two scene states.
 
@@ -441,7 +508,7 @@ class Job:
                     "height": height,
                     "background": background,
                     "include": _include(
-                        colorbar, orientation_labels, crosshair, corner_info, scale_bar
+                        colorbar, orientation_labels, crosshair, corner_info, scale_bar, orientation_cube
                     ),
                 }
             )

@@ -4,7 +4,7 @@
  * §6.5.2 has two producers of 2D contour lines and they are not interchangeable:
  *
  * * `contours` intersects the mesh's **stored triangles** with the plane (§6.3 `surface_contours`).
- *   On a tri-less tet mesh it is legitimately empty — `grey_Thalamus_TI.msh` has 1,340,029 tets and
+ *   On a tri-less tet mesh it is legitimately empty — `leadfields/ernie_ROI.msh` has 1,843,516 tets and
  *   **0 triangles** (AGENTS.md), so a consumer that only calls `contours` draws nothing at all.
  * * `cut` returns `boundarySegments` per plane: the **tag-boundary** contours of the tet cut, built
  *   locally over the cut tets. That is what R4's `contoursIn2D` needs for a tet mesh, and it comes
@@ -18,7 +18,16 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import type { ArraySummary } from './fixtures';
-import { GEOM_SKIP, REAL_DATA, fixtureUrl, fsUrl, geomAvailable, must, open } from './fixtures';
+import {
+  GEOM_SKIP,
+  REAL_DATA,
+  fixtureUrl,
+  fsUrl,
+  geomAvailable,
+  meshRef,
+  must,
+  open,
+} from './fixtures';
 
 const PLANE = { normal: [0, 0, 1] as [number, number, number], offset: -5 };
 
@@ -68,14 +77,11 @@ test.describe('real data', () => {
   test.skip(REAL_DATA === null, 'TETRAVOX_TESTDATA is unset');
   const root = REAL_DATA ?? '';
 
-  test('grey_Thalamus_TI.msh — R4’s 0-triangle mesh — still has 2D contours', async ({ page }) => {
+  test('ernie_ROI.msh — R4’s 0-triangle mesh — still has 2D contours', async ({ page }) => {
     test.skip(!(await geomAvailable(page)), GEOM_SKIP);
-    const mesh = await load(
-      page,
-      fsUrl(`${root}/Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh`)
-    );
+    const mesh = await load(page, fsUrl(`${root}/leadfields/ernie_ROI.msh`));
     expect(mesh.nTris).toBe(0);
-    // A mid-axial plane through the grey-matter block (its z runs −50.7 … 82.5, AGENTS.md).
+    // An axial plane through the ROI (its z runs −132.1 … 82.3, `mesh_refvalues.json`).
     const plane = { normal: [0, 0, 1] as [number, number, number], offset: -15 };
     const contours = await must(page, 'contours', { handle: mesh.handle, plane });
     expect((contours.result?.segments as ArraySummary).length).toBe(0);
@@ -84,9 +90,10 @@ test.describe('real data', () => {
     const first = (cut.result as { cuts: Array<Record<string, unknown>> }).cuts[0];
     expect((first?.positions as ArraySummary).length).toBeGreaterThan(0);
     expect((first?.boundarySegments as ArraySummary).length % 6).toBe(0);
-    // One tet tag (2), so the tag boundary is the outline of the cut itself.
-    expect((first?.tag as ArraySummary).min).toBe(2);
-    expect((first?.tag as ArraySummary).max).toBe(2);
+    // The cut's tags are the ROI's own tet tags (WM 1 and GM 2), nothing else.
+    const tags = Object.keys(meshRef('leadfields/ernie_ROI.msh').tet_tags ?? {}).map(Number);
+    expect((first?.tag as ArraySummary).min).toBe(Math.min(...tags));
+    expect((first?.tag as ArraySummary).max).toBe(Math.max(...tags));
   });
 });
 

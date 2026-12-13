@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { backgroundLevel } from '@tetravox/engine';
+import { backgroundLevel, raycastOpacity, raycastScale } from '@tetravox/engine';
 import type {
   Capabilities,
   Scale,
@@ -26,7 +26,13 @@ import {
   colormapStops,
   effectiveInterpolation,
   forcedNearest,
+  patchRaycast,
+  patchSlab,
   patchThreshold,
+  RAYCAST_LOOKS,
+  activeRaycastLook,
+  raycastLook,
+  SLAB_DEFAULT_MM,
   scaleWindow,
   thresholdWindow,
   volumeIndexPatch,
@@ -285,5 +291,115 @@ describe('§4.4 clearBackground', () => {
     expect(
       clearBackgroundValue(volumeLayer({ clearBackground: { enabled: true, value: NaN } }), ds)
     ).toBe(level);
+  });
+});
+
+describe('§4.4 slab', () => {
+  // 0.8 × 1 × 3 mm: the range is one smallest voxel (0.8) up to 63 of them (the 64-tap cap).
+  const ds = volumeDataset({ spacing: [0.8, 1, 3] });
+
+  it('switching a mode on from absent starts at the default thickness; Off drops the field', () => {
+    expect(patchSlab(volumeLayer(), ds, { mode: 'max' })).toEqual({
+      slab: { mode: 'max', thicknessMm: SLAB_DEFAULT_MM },
+    });
+    const on = volumeLayer({ slab: { mode: 'mean', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { mode: 'off' })).toEqual({ slab: undefined });
+    expect(patchSlab(volumeLayer(), ds, { thicknessMm: 5 })).toEqual({ slab: undefined });
+  });
+
+  it('a mode change keeps the thickness; a thickness edit keeps the mode', () => {
+    const on = volumeLayer({ slab: { mode: 'mean', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { mode: 'min' })).toEqual({ slab: { mode: 'min', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { thicknessMm: 7.5 })).toEqual({
+      slab: { mode: 'mean', thicknessMm: 7.5 },
+    });
+  });
+
+  it('clamps the thickness to one voxel .. the tap cap, and a non-finite one to the default', () => {
+    const on = volumeLayer({ slab: { mode: 'max', thicknessMm: 4 } });
+    expect(patchSlab(on, ds, { thicknessMm: 0.1 }).slab?.thicknessMm).toBe(0.8);
+    expect(patchSlab(on, ds, { thicknessMm: 500 }).slab?.thicknessMm).toBeCloseTo(63 * 0.8, 9);
+    expect(patchSlab(on, ds, { thicknessMm: NaN }).slab?.thicknessMm).toBe(SLAB_DEFAULT_MM);
+  });
+});
+
+describe('§4.4 raycast: the volume render', () => {
+  it('off is the field absent; on is a mode alone, which colours through the layer window', () => {
+    expect(patchRaycast(volumeLayer(), STATS, null)).toEqual({ raycast: undefined });
+    expect(patchRaycast(volumeLayer(), STATS, { mode: 'mip' })).toEqual({
+      raycast: { mode: 'mip' },
+    });
+  });
+
+  it('a look sets the render window and ramp together and keeps the mode', () => {
+    const on = volumeLayer({ raycast: { mode: 'composite' } });
+    for (const { id } of RAYCAST_LOOKS) {
+      const { raycast } = patchRaycast(on, STATS, { look: id });
+      expect(raycast).toEqual({ mode: 'composite', ...raycastLook(id, STATS) });
+      expect(activeRaycastLook(volumeLayer({ raycast }), STATS)).toBe(id);
+    }
+  });
+
+  it('Slice window drops the own window and ramp, so both follow the layer window again', () => {
+    const looked = volumeLayer({
+      raycast: { mode: 'composite', ...raycastLook('bone', STATS) },
+    });
+    const { raycast } = patchRaycast(looked, STATS, { look: 'slice' });
+    expect(raycast).toEqual({ mode: 'composite' });
+    const back = volumeLayer({ raycast });
+    expect(raycastScale(back)).toEqual(back.scale);
+    // §7.3.1's default ramp of the layer window: a quarter of the way up to its top, 0.1 per mm.
+    const w = scaleWindow(back.scale);
+    expect(raycastOpacity(back)).toEqual({ lo: w.lo + 0.25 * (w.hi - w.lo), hi: w.hi, max: 0.1 });
+    expect(activeRaycastLook(back, STATS)).toBeNull();
+  });
+
+  it('Auto reads the percentiles: window p50..p99.9, ramp p50..p99', () => {
+    const p = STATS.percentiles;
+    expect(raycastLook('auto', STATS)).toEqual({
+      scale: { kind: 'linear', lo: p['50'], hi: p['99.9'] },
+      opacity: { lo: p['50'], hi: p['99'], max: 0.05 },
+    });
+  });
+
+  it('the HU looks sit where their tissue is: skin between air and fat, bone above soft tissue, metal above bone', () => {
+    // Air −1000, fat ≈ −100, soft tissue 20..80, dense cortical bone tops out below 2000 HU.
+    const ramp = (id: 'bone' | 'skin' | 'metal') => raycastLook(id, STATS).opacity;
+    expect(ramp('skin').lo).toBeGreaterThan(-1000);
+    expect(ramp('skin').hi).toBeLessThanOrEqual(-100);
+    expect(ramp('bone').lo).toBeGreaterThan(80);
+    expect(ramp('metal').lo).toBeGreaterThanOrEqual(2000);
+    // Each look's colour window covers its own ramp, so what becomes opaque is not one flat colour.
+    for (const id of ['bone', 'skin', 'metal'] as const) {
+      const { scale, opacity } = raycastLook(id, STATS);
+      if (scale.kind !== 'linear') throw new Error('linear');
+      expect(scale.lo).toBeLessThanOrEqual(opacity.lo);
+      expect(scale.hi).toBeGreaterThan(opacity.lo);
+    }
+  });
+
+  it('a density or range edit writes the whole ramp or window, seeded from what is drawn, and leaves the look', () => {
+    const look = patchRaycast(volumeLayer({ raycast: { mode: 'composite' } }), STATS, {
+      look: 'bone',
+    }).raycast;
+    const dense = patchRaycast(volumeLayer({ raycast: look }), STATS, { opacity: { max: 0.6 } });
+    expect(dense.raycast?.opacity).toEqual({ lo: 200, hi: 1000, max: 0.6 });
+    expect(activeRaycastLook(volumeLayer(dense), STATS)).toBeNull();
+    expect(
+      patchRaycast(volumeLayer({ raycast: look }), STATS, { opacity: { max: 7 } }).raycast?.opacity
+        ?.max
+    ).toBe(1);
+    // No window of its own yet: the edit starts from the layer's (0..100) and changes one end.
+    const fresh = volumeLayer({ raycast: { mode: 'mip' } });
+    expect(patchRaycast(fresh, STATS, { window: { hi: 40 } }).raycast).toEqual({
+      mode: 'mip',
+      scale: { kind: 'linear', lo: 0, hi: 40 },
+    });
+    // ...and the ramp starts from the default, a quarter of the way up the layer window.
+    expect(patchRaycast(fresh, STATS, { opacity: { max: 0.3 } }).raycast?.opacity).toEqual({
+      lo: 25,
+      hi: 100,
+      max: 0.3,
+    });
   });
 });

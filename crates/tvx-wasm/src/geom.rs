@@ -193,6 +193,26 @@ pub fn marching_cubes(
     }
 }
 
+/// §6.3's `marching_cubes_fit`: the surface, and the block-average factor it was built at.
+pub fn marching_cubes_fit(
+    vol: &Volume,
+    vol_index: usize,
+    iso: f32,
+    smooth: bool,
+    max_reduction: usize,
+    p: &mut dyn ProgressSink,
+) -> Result<(SurfaceBuffers, usize)> {
+    #[cfg(feature = "geom")]
+    {
+        tvx_geom::marching_cubes_fit(vol, vol_index, iso, smooth, max_reduction, p)
+    }
+    #[cfg(not(feature = "geom"))]
+    {
+        let _ = (vol, vol_index, iso, smooth, max_reduction, p);
+        Err(unavailable("marching_cubes_fit"))
+    }
+}
+
 /// One region of a label volume, isolated at the sample (§6.3's `marching_cubes_label`).
 pub fn marching_cubes_label(
     vol: &Volume,

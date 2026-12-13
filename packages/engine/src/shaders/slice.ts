@@ -39,6 +39,7 @@ import {
   PALETTE_UNIFORMS,
   SCREEN_STEP,
 } from './chunks/lut';
+import { SLAB_DECODE, SLAB_UNIFORMS } from './chunks/slab';
 
 /** Shared by every slice draw (§7.3): one quad per plane, so depth is bit-identical across layers. */
 export const SLICE_VS = `${VERSION}
@@ -61,7 +62,8 @@ void main() {
  *
  * `IS_LABEL` is a **compile-time** branch, not a uniform: binding an integer texture to a `sampler3D`
  * is `INVALID_OPERATION` `[M2Max]`, so the two sampler types cannot share one compiled program.
- * `ProgramVariants` (`gl/program.ts`) caches the two.
+ * `ProgramVariants` (`gl/program.ts`) caches the two. `SLAB` (§7.3's thick slab) swaps the scalar
+ * decode for `SLAB_DECODE`; undefined, the preprocessed source is the plain slice's.
  */
 const TENSOR_UNIFORMS = `uniform int uTensor;
 uniform float uTensorStride;
@@ -88,6 +90,9 @@ ${LADDER_UNIFORMS}
 ${TENSOR_UNIFORMS}
 ${LUT_UNIFORMS}
 ${VALUE_GATE_UNIFORMS}
+#ifdef SLAB
+${SLAB_UNIFORMS}
+#endif
 #endif`;
 
 /**
@@ -143,7 +148,11 @@ const SLICE_FS_BODY = `  ${SCREEN_STEP}
     vec3 rgb = mod(floor(packedColor / vec3(1.0,256.0,65536.0)), 256.0) / 255.0;
     c = vec4(rgb * (0.4 + 0.6 * sqrt(1.0 - radius2)), 1.0);
   } else {
+#ifdef SLAB
+    ${SLAB_DECODE}
+#else
     ${LADDER_DECODE}
+#endif
     ${VALUE_GATE.replace('float gateAlpha =', 'gateAlpha =')}
     ${LUT_SAMPLE.replace('vec4 c =', 'c =')}
   }

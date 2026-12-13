@@ -501,7 +501,14 @@ async function runOp<K extends OpName>(
     }
     case 'marchingCubes': {
       const a = args as OpArgs['marchingCubes'];
-      return call(a.handle, a.volumeIndex, a.iso, a.smooth, onProgress) as OpResult[K];
+      return call(
+        a.handle,
+        a.volumeIndex,
+        a.iso,
+        a.smooth,
+        onProgress,
+        a.maxReduction
+      ) as OpResult[K];
     }
     case 'marchingCubesLabel': {
       const a = args as OpArgs['marchingCubesLabel'];

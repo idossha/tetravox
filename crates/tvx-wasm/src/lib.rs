@@ -303,9 +303,18 @@ pub fn volume_marching_cubes(
     iso: f32,
     smooth: bool,
     on_progress: &js_sys::Function,
+    max_reduction: Option<u32>,
 ) -> Result<JsValue, JsValue> {
     let mut p = JsProgress::new(on_progress);
-    volume::marching_cubes(handle, vol_index as usize, iso, smooth, &mut p).map_err(err::map)
+    volume::marching_cubes(
+        handle,
+        vol_index as usize,
+        iso,
+        smooth,
+        max_reduction,
+        &mut p,
+    )
+    .map_err(err::map)
 }
 
 /// One region of a label volume, isolated at the sample (§6.4, added 2026-08-28 for §4.4's `iso3d`).

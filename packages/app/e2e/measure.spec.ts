@@ -3,7 +3,7 @@
  *
  * Two halves, the split `layer-collapse.spec.ts` and `props-realdata.spec.ts` already make:
  *
- *  * **Behaviour**, against the stand-in engine (`?engine=mock`) — the toolbar mode, the `m` key,
+ *  * **Behaviour**, against the stand-in engine (`?engine=mock`) — the Annotate menu, the `m` key,
  *    the panel's rows, its value, its jump-to and its delete. The stand-in has no pointer layer, so
  *    the measurements come in through `Engine.addMeasurement`, which is the same §4.7 member the
  *    clicks end in; what is under test here is §8's shell, not the gesture. The gesture has its own
@@ -46,6 +46,12 @@ const measurements = async (page: Page): Promise<{ id: string; kind: string; nam
       })) as { id: string; kind: string; name: string }[]
   );
 
+/** §8: measure mode is the Annotate menu's "Distance / angle" row — what the Measure button was. */
+const toggleMeasure = async (page: Page): Promise<void> => {
+  await page.locator('[data-testid="annotate-menu"]').click();
+  await page.locator('[data-testid="annotate-menu-measure"]').click();
+};
+
 // -------------------------------------------------------------------------------------------------
 // Behaviour, on the stand-in engine
 // -------------------------------------------------------------------------------------------------
@@ -77,17 +83,43 @@ test.describe('the measurement panel (stand-in engine)', () => {
     await app?.close();
   });
 
-  test('the toolbar button and `m` are the same mode, and both reach the engine', async () => {
-    const button = page.locator('[data-testid="measure-toggle"]');
+  test('the Annotate menu and `m` are the same mode, and both reach the engine', async () => {
+    const button = page.locator('[data-testid="annotate-menu"]');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toHaveText('Annotate ▾');
     expect(await page.evaluate(() => window.__tetravox?.engine?.measureMode())).toBe(false);
 
     await button.click();
+    const item = page.locator('[data-testid="annotate-menu-measure"]');
+    await expect(item).toHaveAttribute('role', 'menuitemcheckbox');
+    await expect(item).toContainText('Distance / angle');
+    await expect(item).toContainText('M');
+    await item.click();
+    await expect(page.locator('[data-testid="annotate-menu-list"]')).toHaveCount(0);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
+    // §8: the trigger names the armed tool.
+    await expect(button).toHaveText('Measure ▾');
     // §8: the projection is a projection — the engine really holds the mode.
     expect(await page.evaluate(() => window.__tetravox?.engine?.measureMode())).toBe(true);
 
+    await toggleMeasure(page);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toHaveText('Annotate ▾');
+
+    // Keyboard only, like the other toolbar menus: Enter opens, Tab reaches the row, Enter arms.
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(item).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(item).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    // Escape closes an open menu without touching the mode.
     await button.click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-testid="annotate-menu-list"]')).toHaveCount(0);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await toggleMeasure(page);
     await expect(button).toHaveAttribute('aria-pressed', 'false');
 
     // The key does the same thing, and is suppressed in a text field like every other §7.5 binding.
@@ -102,7 +134,7 @@ test.describe('the measurement panel (stand-in engine)', () => {
     // Off, and nothing placed: no panel at all — an empty heading is chrome that says nothing.
     await expect(page.locator('[data-testid="measure-panel"]')).toHaveCount(0);
 
-    await page.locator('[data-testid="measure-toggle"]').click();
+    await toggleMeasure(page);
     await expect(page.locator('[data-testid="measure-panel"]')).toBeVisible();
     await expect(page.locator('[data-testid="measure-empty"]')).toBeVisible();
 
@@ -174,12 +206,47 @@ test.describe('the measurement panel (stand-in engine)', () => {
     );
     expect(after.measurements).toEqual([]);
 
-    await page.locator('[data-testid="measure-toggle"]').click();
+    await toggleMeasure(page);
     await expect(page.locator('[data-testid="measure-panel"]')).toHaveCount(0);
   });
 
+  test('the Annotate menu does not grow the toolbar, idle or naming a tool', async () => {
+    // §8/§13.3: tools are rows, never controls. The row counts are what origin/main e8d967c (the
+    // Measure button) measured: one at 1440×900, two at the 960×600 floor.
+    const rows = async (): Promise<{ rows: number; height: number }> =>
+      page.evaluate(() => {
+        const controls = document.querySelector('[data-testid="toolbar-controls"]')!;
+        const tops = Array.from(controls.children, (e) =>
+          Math.round(e.getBoundingClientRect().top)
+        );
+        return {
+          rows: new Set(tops).size,
+          height: document.querySelector('[data-testid="toolbar"]')!.getBoundingClientRect().height,
+        };
+      });
+    for (const [width, height, expected] of [
+      [1440, 900, 1],
+      [960, 600, 2],
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0]?.setContentSize(size[0], size[1]),
+        [width, height] as const
+      );
+      await expect.poll(async () => (await rows()).rows, `${width}×${height}`).toBe(expected);
+      const idle = await rows();
+      await toggleMeasure(page);
+      await expect(page.locator('[data-testid="annotate-menu"]')).toHaveText('Measure ▾');
+      expect(await rows(), `${width}×${height}, measure armed`).toEqual(idle);
+      await toggleMeasure(page);
+    }
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 900);
+    });
+  });
+
   test('a row’s ✕ removes that one measurement', async () => {
-    await page.locator('[data-testid="measure-toggle"]').click();
+    await toggleMeasure(page);
     const placed = await page.evaluate(() =>
       window.__tetravox?.engine?.addMeasurement({
         kind: 'distance',
@@ -237,7 +304,7 @@ test.describe('the measurement panel (stand-in engine)', () => {
         }
     );
     expect(after.measurements).toEqual([]);
-    await page.locator('[data-testid="measure-toggle"]').click();
+    await toggleMeasure(page);
   });
 });
 
@@ -310,8 +377,8 @@ test.describe('measuring on ernie (real data)', () => {
 
   test('two clicks in a pane give a length in millimetres, and a third an angle', async () => {
     test.setTimeout(180_000);
-    await page.locator('[data-testid="measure-toggle"]').click();
-    await expect(page.locator('[data-testid="measure-toggle"]')).toHaveAttribute(
+    await toggleMeasure(page);
+    await expect(page.locator('[data-testid="annotate-menu"]')).toHaveAttribute(
       'aria-pressed',
       'true'
     );

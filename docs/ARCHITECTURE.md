@@ -455,6 +455,20 @@ export interface VolumeLayer extends LayerBase {
   precision: 'auto' | 'f32';                            // 'f32' forces R32F, guarded by caps.floatLinear
   iso3d?: VolumeIso3d;                                  // the volume's 3D SURFACE — additive, optional
   clearBackground?: VolumeClearBackground;              // Freeview's "Clear background" — additive; absent = off
+  slab?: VolumeSlab;                                    // 2026-12-12: thick-slab projection in slice panes; absent = one sample
+  raycast?: VolumeRaycast;                              // §7.3.1, the volume drawn as a volume in 3D — additive; absent = not drawn
+}
+
+export interface VolumeRaycast {
+  mode: 'mip' | 'composite';                            // maximum intensity projection | front-to-back accumulation
+  opacity?: VolumeRaycastOpacity;                       // 'composite' only; absent = defaultRaycastOpacity(raycastScale)
+  scale?: Scale;                                        // 2026-12-12: the render's own colour window; absent = the layer's scale
+}
+
+export interface VolumeRaycastOpacity {                 // §7.3.1's opacity ramp, physical units
+  lo: number;                                           // opacity 0 at and below
+  hi: number;                                           // opacity `max` at and above, linear between
+  max: number;                                          // 0..1, the opacity of ONE MILLIMETRE of material
 }
 
 export interface VolumeClearBackground {
@@ -462,9 +476,14 @@ export interface VolumeClearBackground {
   value?: number;                                       // physical units; absent = backgroundLevel(stats)
 }
 
+export interface VolumeSlab {
+  mode: 'max' | 'min' | 'mean';                         // MIP, MinIP, mean of the physical values
+  thicknessMm: number;                                  // centred on the plane; clamped by §7.3's tap cap
+}
+
 export interface VolumeIso3d {
   enabled: boolean;                                     // the "3D surface" switch
-  iso: number;                                          // scalar volumes only; default = the volume's p95
+  iso: number;                                          // scalar volumes only; default = iso3dSuggestedLevel (below)
   color: vec4;                                          // scalar volumes only
   opacity: number;                                      // the surfaces', not the slice's
   smooth: boolean;
@@ -624,19 +643,69 @@ Layers are ordered bottom→top and appear in every view unless a view's `layerV
 `layers/iso3d.ts`'s `derivedIsoLayers(layer, ds)` is a pure function from the volume layer to the
 `IsosurfaceLayer`s it implies; the engine reconciles one runtime per returned layer, keyed by the owning
 layer's id, and hands them to §7.2 through `DrawInput.ownedRuntimes`. They are **not** rows in
-`Scene.layers`, carry no row in §8's layer panel, and `collectPickItems` never reaches them. Re-running the
+`Scene.layers`, carry no row in §8's layer panel, and a click on one reports the owning volume layer (§7.2.3,
+2026-12-11). Re-running the
 derivation is what makes the surfaces follow `volumeIndex`, `visible`, `visibleLabels`, `selectedLabels` and
 `labelColors`, and drop with the layer. Only the `iso3d` block is persisted.
 
-* **Scalar volumes**: one surface at `iso`, in `color`. The default level is the volume's **p95** — a
-  `[min, max]` midpoint is an empty surface on a head volume, which is mostly background. The editor's
-  slider spans `Stats.histogramLo/Hi`.
+* **Scalar volumes**: one surface at `iso`, in `color`. The default level (2026-12-12; it was p95) is
+  `iso3dSuggestedLevel(stats)`, the object's outer boundary against its background, from `Stats` alone: on a CT
+  (minimum ≤ −500 HU) Otsu's split of the 256-bin histogram with bins centred below −1100 HU (scan-circle padding)
+  left out, at the middle of a run of tied splits; on anything else `p2 + 0.1·(p98 − p2)`, the robust-range
+  background threshold; on signed data (`p2 < −0.1·p98`) p95. On ernie's T1 it is 2034.68, a head surface of
+  5,073,460 triangles that spans the labelled head, where p95 (15991.17) was 3,012,296 triangles inside the white
+  matter `[MEAS]` (`tvx-geom` real-data test). A `[min, max]` midpoint is an empty surface on a head volume, which
+  is mostly background. A scene that names a level keeps it. The editor's slider spans `Stats.histogramLo/Hi`.
 * **Label volumes**: one surface **per visible-or-selected region** at `label − 0.5`, in that region's colour
   (`labelColors` first, then the dataset's `LabelTable`). Background id 0 never gets one; `iso` and `color`
   are unread. An empty `selectedLabels` is "no narrowing", not "nothing".
 * The surfaces draw in **3D panes only**: a slice pane already draws the volume, and a second,
   differently-thresholded cross-section over it is what §7.4's `contoursIn2D` is for.
 * **Not yet**: an isosurface has no clip plane — §7.2's iso draw disables clip distances.
+* **A level change keeps the last finished surface on screen until the next one lands** (2026-12-11). Each
+  surface runtime (`layers/iso.ts`) owns its `GpuStore` entries — the key starts
+  `${datasetId}|iso|${layerId}|` — holds **one** of them, and frees the rest when a new level lands. A level
+  that was already running when the slider moved on is shown as a step of the drag, unless the level asked for
+  is already on screen; latest-wins (§5 rule 6) keeps at most one build queued behind the running one. A
+  hidden region keeps its last surface, so showing it again is not a rebuild; turning the 3D surface off,
+  removing the layer and closing the dataset free every one. `iso3dStatus().pending` counts surfaces whose
+  level on screen is not the one asked for. Pinned by `layers/iso.test.ts` and
+  `test/e2e/volume-iso3d-stress.spec.ts` (a 200-step drag through ±∞, NaN and both ends of the range).
+* **A level the worker refuses is an answer** (2026-12-11). §6.3's triangle cap comes back as `unsupported`,
+  which does not poison the worker (§5 rule 8): the runtime reports it once through `reportError`, if it is
+  still the level asked for, keeps the last surface on screen, clears `pending`, and does not ask for that
+  level again until the level changes. A runtime whose worker is gone asks it nothing, so the progress row
+  cannot spin on a dead dataset.
+* **A volume's own surface is built coarser rather than refused** (2026-12-12). Its `marchingCubes` carries
+  `maxReduction: 8` (`ISO3D_MAX_REDUCTION`), so a level past §6.3's cap is built over the volume block-averaged
+  by the smallest factor that fits (`marching_cubes_fit`), in the same world space; at 8× a 512×512×282 CT has a
+  tenth of the cap's triangles at most, so an ordinary volume is never refused. `iso3dStatus` reports the factor
+  of the surface on screen as `reduction` and a refusal as `refused`; §8 shows both inline under the Surface's
+  controls, and an owned surface's refusal is **not** a toast. A standalone `IsosurfaceLayer` is not coarsened
+  and still refuses (a fallback with no editor to say so is a surface that silently means something else).
+* **A pane that hides a volume hides its surfaces** (2026-12-12). §7.2 draws a volume's owned runtimes only where
+  the volume itself is `visibleIn` the view — a Compare pane, a 3D view's `layerVisibility`, a `layerThumbnail` of
+  another layer.
+
+**`VolumeLayer.raycast` — the volume itself in the 3D pane** (2026-12-12). Present, a 3D pane raycasts the
+volume's box (§7.3.1); absent, nothing is raycast, which is every scene written before the field. `mode: 'mip'`
+draws, per pixel, the largest value along the ray that passes the layer's own gate, coloured through the
+layer's own LUT — so the 3D picture reads in the same colours, window and threshold as the slices. It sits
+beside `iso3d` and `showIn3D`, not instead of them: all three may be on at once. **Scalar volumes only**: a
+label volume, an RGB volume and tensor glyphs ignore the field, and §8 does not offer the control for them
+(`layers/volume.ts#raycastSupported`). Plain JSON, so §4.6 saves it and a job's `set` patch writes it:
+`{ "type": "set", "layer": "T1.nii.gz", "patch": { "raycast": { "mode": "mip" } } }`. `mode: 'composite'`
+(2026-12-12) accumulates front to back instead: colour from the same LUT, opacity from `opacity` — a ramp of
+its own, **not** the LUT's alpha, so the window can be tuned for the slices without making the volume fog.
+`max` is per millimetre, so the picture does not change with the step. Absent `opacity` is
+`render/raycast-math.ts#defaultRaycastOpacity(scale)`: from a quarter of the way up the window to its top
+(`lo`/`hi` for a linear scale, `min`/`max` for heat), at 0.1 per mm — computed at draw time, so it follows the
+window until the user edits the ramp. `opacity` is ignored under `'mip'`, and kept, so switching back to
+composite keeps the user's ramp. `scale` (2026-12-12) is the render's **own colour window**, in either mode: the
+LUT the rays read is baked from it instead of the layer's `scale`, and the default ramp follows it
+(`render/raycast-math.ts#raycastScale`), so the slices can show a brain window while the 3D pane shows bone.
+Absent, the render colours through the layer's `scale` — the previous picture, and every scene written before
+the field. The colormap, threshold gate and `clearBackground` stay the layer's.
 
 **R5's four per-region edits are layer state, and that is what makes them persist.** §4.6 does not serialise
 a `LabelTable` — it is re-derived from the dataset and its LUT on load — so an edited colour written into the
@@ -732,6 +801,18 @@ deleting the second of twelve contacts renumbers ten of them, so a selection or 
 afterwards names the wrong electrode. `id` is the identity a tool selects by and survives an insertion, a
 deletion, and a wholesale `points` replacement.
 
+**`VolumeLayer.slab` — a thick slab instead of a plane, in the slice panes** (2026-12-12). A scalar volume
+can show each 2D pane as the maximum (MIP: vessels, electrode shafts), minimum (MinIP: veins, airways) or
+mean (noise) of its **physical** values along the plane normal over `thicknessMm`, centred on the plane. The
+projected value is what `scale`, `threshold` and `clearBackground` then see. Absent is the single-sample
+slice and the plain slice program, so no existing scene or §11 golden changes. Label volumes, tensor glyphs
+and RGB volumes ignore it, because a maximum of label ids or of packed colours names nothing. A `showIn3D`
+plane is drawn by the same program with that plane's normal, so it shows **the same slab image** as the pane
+it mirrors: two different pictures of one plane, depending on the pane, would be the less defensible choice.
+§7.3 has the taps and the cap. **The probe still reads the centre voxel**: §8's readout says so beside the
+value instead of reporting a projected number the info panel cannot reproduce from the retained array.
+Plain JSON, saved with the scene and settable by a `--job` `set` patch like any other layer field.
+
 ### 4.5 Views, layout, scene
 
 ```ts
@@ -744,9 +825,15 @@ export interface SliceView {
                                                  //   up ← normalize(up − (up·n)n); rejected if |up × n| < 1e-4
   camera: { center: vec2; mmPerPx: number };     // in-plane pan/zoom, relative to the SCENE BOUNDS centre
   layerVisibility?: Record<LayerId, boolean>;
+  cursor?: vec3;                                 // 2026-12-12: present = UNLINKED, the pane's own point
+  layerDisplay?: Record<LayerId, VolumeDisplayOverride>;   // 2026-12-12: a volume's look in this pane only
 }
-// The plane is DERIVED, never stored: plane = { normal, offset: -dot(normal, scene.cursor) }.
-// One source of truth (the cursor) ⇒ cursor sync is identical for canonical and oblique views.
+export interface VolumeDisplayOverride {         // each field present replaces the layer's, in that pane
+  scale?: Scale; colormap?: ColormapName | string; slab?: VolumeSlab;
+  opacity?: number;                              // 2026-12-12: a volume added on top, in that pane only
+}
+// The plane is DERIVED, never stored as a plane: plane = { normal, offset: -dot(normal, p) },
+// p = paneCursor(view, scene.cursor) = view.cursor ?? scene.cursor. Absent everywhere = one point.
 
 export interface Camera3D {
   target: vec3; distance: number; rotation: quat;
@@ -759,13 +846,15 @@ export type View = SliceView | View3D;
 
 export type LayoutKind = '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only'
                       | '1+3'          // 3D large on the left, the three slices stacked at 2/3 : 1/3
-                      | '3d+1';        // the 3D pane and one slice, side by side
+                      | '3d+1'         // the 3D pane and one slice, side by side
+                      | 'compare';     // two of `Scene.compare`, side by side (2026-12-12)
 export interface Layout { kind: LayoutKind; cells: ViewId[] }
 
 export interface Annotations {
   orientationLabels: boolean; cornerInfo: boolean; conventionBadge: true;   // badge is not optional
   scaleBar: boolean; colorbars: boolean; crosshair: boolean;
   orientationCube: boolean;      // the 3D pane's clickable A/P/L/R/S/I cube
+  marks?: boolean;               // 2026-12-12: false hides every mark and measurement; absent = shown
 }
 
 export interface QualityLevel {
@@ -805,7 +894,22 @@ export interface Scene {
   transparency: { mode: 'twoPhase' | 'sorted' | 'peel'; peelLayers?: number };
   quality: QualityLevel;
   measurements: Measurement[];                      // §7.5's measure tool
+  compare?: SliceView[];                            // 'compare' panes; absent until first chosen
+  marks: Mark[];                                    // §7.5's arrow / pen / lasso (2026-12-12)
 }
+
+/** An annotation drawn in a 2D pane (2026-12-12). World RAS mm; every point on the plane of `normal`. */
+export interface Mark {
+  id: MarkId;
+  kind: 'arrow' | 'pen' | 'lasso';
+  points: vec3[];                                   // arrow: [tail, head]; pen: open; lasso: closed
+  normal: vec3;                                     // unit normal of the plane it was drawn on
+  text?: string;                                    // an arrow's label, in the overlay font's charset
+  viewId?: ViewId;
+}
+
+/** One mark or measurement, by id: what a click selects and `Delete` removes (2026-12-12). */
+export interface AnnotationRef { kind: 'mark' | 'measurement'; id: MarkId | MeasurementId }
 ```
 
 **A measurement is scene state.** Not a layer: it has no dataset, nothing colours it, and nothing about it
@@ -815,6 +919,20 @@ must persist through save/load. So it is a field on `Scene`, serialised by §4.6
 millimetres**: a 2D click becomes one through `paneToWorld` (the pointer ray ∩ that pane's derived plane), a
 3D click through §7.2.3's `pick`. A screen-space measurement scaled by `mmPerPx` would be right only for a
 point that happens to lie on the plane it was clicked in, and silently wrong for every 3D pick.
+
+**A mark is scene state for the same reasons** (2026-12-12): an arrow with a label, a freehand pen stroke, or a
+closed lasso, drawn by dragging in a 2D pane (§7.5) and named `marks` because `annotations` is the chrome
+toggles. Its points are world RAS mm on the plane of the pane it was drawn in, and it keeps that plane's
+`normal`, so a 2D pane draws it only when its own plane is that plane (normals parallel, every point within
+`MEASURE_SLAB_MM`) and a lasso's area is the shoelace sum in that plane's own 2D coordinates
+(`derived/marks.ts`). It is a vector outline only: a lasso never makes a voxel mask.
+
+**`Annotations.marks: false` hides every mark and measurement** (2026-12-12) in every pane, the 3D one included,
+and in `screenshot`, which keeps the flag through its `include` override, so a capture matches the screen. It is
+a view toggle: nothing is deleted, a hidden annotation answers no `annotationAt`, and a draft being drawn is still
+drawn. It lives in `Annotations` because it is the same kind of thing as `crosshair` — what the panes show — and
+so it is saved with the scene like them; absent is shown, so every scene saved before it opens as it was, and an
+older build ignores the key and shows them.
 
 `Scene` is the **runtime** graph: it holds TypedArrays, GPU handles and worker handles, and is *not*
 JSON-serialisable. GL objects live in an engine-private map keyed by `DatasetId`, declared in
@@ -838,9 +956,57 @@ cursor as the in-plane origin, setting the cursor moves the **image** under a cr
 centre — the behaviour R3 forbids, and what made left-click-to-set-cursor impossible to write, because the
 point the user clicked slid away from the pointer as the click landed. With a cursor-independent anchor,
 `center` is a pure pan, the crosshair is drawn where the cursor projects, and a left-drag leaves every
-non-crosshair pixel byte-identical. The anchor is **derived, never stored** — the centre of `Scene`'s dataset
+non-crosshair pixel byte-identical (a 3D pick is the one cursor move that may also pan, and only a pane the cursor left, §7.5, 2026-12-12). The anchor is **derived, never stored** — the centre of `Scene`'s dataset
 bounds — so it changes only when a dataset is added or removed. `resetView` sets `center = [0, 0]`, framing
-the **data**. The along-normal component of the plane is still the cursor's alone.
+the **data**. The along-normal component of the plane is still the pane's point's alone (`paneCursor`, below).
+
+**A slice pane is linked or unlinked** (2026-12-12). Linked — `SliceView.cursor` absent, the default and
+everything a scene saved before this field holds — the pane cuts through `scene.cursor`, exactly as every pane did
+before. Unlinked, it cuts through its own point `cursor` (world RAS mm): its plane, its crosshair, its corner info
+and every 2D hit test come from that point, a click, wheel step, arrow, PgUp/PgDn, plane-from-3-points or typed
+coordinate made **in that pane** moves only it (`Engine.setView(id, { cursor })`, emitting `paneCursor`), and a
+cursor move from anywhere else — another pane, a 3D click, a job, an extension's `setCursor` — leaves it where it
+is, including the §7.5 out-of-frame pan. `setView(id, { cursor: undefined })` links it again and removes the key,
+so it snaps back to the shared slice. Unlinking at the shared cursor moves nothing. **One helper decides the
+point**: `paneCursor(view, scene.cursor)` (`view/geometry.ts`), and the renderer hands an unlinked pane a frame
+whose `scene.cursor` is its own point (`render/renderer.ts`'s `paneInput`, for both the draw and the pick), so no
+pass knows panes can be unlinked. `scene.cursor` itself stays the one shared point: the 3D pane, its crosshair and
+its `showSlicePlanes` / `showIn3D` planes, measurements' and marks' jump-to, the point tool's host jump, the
+probe's `cursor` event and every extension read it and nothing else. The 3D planes following the shared cursor
+only is deliberate: a plane per unlinked pane would put a plane in the 3D view that the pane beside it may not be
+showing a moment later, and the simplest picture to explain is "3D shows the linked slices". An **older build**
+reads the field through `remapViews`' spread and ignores it — every pane opens linked — and re-saving from it keeps
+the key, so the newer build reopens the pane unlinked where it was. A malformed point in a file opens linked.
+
+**A pane can show a volume in its own look** (2026-12-12). `SliceView.layerDisplay[layerId]` names the window
+(`scale`), `colormap` and thick `slab` that volume layer is drawn with **in that pane only** — the same CT as Bone
+on the left and Soft tissue on the right. Each field present replaces the layer's for that pane's draw, colour bar
+and pick; an absent field, an absent entry and an absent map are the layer's own look, so every scene saved before
+the field draws exactly as before. The three fields are the display a reader compares side by side; threshold,
+interpolation, clear-background and the label fields stay the layer's, because they say which voxels exist or how
+the data is sampled, not how it looks. **`opacity`** (2026-12-12) is the fourth: §8's Compare adds a volume on top
+of another in one pane (fusion), and how strongly it covers the one below is that pane's choice — the same CT at
+40 % over the MRI on the left and alone on the right. A label, tensor or RGB volume ignores the entry, as it ignores
+those fields on the layer. **One substitution decides it**: `paneLayers(view, scene.layers)` (`view/geometry.ts`),
+which the renderer applies in the same `paneInput` that hands an unlinked pane its point, and `collectDrawItems` /
+`collectPickItems` take a volume item's layer from that substituted list — so the slice pass, the slab, the colour
+bar and the pick's discards all see the pane's look and no pass knows panes can have one. Values never change: the
+probe, the info panel and a pick's `value` read the dataset. A right-drag (§7.5) in a pane whose look has a
+`scale` re-windows that look (`setView`), not the layer — the picture under the pointer is the one that changes.
+`setView(id, { layerDisplay: undefined })` removes the key. The layer panel keeps editing the layer's own look.
+An **older build** reads the key through `remapViews`' spread, ignores it — every pane shows the layer's own look —
+and keeps it on re-save.
+
+**Compare's panes are not slices** (2026-12-12). The `'compare'` layout shows two independent slice views,
+`compare-a` (left) and `compare-b` (right), each with its own `mode`, camera and `layerVisibility` — so the left
+can be a sagittal CT and the right a coronal MRI. They live in `Scene.compare`, never in `slices`: the app builds
+2×2 and 1+3 from the first three of `slices` by mode, the 3D view draws a plane per entry of `slices`, and a
+build predating Compare reads `slices` as it always did — a fourth entry there would push a canonical pane out of
+2×2, add a plane to every 3D view and reach older builds. `Engine.setLayout` with kind `'compare'` creates a pane
+its cells name that does not exist yet (the first cell sagittal, the second coronal, each with the camera of the
+canonical pane of that mode); the panes then persist through other layouts, as `slices` do. They share
+`scene.cursor` with every other pane unless unlinked (above); a pane's `layerVisibility` hides a layer from its draw **and its pick**
+(§7.2.3). `Engine.views`, `setView`, `resetView` and every per-view member see them like any slice view.
 
 ### 4.6 ViewSpec — the persisted form (`*.tetravox.json`)
 
@@ -875,8 +1041,10 @@ export interface ViewSpec {
   transparency: Scene['transparency'];
   theme?: 'system' | 'light' | 'dark';   // v2, optional — the app's, not the engine's
   measurements?: Measurement[];          // v2, optional: absent = NONE, never "keep what the live scene had"
+  marks?: Mark[];                        // 2026-12-12, optional: absent = NONE; written only when non-empty
   extensions?: Record<string, { module: string; version: number;   // §13 module blocks, optional, absent = NONE.
                                 moduleVersion: string; data: unknown }>;  // written by the APP, like `theme`
+  compare?: { panes: SliceView[]; active: boolean };   // 2026-12-12: `Scene.compare`; absent = no panes
 }
 ```
 
@@ -890,6 +1058,12 @@ points layer's `labels` and `lineSegments` are re-derived from the parsed `.geo`
 `lineSegments` is a `Float32Array`, which `JSON.stringify` turns into `{"0":…}`, so persisting it would write
 megabytes that restore garbage. Everything the *user* chose about a points layer is persisted. `measurements`
 is the opposite case: it is plain JSON, there is nothing to re-derive it from, and it is written as-is.
+
+**`marks` (2026-12-12)** is plain JSON like `measurements`, with two differences. `serialize()` leaves the key
+out when there are none, so a scene without marks saves byte-for-byte as before. And `applyViewSpec` reads it
+through `readMarks`, which drops any entry that is not well formed (unknown kind, too few points, a non-finite
+coordinate, no normal), because a file is untrusted and one bad entry must not cost the load. An older build
+ignores the key: the scene opens without its marks, and re-saving from that build drops them.
 
 **Per-layer fields ride the spread, and that is a guarantee, not an accident** (2026-08-30). `serializableLayer`
 is `{ ...layer }` minus the two derived points fields and plus the JSON forms of `threshold` /
@@ -932,6 +1106,27 @@ ids, and only then attaches a layer naming the result, so a scene with a tractog
 reopens to the same picture. The budget and seed reproduce the same subset of streamlines, because selection is a
 pure function of them (§6.3.1). A sample whose source is missing is reported in the load's failure list, and the
 rest of the scene still opens. A build predating this field reports the dataset as failed and loads the others.
+
+**`compare` — the Compare panes, and a `layout` every build can show** (2026-12-12). `panes` is
+`Scene.compare` with its `layerVisibility` remapped on load like any view's; `active` says the scene was saved
+in the `'compare'` layout. While it is, `layout` is written as the canonical `'2x2'` (the three `slices` and
+`view3d`), and `applyViewSpec` restores `{ kind: 'compare', cells: panes' ids }` from `compare` instead. The
+reason is the older build: one predating Compare has no grid for an unknown `LayoutKind` (the app's
+`layoutGrid` returns nothing and the window fails to render), so it is given a 2×2 it can show and ignores
+`compare`, which it also drops if it re-saves the file. A file without `compare` opens exactly as before and
+leaves no panes behind (`roundtrip`: `serialize.test.ts`, `test/e2e/compare.spec.ts`).
+
+**`SliceView.layerDisplay` — a pane's own look of a volume** (2026-12-12, §4.5). Written on the pane in
+`slices` or `compare.panes` only while it holds one, so a scene without looks saves byte for byte as before; read
+back through `remapViews`, which remaps its layer ids like `layerVisibility`'s, drops an entry naming no restored
+layer, and keeps only the well-formed fields of each look (a linear or heat `scale` of finite numbers, a string
+`colormap`, a `slab` of a known mode and positive finite thickness, an `opacity` in 0..1) — a file is untrusted, and a bad look costs that
+look, never the load. An older build ignores it and keeps it on re-save (§4.5).
+
+**`SliceView.cursor` — an unlinked pane's own point** (2026-12-12, §4.5). Written on the pane in `slices` or
+`compare.panes` only while it is unlinked, so an all-linked scene saves byte for byte as before; read back
+through `remapViews`, which drops a point that is not three finite numbers rather than fail the load. An older
+build ignores it and keeps it on re-save (§4.5).
 
 **`fingerprint` — `tvxfp1`, normative.** The producer is `tvx_core::fingerprint` (§6.0), called by
 `load_volume` / `load_mesh` over the bytes the loader was handed and **before** the parser frees them (§5
@@ -1007,6 +1202,7 @@ export interface PickResult {
   elementId: number;                            // Gmsh element number (§6.2), plane index for slice quads, or
                                                 //   a held streamline's index for tracts (§7.4.1)
   elementKind: 'tri' | 'tet' | 'slice' | 'streamline';   // 'slice'/'streamline' from the layer kind; else bit 24
+                                                //   — a volume layer's own iso3d surface is 'tri', elementId 0
   world: vec3; depth: number;
 }
 export interface ProbeRow {
@@ -1059,6 +1255,9 @@ export interface EngineEvents {
   datasets: Dataset[];
   measurements: Measurement[];
   pointTool: PointToolEvent;                     // §13's point tool did something (2026-08-30)
+  marks: Mark[];                                 // 2026-12-12: Scene.marks changed
+  arrowLabel: { viewId: ViewId; x: number; y: number } | null;   // an arrow waits for its label at its tail
+                                                 //   (CSS px from the canvas top-left); null once done
   progress: LoadProgress;
   frame: { viewId: ViewId; cpuMs: number; gpuMs?: number; quality: QualityLevel['name'] };
   quality: QualityLevel;
@@ -1132,6 +1331,13 @@ export interface Engine {
   removeMeasurement(id: MeasurementId): void;
   cancelMeasurement(): void;                    // Esc — drops the gesture, keeps what is placed
 
+  setMarkTool(kind: Mark['kind'] | null): void; // 2026-12-12: arrow / pen / lasso; a 2D drag draws it.
+  markTool(): Mark['kind'] | null;              //   Arming displaces measure + point tool; null disarms
+  addMark(spec: NewMark): Mark;                 //   only a mark tool. The engine assigns the id.
+  removeMark(id: MarkId): void;
+  cancelMark(): void;                           // Esc — drops the stroke, or the arrow awaiting its label
+  commitArrow(text: string): Mark | null;       // the arrow awaiting its label, with `text` ('' = none)
+
   setPointTool(spec: PointToolSpec | null): void;   // §13; arming disarms measure mode and vice versa,
                                                 //   materialises `p<index>` ids, and null clears + emits 'cleared'
   pointTool(): PointToolSpec | null;
@@ -1148,7 +1354,9 @@ export interface Engine {
                                                 //   Scene: a theme belongs to the window, so §4.6 never
                                                 //   serialises one. Defaults are DEFAULT_OVERLAY_THEME.
   heapBytes(id: DatasetId): number | undefined; // from that dataset's last Res (§6.5.2)
-  iso3dStatus(layerId: LayerId): { pending: number; total: number };   // {0,0} when the layer owns none
+  iso3dStatus(layerId: LayerId): Iso3dStatus;   // {pending, total}, {0,0} when the layer owns none; appended
+                                                //   2026-12-12: reduction? (the factor of a coarsened surface
+                                                //   on screen) and refused? (why the level has none), §4.4
 
   requestRender(viewId?: ViewId): void;
   renderNow(): void;                            // draw synchronously — §11 readback, screenshot path
@@ -1161,6 +1369,14 @@ export interface Engine {
 
   on<E extends keyof EngineEvents>(e: E, cb: (p: EngineEvents[E]) => void): () => void;
   destroy(): void;
+
+  setSliceMode(viewId: ViewId, mode: SliceMode): void;   // 2026-12-12: a 2D pane on a preset normal/up
+  layerThumbnail(layerId: LayerId, opts?: { width?: number; height?: number;
+                                            display?: VolumeDisplayOverride }): Promise<Blob | null>;
+                                                //   2026-12-12: one layer alone, PNG, default 96×64 device px
+  frameLayer(viewId: ViewId, layerId: LayerId): void;          // 2026-12-12: fit a slice pane to one layer
+  annotationAt(x: number, y: number): AnnotationRef | null;   // 2026-12-12: canvas CSS px, top-left
+  setAnnotationSelection(ref: AnnotationRef | null): void;    // 2026-12-12: drawn in OverlayTheme.select
 }
 
 export function create(canvas: HTMLCanvasElement, opts?: EngineOptions): Engine;
@@ -1190,6 +1406,55 @@ pixels in, `{ viewId, is3D, x, y, width, height }` pane-local device pixels out,
 not a second implementation of §4.5's viewport arithmetic. Without it an embedded host must guess the active
 pane, which is wrong in every layout with more than one. The rings the tool shows are `DrawInput.pointSelection`/`pointHot` (§7.2), which are *not* on this
 facade: a ring is not something the UI does.
+
+**`paneCursor` and `SliceView.cursor` are §4.5's pane link** (2026-12-12). There is no link member: `setView(id,
+{ cursor: p })` unlinks a slice pane at `p` (or moves an unlinked one), `setView(id, { cursor: undefined })`
+links it, and the `paneCursor` event says so, `{ viewId, world | null }`, because the pointer layer moves an
+unlinked pane's point inside the engine and the app's coordinate bar reads it. `stepCursor`, `nudgeCursor`,
+`setCursorFromScreen` and `pick` act on the pane's own point; `setCursor` and `setCursorFromPick` act on the
+shared one, as before.
+
+**`setSliceMode` and `layerThumbnail` are §8's Compare layout** (2026-12-12). `setSliceMode` was already on
+the concrete engine (§7.5's way back from oblique); a Compare pane's orientation picker needs it, and the preset
+`{normal, up}` is engine geometry the app may not re-derive. `layerThumbnail` draws one layer **alone**, with no
+chrome: a volume cut axially through the centre of what it draws, any other kind in the 3D view. **Since
+2026-12-12 both are framed on what the layer shows** (`view/frame.ts`): a volume on its voxels above the background
+plateau `clearBackground` uses (the whole volume when it has none), a point set on its points and labels (a Gmsh
+electrode net has no triangles, so its dataset box was empty and its points fell outside the frame — the black
+"Planned sites" card), anything else on its dataset; the slice is fitted to that box's in-plane extent and the 3D
+camera to its extent as seen from the camera, not to the corner-to-corner diagonal. A volume is drawn at 4× per
+side and box-averaged down, so a noisy scan minified onto a card shows its local mean rather than one sample per
+card pixel (a bone-kernel CT under an 80 HU window read as white speckle). A thumbnail carries no RAD/NEU badge and
+no marks, measurements or rings: §8's chrome is required on panes, and a thumbnail is a picture of a layer, not a
+pane. A thumbnail draws its layer **even with the layer's eye off, and at opacity 1** (2026-12-12): the card
+identifies the layer rather than previewing a blend — a head mesh at 0.35 over the card's black was a dim blob —
+and §8's drop shows a hidden layer, so its card must show what the drop will. A look's own `display.opacity` is
+still drawn. The override is swapped in and the
+original layer object restored inside the shot, with no `layers` event, so the strip sees no change. It reuses `screenshot`'s technique — the drawing buffer is resized to the requested size, the frame
+drawn and read, and every override (layout, cursor, annotations, the view's camera and `layerVisibility`)
+restored inside one task, so the panes on screen never show it — and it re-draws while that draw started
+worker requests, so the image is the settled one. It is not live: the app asks for one per layer while in
+Compare, and again when the layer object changes (§8). `null` for an unknown layer. `display` (2026-12-12) draws
+a volume in that §4.5 per-pane look, set on the shot's view for the shot only, so the strip can show a preset as
+it will look; absent is the layer's own look.
+
+**`frameLayer`** (2026-12-12) is §8's Compare drop: the slice pane's camera fits that same box in its own plane,
+centred on it, `mmPerPx` clamped to §7.5's range and remembered as the pane's fit; the orientation is untouched.
+The pane's point — its own when unlinked, the shared cursor when linked — moves to the box centre **only when it
+lies outside the box**, so a crosshair inside the scan stays where the user put it and a pane is never framed on a
+scan whose slice it cannot show. Moving the shared cursor moves every linked pane, which is what linked means.
+**`annotationAt` / `setAnnotationSelection`** (2026-12-12) are §7.5's annotation selection: the hit test is the
+draw's own placement (`placeOnPane` in `render/passes/overlay.ts`), within `ANNOTATION_HIT_CSS_PX` = 6 CSS px of a
+drawn segment, nearest wins, and the selection is frame state (never `Scene`) drawn in `OverlayTheme.select`;
+an id that no longer exists draws nothing. The host owns which one is selected and what `Delete` does.
+
+**The mark members (2026-12-12) are measure mode's shape plus one hand-off.** The engine owns the tool and turns
+the drag into world points; the label of an arrow is typed into a DOM field the **app** owns, because the
+engine draws nothing outside the canvas. So a finished arrow drag is not yet a mark: the engine keeps it as a
+draft, emits `arrowLabel` with where its tail is on the canvas, and the host answers with `commitArrow(text)`
+or `cancelMark()`. `addMark` is the programmatic twin, as `addMeasurement` is. The `marks` event is its own for
+`measurements`' reason, and a `PointToolEvent.reason` of `'mark'` says an annotation tool displaced the point
+tool.
 
 `attachFsaverage` composes three §6.5 ops — `vertices` on the fsaverage sphere, `sphereMap` on the subject's,
 `vertices` on the fsaverage surface — and caches all three, so a second surface of the same hemisphere costs
@@ -1929,6 +2194,10 @@ pub fn marching_cubes_label(vol: &Volume, vol_index: usize, label: f32, smooth: 
                             p: &mut dyn ProgressSink) -> Result<SurfaceBuffers>;
 pub fn marching_tets(mesh: &Mesh, node_field: &[f32], iso: f32, mask: Option<&BitMask>,
                      p: &mut dyn ProgressSink) -> Result<SurfaceBuffers>;
+/// 2026-12-12: `marching_cubes`, or past the cap the same level over the frame block-averaged by the smallest
+/// factor in 2..=max_reduction that fits; returns the factor (1 = full resolution, identical to marching_cubes).
+pub fn marching_cubes_fit(vol: &Volume, vol_index: usize, iso: f32, smooth: bool, max_reduction: usize,
+                          p: &mut dyn ProgressSink) -> Result<(SurfaceBuffers, usize)>;
 pub fn surface_contours(mesh: &Mesh, plane: &Plane, mask: Option<&BitMask>) -> Result<Vec<f32>>;
 pub fn labeled_surface_contours(mesh: &Mesh, plane: &Plane, mask: Option<&BitMask>,
                                  labels: &[f32]) -> Result<(Vec<f32>, Vec<u32>)>;
@@ -1946,12 +2215,13 @@ Rules:
 
 * **Default 3D representation of a mesh that has surface elements is its own tagged triangles.** SimNIBS
   invariant: the stored tris are exactly the exterior ∪ inter-tissue-interface face set — verified 0 missing
-  / 0 extra on `ernie.msh` (128,614 + 1,048,599 = 1,177,213) and `ernie-seeg.msh` (202,318 + 2,427,261 =
-  2,629,579). This is a **real-data test**, so a mesh violating it fails loudly instead of rendering a hole.
+  / 0 extra on `ernie.msh` (112,064 + 1,001,823 = 1,113,887 on the reference dataset since 2026-12-12;
+  128,614 + 1,048,599 = 1,177,213 on the earlier one) and `ernie-seeg.msh` (202,318 + 2,427,261 =
+  2,629,579, earlier dataset only). This is a **real-data test**, so a mesh violating it fails loudly instead of rendering a hole.
   Deriving the same surfaces from tets yields 2,225,812 faces — every interface twice. `tag_surfaces`
   therefore takes **no topology** and does no geometry work beyond grouping and normals.
-* `extract_boundary` serves (a) tri-less tet meshes — `grey_Thalamus_TI.msh` has 1,340,029 tets and **0
-  tris**, and renders empty without it — and (b) post-isolation / post-clip boundaries. With `topo = None` it
+* `extract_boundary` serves (a) tri-less tet meshes — the leadfield `ernie_ROI.msh` has 1,843,516 tets and
+  **0 tris** (as `grey_Thalamus_TI.msh` did before 2026-12-12), and renders empty without it — and (b) post-isolation / post-clip boundaries. With `topo = None` it
   does a one-shot sort of the 4·N canonical face keys, keeps singletons and tag-differing pairs, and **drops
   the key buffer before returning**.
 * **Unique faces without a packed key.** Counting sort on the face's *minimum vertex* into an `n_nodes + 1`
@@ -2005,6 +2275,29 @@ Rules:
   while the angular term at the ~0.003 chord separating true neighbours is ~9e-4 — three orders of magnitude
   of noise over the signal. Raw and normalised disagree on **every** sampled ernie vertex. The real-data test
   asserts both, so a regression that drops the normalisation lands on the values it names as wrong.
+* **`marching_cubes` / `marching_cubes_label` / `marching_tets` stop at 2²⁴ triangles** (2026-12-11) and
+  return `Error::Unsupported`, never a partial surface and never a trap. A CT marched near air or water is
+  scanner noise in every cell — 91 M triangles at −1000 HU on the reference CT `[MEAS]` — and growing a soup
+  that size overflowed wasm32's 2 GiB per-allocation limit (`capacity_overflow`), trapping the worker and
+  failing its dataset. 2²⁴ keeps one surface near 0.5 GB and still builds the same CT's skin (12.6 M at
+  −400 HU).
+* **`marching_cubes` welds through the edge, not a key sort** (2026-12-11). The vertex on a cut edge is
+  remembered by the edge's lower voxel and one of seven directions (each Freudenthal tet is a corner chain
+  `0 ⊂ a ⊂ b ⊂ 7`) for the two z-planes a row of cells touches, so a weld is one array read and output is
+  written straight into the payload's arrays — no triangle soup, no key array, no sort. Triangles, their
+  order, every position and normal are bit-identical to the soup-and-sort weld; welded vertices are numbered
+  in first-use order instead of key order. The unsmoothed surface is byte-identical.
+* **`marching_cubes_fit` chooses its factor by counting, never by building and failing** (2026-12-12). The count
+  reads the same comparison flags the build does and adds each crossed cell's triangles from a 256-entry table
+  (a Freudenthal tet with 1 or 3 corners `>= iso` is one triangle, with 2 it is two), stopping as soon as it passes
+  the cap: no positions, no allocation past two planes. Past the cap, the frame is averaged over `f`×`f`×`f`
+  blocks of finite physical samples (a block with none stays non-finite) for `f = 2, 3, …`, and the first whose
+  count fits is built. Trailing voxels that do not fill a block are dropped, so the reduced voxel `(I, J, K)` is
+  the exact mean of a full block and its affine is `A · diag(f)` with the translation moved to the block's centre,
+  `t + A · ((f−1)/2)·(1, 1, 1)`: the reduced surface is in the same world space (a sphere's reduced vertices are
+  within one reduced voxel of the analytic radius, `march::tests`). Averaging, not striding, because it suppresses
+  the noise that made the full count explode and keeps a thin bright structure that a stride could step over.
+  A reduced surface's `owner_elm` numbers the reduced grid's cells.
 * **Determinism.** Geometry outputs are byte-identical across native and wasm builds; they use only
   `+ − × ÷ sqrt` and integer ops. Any function using a transcendental is marked `#[doc(hidden)] //
   non-portable` and excluded from cross-build golden tests. No `HashMap` iteration order appears in any
@@ -2193,7 +2486,11 @@ returns with no chunk after 64 MiB, so other ops run within a chunk's time.
 // `{ fields: MeshFieldMeta[]; labelTables?: Record<name, LabelEntryT[]> }`, never the whole meta.
 #[wasm_bindgen] pub fn mesh_attach_field(handle: u32, bytes: Vec<u8>, name: &str) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn volume_marching_cubes(handle: u32, vol_index: u32, iso: f32, smooth: bool,
-                                             on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
+                                             on_progress: &js_sys::Function,
+                                             max_reduction: Option<u32>)   // trailing: 2026-12-12
+                                             -> Result<JsValue, JsValue>;
+// max_reduction absent: §6.3's marching_cubes, refused past the cap. Present: marching_cubes_fit, and the
+// SurfacePayload carries `reduction` when the factor is more than 1.
 #[wasm_bindgen] pub fn volume_marching_cubes_label(handle: u32, vol_index: u32, label: f32, smooth: bool,
                                                    on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_marching_tets(handle: u32, source: &str, name: &str, component: &str,
@@ -2390,7 +2687,8 @@ export interface SurfacePayload { variant: SurfaceVariant;
   indices?: Uint32Array; nodeIndex?: Uint32Array;    // indexed only
   corner?: Uint8Array;                               // deindexed only: 0|1|2
   ownerElm: Uint32Array; faceTag: Int32Array; edgeMask?: Uint8Array;   // 1/triangle
-  perTag: { tag; first; count: number }[]; orient; bounds }
+  perTag: { tag; first; count: number }[]; orient; bounds;
+  reduction?: number }                               // 2026-12-12: marchingCubes with maxReduction, factor > 1
 
 export type CutResult =
   | { mode: 'buffers';  cuts: CutPayload[] }
@@ -2457,7 +2755,7 @@ Every op runs on its dataset's worker. `handle` is that worker's single dataset 
 | `field` | `{ handle; source; name; component }` | `{ values: Float32Array; stats; n; partial }` | **ordering is part of the contract.** `node` ⇒ one value per INTERNAL node index. `elm` ⇒ `[tris…, tets…]` in the **file's element order**, so row `i` is the file's `i`-th element and, when `identityElementNumbers`, its Gmsh number is `i + 1` — which is what makes `ownerElm`/`ownerTet` a usable key. The tet block is **un-permuted** on the way out |
 | `elmToNode` | `{ handle; direction: 'elmToNode' \| 'nodeToElm'; name }` | `{ name; values; stats }` | `nodeToElm` uses `field`'s element order |
 | `locate` | `{ handle; world }` | `{ hit: ProbeHitT \| null }` | one round trip; `elementId` is always a Gmsh element number. Latest-wins on its own key |
-| `marchingCubes` | `{ handle; volumeIndex; iso; smooth }` | `SurfacePayload` | |
+| `marchingCubes` | `{ handle; volumeIndex; iso; smooth; maxReduction? }` | `SurfacePayload` | `maxReduction` appended 2026-12-12: absent refuses past §6.3's cap as before; present builds over a block-averaged grid (§6.3 `marching_cubes_fit`) |
 | `marchingCubesLabel` | `{ handle; volumeIndex; label; smooth }` | `SurfacePayload` | §4.4's `VolumeLayer.iso3d` on a label volume |
 | `marchingTets` | `{ handle; source; name; component; iso; maskId? }` | `SurfacePayload` | |
 | `contours` | `{ handle; plane: PlaneT; maskId?; annotation?; field?: { name; component } }` | `{ segments: Float32Array; labels?; values?: Float32Array }` | 6 floats per segment; `values` contains two interpolated node-field values per segment, in endpoint order, for the scalar-coloured outline — present only when `field` was asked for. **Stored triangles only.** A tri-less tet mesh answers with **zero** segments, legitimately — its `contoursIn2D` tissue boundaries are `cut` → `boundarySegments`, which arrive with `fillIn2D`'s polygons on the same latest-wins key. Two producers, not interchangeable |
@@ -2667,6 +2965,20 @@ Rules:
    transparent pass a cap is a single sheet — `CULL_FACE` disabled, sorted by the clip plane's depth at the
    object centre. *Invariant:* a cap must exist wherever the clip discards geometry.
 
+   **Volume raycast** (2026-12-12, §7.3.1), 3D panes only: after pass 2 and before pass 3, one full-pane
+   draw per raycast layer in layer order, `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` over everything drawn so far,
+   depth test off (`render/passes/raycast.ts`, in `GL_STATE.blend2d`). Pass 3 therefore draws the crosshair
+   and the chrome over it. Before its draws the pass blits the pane's depth into a single-sample
+   `DEPTH24_STENCIL8` texture (§7.0.4's MS→SS depth blit; Chromium backs a `stencil: false` canvas with
+   packed depth-stencil, and a `DEPTH_COMPONENT24` target fails the blit on SwiftShader and ANGLE/Metal),
+   and every ray ends at the world point that depth unprojects to — so an opaque mesh, slice plane, electrode
+   or isosurface inside the volume hides what is behind it, for MIP and composite alike. Pass 2 writes no
+   depth, so the copy is pass 1's opaque work only. **Stated limits:** a **translucent** mesh or surface is
+   drawn before the raycast and does not write depth, so the volume composites **over** it even where the
+   mesh is in front — the raycast is not interleaved with pass 2's sorted geometry, and pass 1/2 are not
+   split for it; and two raycast volumes composite in layer order, not by depth. The raycast is pickable
+   (2026-12-12, §7.3.1's **Pick**; until then a click went through it to whatever geometry was under it).
+
 3. **Overlay** — crosshair, cut-plane gizmo, contours on slices, glyph labels, a points layer's 3D text
    labels, measurements, annotations, orientation letters, corner info, RAD/NEU badge, colour bars, scale
    bar, orientation cube. **All clip distances disabled** in this pass, or the gizmo gets clipped by the
@@ -2682,6 +2994,13 @@ Rules:
      `A-Z 0-9 .,:-+/()` alphabet has. A segment's label is lifted off its midpoint; an **angle's** is pushed
      out along the **bisector**, the direction furthest from both arms, because a label lifted straight up
      from a vertex whose arm also goes straight up is drawn over that arm.
+   * **Marks** (2026-12-12) follow the measurements' rule — every mark in the 3D pane, and in a 2D pane only
+     those drawn on that pane's plane (normals parallel and every point within `MEASURE_SLAB_MM`) — and the
+     same quad segments. An arrow has a filled head and its label off the tail, away from the head, in the
+     user's case (exact text); a pen stroke has square joints; a lasso is closed and labelled with its area
+     as `<n> MM^2` at its vertices' mean. Each kind has its own `OverlayTheme` colour (`arrow`, `pen`,
+     `lasso`), one default each because the panes are dark in both themes. The font gained `? ! < > = % # '`
+     (appended cells, so every older glyph is unchanged).
    * **`PointsLayer.labels`** are *text at a world position* — a Gmsh `T3`, `E001` above the electrode it
      names. There is no 3D-text geometry: the anchor is projected through the pane's own view-projection and
      the string is drawn as flat overlay glyphs with the standard halo. **They are NOT occlusion-tested** —
@@ -2808,9 +3127,21 @@ Rules:
 * The pick pass reproduces **every** discard of the main pass: the up-to-6 clip planes (same enable set),
   §7.3 threshold/label discards, the isolation `BitMask`, and face culling. Otherwise double-click lands on
   geometry the user cannot see.
-* Pick only layers with `visible && pickable && opacity >= pickOpacityMin` (default 0.25), depth-tested,
-  nearest wins. Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index) —
-  double-clicking a slice plane in the 3D view is the primary Freeview gesture.
+* Pick only layers with `visible && pickable && opacity >= pickOpacityMin` (default 0.25) **and shown in
+  that pane** by its `layerVisibility` (2026-12-12; Phase 1 ignored it, and a Compare pane then answered
+  with a layer it hides), depth-tested, nearest wins. Volume slice quads participate (`elementKind: 'slice'`, `elementId` = plane index) —
+  clicking a slice plane in the 3D view is the primary Freeview gesture.
+* **Isosurfaces participate** (2026-12-11; until then they were kept out because they have no element to
+  name). A click on the surface a volume shows in 3D must move the cursor there, and "nothing to name" is
+  answered by naming nothing: `elementId` is 0 and `elementKind` is `'tri'`. A standalone `iso` layer picks
+  under its own index when `pickable`; a volume's `iso3d` surfaces pick under the **volume layer's** index,
+  with `kindBit` 1 so a hit tells the surface from that volume's slice quad (kindBit 0), and follow the volume
+  layer's `pickable`. The opacity test is on the surface's own opacity (layer × `iso3d.opacity` × region). The
+  draw reproduces the main pass's: world-space positions, no clip, culled only for `faceMode: 'cull'`
+  (`render/passes/pick.ts`'s `#drawIso`, `MESH_PICK_VS` with `TVX_NO_OWNER`).
+* **Volume raycasts participate** (2026-12-12) after the GPU pass, on the CPU (§7.3.1's **Pick**): a hit
+  nearer than the GPU's, or on a pixel the GPU missed, answers as the volume layer with `elementKind:
+  'volume'`.
 * **2D views use no GPU pick**: cursor = pointer ray ∩ that view's derived slice plane, on the CPU.
 * Cost: `gl.scissor` a 9×9 rect around the pointer with the *unmodified* projection, then a 9×9 `readPixels`;
   resolve by taking the nearest non-zero id within a 3–5 px radius. The sync stall is on demand and outside
@@ -2887,6 +3218,79 @@ planes, not a free-standing glyph cloud. Tensor mode suppresses scalar colour ba
 scalar isosurfaces, retaining those settings for a return to scalar mode. Probe fields show all six
 physical tensor components. Layer settings serialize with the scene. Six-frame files never opt in
 implicitly, even when a SYMMATRIX header provides an order hint: a volume count is not a tensor intent.
+
+**Thick slab (2026-12-12, §4.4's `slab`).** A third variant key of the slice program, `SLAB`, replaces the
+scalar decode with `SLAB_DECODE` (`shaders/chunks/slab.ts`); without it the preprocessed source is the
+plain slice, token for token, so no golden moves. `render/passes/slab.ts` decides everything on the CPU from
+the plane's own normal `n` (the 2D pane's view, or the `showIn3D` plane): the voxel size along it is
+`1 / |M⁻¹ n|`, the outer two taps sit exactly at ±`thicknessMm`/2, and `taps = ceil(thickness / voxel) + 1`,
+so neighbouring taps are never more than a voxel apart and an oblique plane needs nothing special. A slab
+under one voxel is a single tap at the plane, the plain slice. **The cap is `SLAB_MAX_TAPS` = 64 taps**; a
+thicker slab is clamped to 63 voxels along the normal, and §8's field stops there. 64 was measured against
+§9.1 row 25; 128 costs 1.4× as much on the same bench. Each tap is decoded by the ladder's own multiply
+(`textureLod` level 0, since the loop is non-uniform control flow) and projected before the LUT, so every
+§6.1 row works unchanged; a tap outside `[0,1]³` is **skipped**, not read as zero or clamped to the edge.
+The pick program runs the same body (§7.2.3), so a pixel the slab draws is pickable and one it gates out is
+not, in 2D and 3D alike. Pinned by `slab.test.ts` (taps, clamp, voxel along an oblique normal) and
+`slice-slab.spec.ts` (`vol_slab.nii.gz`, a z-ramp with one bright voxel: max / min / mean at z0 ± T/2 and z0,
+the voxel found inside the slab and not outside, skipped edge taps, under-a-voxel equals the plain slice,
+an oblique normal, pick, `showIn3D`, on R16 / R32F / R8, plus the `slice-slab-mip` golden).
+
+### 7.3.1 Volume raycast (2026-12-12)
+
+**One full-pane triangle per raycast layer; each fragment builds its own ray.** The ray runs from the near
+plane to the far plane through `inverse(viewProj)` at the pixel centre, so the orthographic and perspective
+cameras, and an eye inside the volume, are one path with no box geometry to cull or wind. The ray is clipped
+to the volume's box in **texture space** (`tc = (inverseAffine · world + 0.5) / dims`, the slab test against
+`[0,1]³`): an affine maps a segment to a segment with the same parameter, so an oblique or mirrored affine
+needs nothing else, and the box is the voxel-centre lattice padded by half a voxel — the same extent §7.3's
+slice discards outside of. Box geometry with back-face culling was rejected because the visible face set
+flips with the affine's handedness and the eye can be inside the box.
+
+* **Step:** half the smallest voxel edge, in mm (`render/raycast-math.ts#raycastStepMm`), the segment split
+  into `n = ceil(length / step)` equal steps sampled at their midpoints; **`n ≤ RAYCAST_MAX_STEPS` = 1024**,
+  past which the step grows. 1024 covers a 256³ volume's diagonal (887 half-voxel steps).
+* **Values are the slice's.** The program declares §7.3's uniforms and `bindSliceSampling` sets them, so
+  the texture, its filter (`interpolation`, vetoed by `filterable` per §7.1's invariant), `LADDER_DECODE`,
+  `clearBackground`, the `Threshold` gate and the LUT are the slice's own. The gate is `VALUE_GATE` with each
+  `discard` turned into `return false`, one source for both.
+* **MIP:** the largest decoded value among the samples the gate passes (so a `hide` threshold bounds the
+  maximum, and a voxel the slice would clear never wins), then `LUT(max)`; the fragment is that colour at
+  `lut.a · gateAlpha · layer.opacity`, and is discarded when no sample passed. A ray in a signed volume
+  projects the largest value, not the largest magnitude.
+* **Composite** (2026-12-12): front to back, premultiplied. Each sample the gate passes contributes
+  `α = (1 − (1 − ramp(v))^Δ) · lut.a · gateAlpha` with `Δ` the step in mm and `ramp` §4.4's `opacity`, so
+  `L` mm of material at the ramp's top has `α = 1 − (1 − max)^L = 1 − exp(−σL)`, `σ = −ln(1 − max)`,
+  whatever the step (`render/raycast-math.ts#rampOpacity`, `#stepAlpha`). `C += (1 − A) α · LUT(v)`,
+  `A += (1 − A) α`; the loop stops at `A ≥ 0.99`. The fragment is `(C / A, A · layer.opacity)` through the
+  same `SRC_ALPHA` blend, i.e. `C + background · (1 − A)` at full layer opacity. Discarded when `A = 0`.
+  Lighting is not applied: colour is the LUT's, unshaded.
+* **Depth:** `t1 = min(t1, t_depth)`, `t_depth` the stored depth unprojected through `inverse(viewProj)` and
+  projected onto the ray (§7.2's depth copy). At the far plane `t_depth = 1`, so an empty pane changes
+  nothing.
+* **Orbit:** no reduced-resolution path. At a 1536² pane on an M2 Max a composite of a 256×256×208 volume
+  costs ~6 ms (§9.1 row 24), inside the 8 ms budget at full resolution, so a second render target and its
+  upsample are not paid for.
+* Scalar, non-RGB, non-tensor volumes only; the label path's integer texture never reaches this program.
+* The CPU statement of the ray set-up is `render/raycast-math.ts#rayThroughBox`; the shader is its
+  transliteration, and `test/e2e/volume-raycast.spec.ts` is what pins the GLSL.
+* **Pick** (2026-12-12): a click on a raycast lands on the point the picture shows, through the same
+  `pick` as geometry (§7.2.3), with `elementKind: 'volume'` and `elementId` 0. The clicked pixel's ray is
+  marched **on the CPU** over `VolumeDataset.data` (§4.3 keeps it on the UI thread for probes; one ray of at
+  most `RAYCAST_MAX_STEPS` samples is a probe, not geometry), with this section's step count, the slice's gate
+  (`render/raycast-math.ts#applyGate`, `VALUE_GATE`'s statement) and LUT alpha, the render's own window and
+  ramp, and the texture's filter and edge clamp (`render/raycast-pick.ts`). **MIP** lands on the first step
+  holding the maximum — the sample the shader keeps. **Composite** lands on the first step at which the
+  accumulated opacity reaches **half of what the whole ray accumulates** (stopping at 0.99 as the shader does):
+  the depth at which the pixel's colour is half formed, which is on an opaque boundary for a dense ramp and
+  inside a haze for a thin one. A pixel whose drawn alpha (`A` or `lut.a · gateAlpha`, times layer opacity)
+  is below `pickOpacityMin` picks nothing. **Depth:** the GPU pick runs first; its hit's point projected on
+  the ray ends the march, as opaque depth ends the picture's ray, so a pickable surface or mesh in front wins
+  and a render in front of it wins. Raycast layers follow §7.2.3's `visible && pickable && opacity ≥
+  pickOpacityMin` and the pane's `layerVisibility`; nearest wins between them. **Stated limit:** geometry
+  the GPU pick does not draw — a layer with `pickable: false`, a points layer — does not end the march,
+  although it ends the picture's ray; a click there reaches the render behind it, as it reaches geometry
+  behind such a layer today. Pinned by `render/raycast-pick.test.ts` and `test/e2e/volume-raycast-pick.spec.ts`.
 
 ### 7.4 Mesh shaders
 
@@ -3028,7 +3432,7 @@ visible point within `radiusMm` of the cursor.
 
 ### 7.5 Views & interaction
 
-Layouts: `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`; `mosaic` is out of scope.
+Layouts: `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`, `compare`; `mosaic` is out of scope.
 
 **The app offers combined layouts and direct anatomical views.** The toolbar and `x` cycle offer
 `2x2`, `1+3` and `3d-only`, in that order. Separate Sagittal, Coronal and Axial buttons show the named
@@ -3037,6 +3441,18 @@ while its pane is displayed alone. This supersedes the always-visible 3D catalog
 explicit single-slice inspection now takes precedence. `3d+1` is no longer offered; saved scenes using it
 migrate to `1+3`, as do `1x3` / `1x3-horizontal`. Existing `1x1` scenes retain their selected pane.
 The engine's layout kinds remain accepted for automation and backward compatibility.
+
+**Compare is the toolbar's fourth layout and is not in the `x` cycle** (2026-12-12): two independent slice panes
+side by side, the left half and the right half of the canvas (§4.5). Zoom, pan, wheel and arrows work per pane as
+in any slice pane, against the one shared cursor unless the pane is unlinked (next).
+
+**Every slice pane can be unlinked** (2026-12-12, §4.5), the three canonical ones and the two Compare panes: a
+chain toggle in the pane's top-left corner (§8), `k` for the active pane, `Shift+K` to link every pane. An
+unlinked pane's click, drag, wheel, arrows and PgUp/PgDn move its own point and nothing else, and its crosshair is
+drawn there; a measurement, mark or point-tool placement in it lands on its own plane under the pointer
+(`worldAtScreen` asks `paneCursor`). A 3D click moves the shared cursor and pans only linked panes. The 3D pane
+has no link: its crosshair and slice planes are the shared cursor's. Linking snaps the pane back. `k` and `K`
+are outside §13.5's pool.
 
 Every view has its own camera. 2D cameras are orthographic, pan/zoom only — **orientation comes from the
 view's `{normal, up}`**, and in-plane rotation is `up` rotated about `normal` (there is no separate roll:
@@ -3065,9 +3481,43 @@ which is a movement the user did not ask for. This is `Engine.nudgeCursor` (§4.
 Input (Freeview-like):
 * **2D** — left-click/drag sets the cursor, and a click that lands on a surface **contour** also makes that
   surface the active layer (`contourAtScreen`, §7.4); wheel = slice ±1 (⌘/Ctrl+wheel = zoom); right-drag =
-  window/level on the **active** layer, falling back to the topmost non-label volume layer; middle/space-drag
+  window/level on the **active** layer, falling back to the topmost non-label volume layer — on that pane's
+  own look of it when the pane has one with a `scale` (§4.5, 2026-12-12). **Both only among the layers that
+  pane draws** (2026-12-12): a Compare pane showing the CT alone re-windows the CT, never the hidden MRI that
+  happens to be active; middle/space-drag
   = pan; arrows nudge the cursor; PgUp/PgDn slice.
-* **3D** — left orbit, right pan, wheel dolly, double-click = `setCursorFromPick`.
+* **3D** — left-drag orbit, right pan, wheel dolly, and a **left click** = `setCursorFromPick`
+  (2026-12-11; until then only a double-click did it). A click is a left press released within
+  `CLICK_SLOP_PX` = 4 device px of where it went down (`input/gestures.ts`'s `'click'` event); past that it
+  is an orbit and nothing is picked, so a small drag never jumps the slices. The cursor moves to the nearest
+  surface, slice plane or streamline under the pointer — the three slice panes re-cut through it and their
+  crosshairs follow — and a click on nothing moves nothing. `space`+click is not a click (R3's pan
+  modifier); `Shift` and `⌘/Ctrl` never start an orbit, so they are not either. Everything that takes a
+  click before the orbit still does, in the same order: the orientation cube, measure mode, the point tool
+  and the gizmo. Double-click still sets the cursor.
+* **A 3D click or double-click brings each slice pane to the new cursor only if it is out of frame**
+  (2026-12-12). Per pane, independently: if the cursor projects at least `IN_FRAME_MARGIN_CSS_PX` =
+  **24 CSS px** (× DPR in device px) inside the pane's edges under its current pan (`cursorInFrame`,
+  `view/geometry.ts`), the pane does not pan — the crosshair moves and the slice re-cuts, as for any cursor
+  move. Otherwise `SliceView.camera.center` becomes the pan that puts the cursor at the pane centre
+  (`centredOnCursor`), `mmPerPx` unchanged, oblique panes included. 24 px because a point under the pane
+  border or an orientation letter is on screen in name only; a fixed CSS size keeps that band the same
+  physical width on every display and pane size. A slice view not in the current layout, or unlinked (§4.5), is
+  left alone.
+  The maintainer cited CURRY as the reference for this behaviour. It is the gesture's pan (no `ZOOM`
+  reference move, a repaint of the panes it moved), done in `Engine.pickToCursor`, the pointer layer's path.
+  **`setCursorFromPick` itself does not pan**, so an extension or job that calls it sees the behaviour it
+  always had. This is not R3's exception: a click, drag, arrow or wheel in a slice pane still moves the
+  crosshair and never the image; only a point chosen in 3D, which may be nowhere on the slice panes'
+  screens, brings them to it.
+* **The cursor is one point, drawn in every pane, the same way** (2026-12-12). Every pane draws it as two
+  rules spanning the pane through the cursor's position — the 3D pane at its projection
+  (`overlay/crosshair.ts`'s `drawCrosshair3D`), in the overlay pass, so it stays visible inside an opaque
+  surface, and not at all when the projection is behind the eye or off the pane. Until 2026-12-12 the 3D
+  pane drew a ±14 px cross; the maintainer chose the 2D look (`docs/DECISIONS.md`). All of them follow
+  `Annotations.crosshair` (key `c`), and moving the cursor in any pane moves all of them — every linked one; an
+  unlinked slice pane draws its rules at its own point (§4.5, 2026-12-12). There is no separate 3D switch
+  (2026-12-11).
 * **`Shift`+drag is the active layer's opacity in every pane** — it is a layer gesture, not a camera one.
 * **Left-drag never pans** (R3). Pan is middle-drag, `space`+left-drag, or a two-finger trackpad drag —
   which arrives as a `wheel` event with a non-zero `deltaX`, the one honest discriminator against a mouse
@@ -3078,7 +3528,7 @@ Input (Freeview-like):
   **[0.01, 20]**, one notch is a factor of 1.2, and the keys act on the pane **under the pointer**.
 * The pane a drag belongs to is **latched at `pointerdown`** and held by a pointer capture, so a drag that
   leaves the pane — or the window — keeps driving the pane it started in.
-* **Measure mode** (`m`, and §8's toolbar button). While it is on, a left-click **places a measurement
+* **Measure mode** (`m`, and §8's Annotate menu). While it is on, a left-click **places a measurement
   point** instead of setting the cursor — in a 2D pane the pointer ray ∩ that pane's derived plane, in the 3D
   pane the §7.2.3 `pick`, so a click on nothing in 3D places nothing rather than inventing a point on the
   near plane. The grammar is three clicks: the first starts the gesture and draws a lone marker, the second
@@ -3093,7 +3543,9 @@ Input (Freeview-like):
   before the gizmo** — the same argument that put measure mode ahead of the gizmo, so a contact in the 3D pane
   is not eaten by a handle the pointer happens to be over. **At most one click-consuming mode is armed**:
   arming the point tool disarms measure mode and `setMeasureMode(true)` disarms the point tool, because a user
-  cannot be told which mode a click went to.
+  cannot be told which mode a click went to. The engine holds this as **one** armed-tool value (2026-12-12),
+  not a flag per tool: arming displaces whatever is armed in one place, so a new tool is one more case there.
+  Disarming one tool never disarms another.
   * **The tool is only offered the presses §7.5 does not already bind** (`input/gestures.ts`'s
     `pointToolTakesPress`, 2026-08-30). A left press carrying `Shift`, `space` or a platform modifier
     (`⌘`/`Ctrl`), and **any** press that lands while a gesture is already in flight, never reaches the tool at
@@ -3187,8 +3639,29 @@ Input (Freeview-like):
     test, so a drawn ghost is hot and shows `grab` too: the picture must not say "not clickable" about a
     press that selects. A user who
     is not editing points pays one property read per move, so §8's 16 ms hover budget is untouched.
-* Keys: `r` reset view, `1..6` presets, `c` toggle crosshair, `x` cycle layout, `o` orthographic, `m`
-  measure, `Esc` cancel a measurement, `[`/`]` cycle the active layer, `v` toggle its visibility,
+* **Mark tools** (2026-12-12; §8's Annotate menu, keys `w` arrow, `b` pen, `l` lasso, each a toggle like `m`).
+  While one is armed, a left drag in a **2D** pane draws instead of moving the cursor; the 3D pane behaves as if
+  nothing were armed. The drag is a `'stroke'` gesture in `input/gestures.ts`, offered only the presses
+  `pointToolTakesPress` offers the point tool, so `Shift`, `space` and `⌘`/`Ctrl` keep their §7.5 meanings.
+  A pen or lasso stroke keeps a move only once it is `STROKE_STEP_PX` (2 CSS px) from the last one, and on
+  release is decimated in screen space (Ramer–Douglas–Peucker at 1 CSS px, the tolerance doubled until at
+  most 400 points remain); a lasso closes on release. An arrow is press at the tail, release at the head, then
+  a label typed in the app's field (Enter keeps, `Esc` drops the whole arrow); one shorter than 4 CSS px, or
+  a pen or lasso with too few points or no area, was a click and leaves nothing. `Esc` drops the stroke in
+  progress, in the engine's keydown beside measure mode's. The tool stays armed after each stroke. Arming
+  one displaces measure mode and the point tool (`cleared` reason `'mark'`), and `setMarkTool(null)` disarms
+  only a mark tool.
+* **Selecting and hiding annotations** (2026-12-12). With no tool armed, a plain left press in a pane also asks
+  `Engine.annotationAt` for the mark or measurement drawn within 6 CSS px of it (segments, polylines, a closed
+  lasso; nearest wins) and selects it, or clears the selection on a miss; the press still moves the cursor. The
+  selection is drawn in `OverlayTheme.select` and is not scene state. `Annotations.marks: false` (§4.5) hides
+  every mark and measurement in every pane and in screenshots, deletes nothing and is saved with the scene;
+  hit-testing finds nothing while they are hidden, and arming any annotation tool shows them again.
+* Keys: `r` reset view, `1..6` presets (in Compare, the active pane's look, `0` its own — §8), `c` toggle
+  crosshair, `x` cycle layout, `o` orthographic, `k` link / unlink the active slice pane (`Shift+K` link all,
+  2026-12-12), `m` measure, `w`/`b`/`l` arrow/pen/lasso, `e` drawing on/off with the last of those four tools,
+  `h` hide/show every annotation, `Delete`/`Backspace` delete the selected annotation (only while one is
+  selected), `Shift+Delete`/`Shift+Backspace` delete the newest mark or measurement, `Esc` cancel a measurement or a mark, `[`/`]` cycle the active layer, `v` toggle its visibility,
   `Shift+drag` its opacity, `Ctrl+↑/↓` reorder it, `,`/`.` step the active volume layer's 4D index (each step
   is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`).
 * Cut plane: sliders (normal preset + free normal + offset) and a draggable gizmo.
@@ -3248,10 +3721,100 @@ bottom the coordinate bar, the `.msh.opt` defaults chip (§7.6), measurements pa
 behind a disclosure (closed until opened, remembered with the panel prefs). With an extension docked the panel
 shows that extension's tabs, or Inspect while the toolbar's Inspect is on (§13.3). **Top**: toolbar — the `Tetravox` menu (Open…, Sample data…,
 New, Open scene…, Save, Save as…) and the scene's name in the left column; layout, radiological toggle,
-Reset, crosshair, colour bars, measure mode, scale bar, orientation cube and screenshot in the centre; the
+Reset, crosshair, colour bars, the **Annotate** menu, scale bar, orientation cube and screenshot in the centre; the
 **extension switcher**, Inspect while an extension is docked, the keyboard sheet (`?`) and settings (`⚙`) in the
 right column. **Status bar** along
 the bottom, with each active extension's cell **before** the per-dataset cells.
+
+**Annotation tools live behind one `Annotate ▾` menu** (2026-12-12), never a button each: a row per tool
+(`Distance / angle`, `M` — measure mode — and the mark tools below), with its key hint. While a tool is armed the trigger is
+on and names it (`Measure ▾`); `Esc` behaves as the tool defines. The centre cluster already fills its row at
+1440 px and wraps at the 960 px floor, so a control per tool would grow the header (§13.3); `measure.spec.ts`
+pins the row count idle and armed at both sizes.
+
+**Compare** (2026-12-12). The toolbar's `Compare` layout (§4.5, §7.5) adds a **layer strip** above the view grid
+— in Compare only, so the other layouts keep their height — with one card per layer, top layer first, every card
+the same 96×64 CSS px `Engine.layerThumbnail` (framed on what the layer shows, no `RAD`/`NEU` badge — §4.7; the
+badge is a pane's, and a card is not a pane) with the layer's name under it, in one horizontally scrolling row.
+**A plain drop replaces**: the pane shows that layer alone (every other layer `false` in its
+`layerVisibility`), every look it held is cleared, and `Engine.frameLayer` frames it — the pane's orientation is
+kept, and its point moves to the scan's centre only when it lies outside the scan (a linked pane moves the
+shared cursor, an unlinked one only its own point), so a drop never shows a blank or a corner. **Shift while
+dropping adds** the layer on top of what the pane shows and leaves the view alone; each volume above the first
+in a pane gets an opacity slider in the header, written to that pane's `layerDisplay[id].opacity` (§4.5), never
+to the layer. A drop of a layer whose eye is off turns the eye on, because a pane header must not name a layer
+that draws nothing. A layer that appears after a pane was given its layers (an open, a module, a derived layer)
+is `false` in that pane, so a pane asked for one scan keeps showing one scan; a scene load restores each pane's
+own map instead. The keyboard path is the same action: focus a card, `1` / `2` send it to the left / right pane,
+`Shift+1` / `Shift+2` add it; the strip consumes those keys, so neither §7.5's presets nor the pane-look digits
+see them. A card is marked (accent border, a `1`/`2` chip) for each pane that shows its layer; a pane with no
+`layerVisibility` shows every layer. While a card is dragged over a pane the pane is outlined and says
+`Replace pane n` or, with Shift held, `Add to pane n`. Each pane carries a header, the one clickable overlay on the
+grid: its number (`1`/`2`, filled while it is the active pane, which also has a 2 px accent border), an
+orientation picker (sagittal, coronal, axial), the link toggle, the names of the layers it shows, and — for its
+**base volume**, the lowest shown layer that takes looks — a **Look menu** listing the layer's own look (`0`) and
+its looks numbered `1`… in the strip's order. In Compare, `0`–`6` pick from the **active** pane's Look menu:
+Compare has no 3D pane, so §7.5's camera presets on the same digits have nothing to act on there, and a focused
+strip card keeps `1`/`2` for itself. Thumbnails are **not live**: the app
+asks for one per layer when Compare is entered and again when that layer's object changes (every `updateLayer`
+replaces it, so any display change redraws it), one at a time, and asks for none outside Compare. The 3D view is
+not offered as a Compare pane: there is one `View3D`, and a second needs a second camera the model does not
+have. Proved by `packages/app/e2e/compare.spec.ts` (drag, Shift-drag, keys, header, refresh, a `--job`; the drop
+audit — same-size cards, a points-only net's card counted in the DOM image, the Replace/Add hint, a replace that
+clears looks and frames, an add with its opacity, a hidden layer, a later layer, A-B-A, the 2×2 untouched; the
+Look menu and the digits) and
+`packages/engine/test/e2e/compare.spec.ts` (each pane's pixels from first principles, per-pane pick, thumbnail
+pixels including a point set's and an isosurface's, scene round trip, golden `compare-two-panes`).
+
+**Compare looks** (2026-12-12, §4.5's `layerDisplay`). A scalar volume's card has a `Looks ▾` button; it, or
+hovering the card, opens a flyout under the card with the volume's looks as cards (80×54 CSS px, caption in one or
+two words, no numbers), each the engine's thumbnail of the volume **in that look**, from `lib/looks.ts`, in two
+labelled rows: the **CT windows** — Brain, Soft tissue, Bone (the CT window presets' HU numbers, gray) and Bone MIP
+(Bone plus a 6 mm `max` slab, clamped to the volume's slab range) — and the **Auto windows** — Contrast (p50–p99.9)
+and Hot spots (p95–p99.9 in `hot`). `looksLikeCt` only decides which row comes first, so a cropped CT without air
+still reaches the CT looks. Opened by the button (`Enter` from the keyboard, which moves focus to the first look)
+the flyout stays until `Esc`, the button, a press elsewhere or a drop; opened by hover it closes when the pointer
+leaves. A look that would draw what the layer already draws is not offered. Label, tensor and RGB volumes and
+every non-volume kind have no looks. **Dropping a look card** (or `1` / `2` on it, Shift adds) writes that pane's
+`layerDisplay` for the layer; **dropping the plain card clears it**. A card is marked for each pane showing the layer in exactly its look. The pane header names each
+shown layer and, when the pane has its own look of it, a badge `· Bone` (`Own look` once a right-drag changed its
+numbers) with a × back to the layer's look. The header stops 28 CSS px short of the pane's right edge (2026-12-12):
+that corner is the engine's RAD/NEU badge, which a pane must show, and the Look menu used to cover it; `compare.spec.ts`
+asserts the two boxes never meet, in ~335 px panes and at 1440 × 900; a narrow pane wraps the menu to a second
+header row. The header is therefore at most two rows, 48 CSS px from the pane's top, and in the Compare layout the
+engine starts each pane's right-hand colour bars that much lower (`DrawInput.paneHeaderPx`, `COMPARE_HEADER_CSS_PX`
+× DPR; 2026-12-12): the menu covered the bar's title and top value (`T1 (MM) 3575`). `compare.spec.ts` reads the
+bar's topmost drawn row off the drawing buffer and asserts it is below the header and the menu, on two rows and on
+one. Other layouts, and a screenshot of one Compare pane (drawn `1x1`), keep the bar under the badge. While a Compare pane holds a look of the active layer, the volume
+editor's 2D part says so in one line, and keeps editing the layer's own look. Every card is drawn once per
+layer object, like the plain one; a `view: "window"` job capture waits for the strip's cards
+(`ShellController.thumbnailsSettled`), because a capture taken while they are drawing photographed empty cards.
+A job sets a look with `show: [{ layer, look }]`. Proved by `packages/app/e2e/compare.spec.ts` (a cropped CT
+reaches the CT set; Bone left by drag, Soft tissue right by key; badges, card marks, the editor's note, Bone MIP's
+slab, the ×, the plain card; a `--job` look saved with the scene), `lib/looks.test.ts`, `store/controller.test.ts`
+and `packages/engine/test/e2e/pane-look.spec.ts`.
+
+**Pane link** (2026-12-12, §4.5, §7.5). Every slice pane carries a small chain-link button in its top-left corner
+— in Compare, inside the pane header beside the orientation picker — a DOM overlay like that header, never a
+toolbar control and never canvas chrome. It is `aria-pressed` while linked; unlinked it turns the warning colour,
+shows a broken link and the word "Unlinked", and its tooltip says what clicking does. `k` toggles the active pane
+and `Shift+K` links every pane (both in the `?` sheet). While the **active** pane is unlinked the coordinate bar
+shows that pane's own point with an "unlinked pane" tag, Enter moves only that pane, and the info panel's cursor
+block probes that point; otherwise both read the shared cursor. A job sets it with `set`'s `linked` and
+`viewCursor` (`docs/AUTOMATION.md`). Proved by `packages/engine/test/e2e/pane-link.spec.ts` (pixels of the
+unlinked and the linked pane after a shared move, a click and PgUp in the unlinked pane, re-linking, the crosshair
+at the pane's own point) and `packages/app/e2e/pane-link.spec.ts` (toggle, `k`, wheel, arrow, typed coordinate,
+a measurement on the pane's own plane, Compare, a `--job`).
+
+While a tool is armed the trigger is filled with the accent and shows the tool's 12 px icon and name; while
+annotations are hidden (`h`) it carries a struck-through eye — both inside the button's text line, so the toolbar
+keeps its height and gains no control. `e` re-arms the last tool armed by any route (`Distance / angle` until
+then) or disarms the armed one. A row in the Marks or Measurements panel selects its annotation (and a second
+click deselects); the selected row is tinted. Since 2026-12-12 the menu holds four tools — `Distance / angle`
+(`M`), `Arrow + label` (`W`), `Pen` (`B`), `Lasso` (`L`) — a **Hide all** row (`H`), and a last row,
+**Clear all…**, which asks through the app's confirm dialog and then deletes
+every mark and measurement (disabled when there are none). There is no undo for a mark: the app has no core
+undo stack (only extensions keep one), so a mark is removed by its row's ✕.
 
 The theme is **not** a toolbar control: `system`/`light`/`dark` live in the settings dialog's Appearance tab
 (directed task: toolbar consolidation, 2026-08-28), so `⚙` is the single home for every standing preference
@@ -3301,17 +3864,53 @@ arrive at it together. The value is formatted by the **engine**'s `formatMeasure
 arithmetic the overlay label comes from: two answers to "how long is it" is the one failure a measurement
 tool cannot have. The panel renders nothing while the mode is off and nothing has been placed.
 
+**Marks panel** (2026-12-12, directly below): one row per `Scene.marks` entry — its kind, an arrow's label, a
+lasso's area in mm² (the engine's `formatMarkAreaHtml`, the overlay's arithmetic) or a pen's point count — and
+a delete. It renders nothing while no mark tool is armed and nothing has been drawn.
+
 **Colour bars** (required in screenshots): one per visible scalar layer — colormap, numeric ticks at the
 scale endpoints and at `mid` for heat, the threshold cut drawn as a notch, the field name, and units from
 `Field.units`. Per-layer `showColorbar`, position right/bottom.
 
 **Histogram widget** in the volume and mesh-field property editors: log-y toggle, draggable window and
 threshold handles, and the current colormap painted along the x axis. Scalar volumes and mesh fields
-share the editor and presets **1–99%, 50–99.9%, 95–99.9%**.
+share the editor and presets **1–99%, 50–99.9%, 95–99.9%**, offered as **one presets menu** under the plot
+(2026-12-12; it shows the matching preset, else "Presets…").
+
+**CT window presets** (2026-12-12): every non-label volume's presets menu also offers Brain 80/40, Subdural 200/75,
+Stroke 40/40, Soft tissue 400/40 and Bone 2800/600, as window width / level, in a `CT (HU)` group. A volume whose
+data minimum is ≤ −500 (it has air, so it is a CT in Hounsfield units — `presets.ts#looksLikeCt`) lists that group
+first; any other lists the percentiles first. The heuristic only orders the menu: a cropped or masked CT has no air
+and still reaches the HU windows, and no preset is applied on load (`windowPresetGroups`); the scale is `level − width/2 … level + width/2`, set through the same path as the percentile
+presets. These are the one place absolute numbers are typed, because an HU window is absolute by definition. Every
+non-label volume shows a `W <width> L <level>` readout of the current scale, which follows a right-drag. DOM only:
+`packages/app/src/renderer/src/panels/histogram/presets.ts`.
+
+**Volume property parts** (2026-12-12, superseding the same day's three groups): the volume editor is one panel in
+two parts named for where a control acts, under the tensor controls and the 4D frame stepper, each marked by an accent
+rule, a small icon and its place ("slice panes", "3D view"), and neither collapsible. **2D** — colormap, histogram
+with the window, the one presets menu, the `W … L …` readout and Low/High; **Thickness** (§4.4's `slab`) as a
+segmented Off / MIP / MinIP / Mean with its mm field while on; a label volume's **Labels** (segmented Fill / Outline /
+Both) and **Outline**; and one collapsed **Advanced** holding Clear background, **Sampling** (segmented Smooth /
+Voxels, disabled with its reason when forced) and the Threshold. **3D** — three on/off switches, each with a one-line
+hint and its own controls inline only while on: **Slice planes** (`showIn3D`), **Surface** (`iso3d`: Level, Colour,
+Opacity; its hint says a click on it sets the crosshair; 2026-12-12: a surface built over a coarser grid says so in
+one quiet line, "Simplified N× — at full detail this level is too many triangles (image noise or fine texture).",
+and a level with no surface says "No surface at this level: it runs through image noise, too many triangles even
+simplified." in the warning colour with the summary reading `not built`; either offers **Use suggested level**,
+which sets §4.4's `iso3dSuggestedLevel`, unless the level is already that one) and **Volume render** (`raycast`: **Mode** as segmented MIP /
+Translucent, **Look**, Translucent's **Density**; its hint says the same); one collapsed **Advanced**, present while
+the render is on, holds the render's **Range** and **Ramp** numbers. A choice of at most four is a segmented control
+(`role="radiogroup"`, the group's `data-value` the current one, each option `<group testid>-<value>-<id>`), never a
+menu; Look (six entries) and Colormap stay menus. While the Surface is on under a **MIP** render the Surface says the
+render covers it (§7.3.1's MIP is drawn at full alpha over everything in front of opaque geometry) and offers **Show
+both**, which switches the render to Translucent. No group sits inside a group except the one Advanced per part. No
+two rows of the editor share a label: a surface's **Opacity** and a render's **Density** are different words for
+different numbers. A label volume's Region panel follows the parts; a tensor volume shows its tensor controls only.
 
 **Volume contrast and visibility** (2026-09-12): scalar volumes group a colormap picker, histogram
 and percentile presets **1–99%, 50–99.9%, 95–99.9%**, then vertically stacked Contrast and Threshold
-Low/High input rows beneath the spectrum. Threshold is always available; there is no enable checkbox
+Low/High input rows beneath the spectrum (2026-12-12: Threshold moved to 2D ▸ Advanced, above). Threshold is always available; there is no enable checkbox
 or “Use display range” action. An unrestricted threshold displays the dataset min/max (0–100%) and
 both threshold markers, independent of the contrast range. Existing finite cutoffs remain exact.
 Display edits create a linear scale; threshold edits use signed values, hard edges and hide mode.
@@ -3327,12 +3926,28 @@ text while focused, including empty text, and commit valid numbers on blur or En
 the current value; incomplete text never writes a fabricated zero. Histogram contrast and threshold
 bounds have separate staggered L/H grab markers, clamped inside the plot for out-of-range values.
 Tooltips identify each bound.
-The 3D slices and 3D surface toggles share one row; their tooltips distinguish slice
-planes from extracted intensity/tissue surfaces. Surface iso level uses a slider only; build progress
+The Slice planes and Surface switches' tooltips distinguish slice
+planes from extracted intensity/tissue surfaces. Surface level uses a slider only; build progress
 is shown only while work is pending, with no completed “ready 100%” row. Volume-surface controls always
-apply smooth shading and two-sided faces; these modes have no UI toggles. User intent and rationale are recorded in
+apply smooth shading and two-sided faces; these modes have no UI toggles. A scalar volume's **Volume render**
+switch (§4.4's `raycast`, 2026-12-12) writes `{ mode: 'mip' }` on and the field absent off. While on it shows
+**Mode** — MIP / Translucent (`'composite'`, the stored value unchanged) — and **Look**: **Auto**, **Bone (CT)**,
+**Skin (CT)**, **Metal (CT)**, each writing the render's own window (`raycast.scale`) and opacity ramp in one patch
+(`patches.ts#raycastLook`; the HU numbers and their sources are in `docs/DECISIONS.md`, 2026-12-12). Auto is the
+volume's p50…p99.9 window with a p50…p99 ramp at 0.05 per mm. The menu reads "Slice window" while the render has
+no window of its own and "Custom" once a number was edited. Translucent adds **Density**, the ramp's per-mm `max`.
+The 3D part's collapsed **Advanced** holds the raw numbers — **Range** (the render window's low and high, showing the slice window
+until the first edit writes its own) and, under Translucent, **Ramp** low and high (showing the window-derived
+default until the first edit writes the whole ramp). A look never touches the layer's `scale`, so the slices keep
+their window. User intent and rationale are recorded in
 `docs/DECISIONS.md` (2026-09-11); behavioral proof is
 `packages/app/e2e/props-volume.spec.ts`.
+
+**Slab** (2026-12-12): scalar volumes get a **Thickness** row in the 2D part — Off / MIP / MinIP / Mean and a thickness in mm,
+from one smallest voxel to 63 of them (§7.3's cap), with the ceiling shown beside the field. Off removes
+`slab`; a mode change keeps the thickness. While a slab is on, each of that layer's info-panel rows carries a
+`slab` line naming the mode and thickness and that the value is the centre voxel's. DOM only: the GL corner
+annotation is unchanged. Pinned by `patches.test.ts` and `props-volume.spec.ts`.
 
 **Mesh controls** (2026-09-11): show the controls for the selected color source: Tissue, Field,
 Solid color, or an attached annotation. Field controls also remain visible when a tissue uses a field
@@ -3493,13 +4108,15 @@ targets.
 | 15 | Slice scrub with T1 + a 5.9 M-element mesh `fillIn2D` + contours | 30 fps, cut latency < 25 ms |
 | 16 | First `edges.surface` / element-field build on ernie | < 250 ms, progress shown |
 | 17 | `isolate` mask evaluation alone on ernie (4.7 M tets → `BitMask`) | < 100 ms |
-| 17b | **Everything the UI waits for after an isolation change**: `isolate` + `extract_boundary` over the survivors + de-index when a de-indexed variant is live | scaled from #19 plus #16. Isolating ernie's GM leaves 1,340,029 tets — row 19's workload — so **< 1.5 s + 250 ms**. Rows 17 and 17b must never be conflated: 17 is the predicate, 17b is the rebuild |
+| 17b | **Everything the UI waits for after an isolation change**: `isolate` + `extract_boundary` over the survivors + de-index when a de-indexed variant is live | scaled from #19 plus #16. Isolating ernie's GM leaves 1,337,567 tets (1,340,029 on the pre-2026-12-12 dataset) — row 19's workload — so **< 1.5 s + 250 ms**. Rows 17 and 17b must never be conflated: 17 is the predicate, 17b is the rebuild |
 | 18 | `marching_cubes` 256×256×208 | < 1 s |
 | 19 | Boundary extraction from `grey_Thalamus_TI.msh` (1,340,029 tets, 0 tris) | < 1.5 s WASM |
 | 20 | Pointer-to-photon latency, orbit and slice scrub | ≤ 2 frames at the pinned cadence |
 | 21 | `tracks_ifod2_200k.tck` (396 MB, 200 k streamlines, 33 M points) at the default budget, open to first frame | < 8 s (A) |
 | 22 | Orbit 8 M tract points at 1 px, 2×DPR | ≤ 16 ms (A); `lineWidthPx > 1` is a user's choice and not held to this |
 | 23 | `meshSample` on a head mesh, per million points | < 10 s; `volumeSample` < 500 ms |
+| 24 | Orbit a MIP or a composite of `T1.nii.gz` (256×256×208, §7.3.1) filling a 1536² pane (a 768 px pane at DPR 2) | ≤ 8 ms at full resolution (A) |
+| 25 | Slice scrub with a `slab` at the 64-tap cap on a 256³ volume, three 2D panes, 2×DPR 1440p | row 14's bar: 60 fps at full quality (A). 2.3 ms median `[M2Max]` (`docs/BENCHMARKS.md`, 2026-12-12) |
 
 `scripts/bench.ts` pins `QualityLevel` to **full** so adaptive fallback cannot silently satisfy a bar it was
 meant to be measured against, runs the cut at 20 offsets along the normal, and reports the indexed and
@@ -3532,7 +4149,7 @@ still mapped and dlmalloc reuses only part of it — so the observable peak is t
 What keeps the SEEG worst case at 1.56 GB live rather than 2.8 GB is exactly three choices: lazy topology,
 counting-sort face extraction, and `TetTopology` without `tet_faces`.
 
-**Component sizes for `ernie.msh`** (847,165 nodes; 1,177,213 tris; 4,722,625 tets; 9,509,557 unique faces):
+**Component sizes for `ernie.msh`**, measured on the pre-2026-12-12 reference file (847,165 nodes; 1,177,213 tris; 4,722,625 tets; 9,509,557 unique faces; the current one has 797,287 / 1,113,887 / 4,463,007 / 8,982,046):
 retained `Mesh` **149.1 MB** (nodes 10.2 + tets 75.6 + tet_tags 18.9 + tris 14.1 + tri_tags 4.7 +
 gmsh_node_numbers 6.8 + tet_perm 18.9 + **gmsh_elm_numbers 0**), `TetTopology` 190.2 MB, counting-sort
 transient 226.7 MB, plus the 184.2 MB input dropped before `read_msh` returns. `gmsh_elm_numbers` is 0
@@ -3637,17 +4254,21 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Float volume not black | Load the real float32 `T1.nii.gz` and assert a non-black pixel at a known intracranial voxel. Catches the whole `floatLinear`/format-ladder class |
 | Transparency (i) | Scalp tag 1005 at opacity 0.35 over opaque GM tag 1002 coloured by a field: **no dark rim** from double-blended back faces |
 | Transparency (ii) | GM tag 1002 at opacity 0.5 with an opaque 10 mm sphere at a deep target, diffed against a CPU per-fragment-sorted reference render, reporting max per-pixel delta. This is what decides whether `twoPhase` is enough or depth peeling must land |
-| Surface invariant | `tag_surfaces(ernie.msh)` equals the exterior ∪ tag-differing-interior face set exactly: 128,614 + 1,048,599 = 1,177,213; and on `ernie-seeg.msh` 202,318 + 2,427,261 = 2,629,579 |
+| Surface invariant | `tag_surfaces(ernie.msh)` equals the exterior ∪ tag-differing-interior face set exactly: 112,064 + 1,001,823 = 1,113,887 (reference dataset since 2026-12-12); and on `ernie-seeg.msh`, where present, 202,318 + 2,427,261 = 2,629,579 |
 | Cut index equivalence | `plane_cut` output is byte-identical with and without `TetBlocks`, for an axial and an oblique plane on ernie |
 | qfac | The qform rebuilt from `T1.nii.gz`'s quaternion with `qfac = −1` equals the sform to < 1e-4; dropping `qfac` gives max abs error 2.0 |
-| Face-key width | A synthetic mesh with ≥ 2²¹ nodes, plus `ernie_seeg.msh`, extract the correct boundary (a u64 packed key silently deletes faces there) |
+| Face-key width | A synthetic mesh with ≥ 2²¹ nodes, plus `ernie_seeg.msh` where present, extract the correct boundary (a u64 packed key silently deletes faces there). The reference dataset since 2026-12-12 has no mesh over 2²¹ nodes, so there only the synthetic half runs |
 | Scale bar | The drawn bar is exactly `mm / mmPerPx` pixels long, read off the framebuffer at two zooms |
 | Glyphs | Against a numpy reference over `ernie_TDCS_1_scalar.msh`: set equality on the sampled element numbers, origins within 0.01 mm, directions within 1°, lengths equal to the scaling model's |
-| Surface contours | `lh.pial.gii`'s three axis-plane contours against a nibabel + numpy reference: segment counts and total contour lengths |
+| Surface contours | `lh.pial.gii`'s three axis-plane contours against a nibabel + numpy reference: segment counts and total contour lengths (skipped where the dataset has no `lh.pial.gii`, as the reference has not since 2026-12-12) |
 | Points ghost | A points layer at `offPlaneOpacity: 0.6` over a **known** slice pixel: the off-slice point's pixel is `src·0.6 + dst·0.4` of the layer colour over the tag colour, computed from first principles, and the SAME source over the background where the fixture hides its other tag — so a "ghost" implemented as a fixed dimmed colour passes the first and fails the second. Absent, the same point draws nothing at all. `shape: 'dot'` ghosts at its constant 4 px radius at two zooms an order apart |
 | Point selection ring | The ring's **radius is measured off the framebuffer**, the way the scale bar's length is: every pixel of `OverlayTheme.select` around the point is `disc + 2 px` from its centre, for an on-slice disc and for a ghosted one (which has no cross-section, so only its full radius can produce a ring). A culled point and a stale index draw **no** ring, and a hover ring that names the selected point is dropped |
 | Names as labels | `labelSource: 'names'` drawn and **decoded back out of the framebuffer** with §11's glyph matcher; with `labelSource` absent the same layer decodes its `labels` array instead. A ghosted point's disc is drawn and its name is not, which is the 2D-rule divergence §4.4 and §7.2 state |
+| Mark tools | `marks.spec.ts`: real drags in an axial pane of `vol_asym.nii`. The stroke colour is at named pixels along a pen stroke, a lasso's four sides and an arrow's shaft and head, and **absent** one slice off; the lasso's area equals `300·240·mmPerPx²` from the pane geometry, and its label, decoded from the framebuffer, prints that number; the arrow's label decodes to the text committed; pen and lasso are drawn in the 3D pane; a two-run pen stroke keeps ≤ 4 points. Golden `scene-marks`. Selection and hiding (2026-12-12): `annotationAt` names the stroke on it and 5 px off it, the measurement on its line and nothing between; the selected stroke is `OverlayTheme.select` at a named pixel with no pen-coloured pixel left; `marks: false` leaves no pen pixel on screen or in a screenshot, keeps the mark and answers no hit. Golden `scene-marks-selected` |
+| Thumbnails | `compare.spec.ts` (2026-12-12): an in-page 512² × 3 volume of 0.5 mm voxels, a 60 mm disc of a 40 ± 60 voxel checkerboard on a −1000 plateau. In a 0–80 window its thumbnail's disc radius is 26–32 px (framed on the disc over 94 % of 64 px, not on the 256 mm volume), fewer than 2 % of the inner pixels stray more than 28 from mid-gray (one sample per pixel: 58 %), the badge corner is background, and a measurement and a mark on its plane leave the bytes unchanged. Sixteen points on an 80 mm ring outside their dataset's box give ≥ 24 pixels of their colour. `frameLayer` fits the disc to 94 % of the pane and moves the cursor only from outside it. No golden: a thumbnail is not on the canvas the golden harness photographs |
 | Point tool | The drag is asserted as an identity derived from §3 rather than from the engine: a 40 px drag moves the contact `40 · mmPerPx ± 0.05 mm`, the same claim §11 makes of the measurement tool from the other side. Around it, the grammar: in `place` mode **every** click appends (three clicks, three points, none of them a hit test); in `select` mode a press at 0.9 r grabs and one at 1.1 r + the 8 px floor does not; exactly **one** `dragEnd` per drag from each of the three gesture exits, `pointercancel` included; the selection survives an `updateLayer` that replaces `points` and is `cleared` when its id is not in the new array; `Esc` walks `place` → `select` → off; and arming the point tool turns measure mode off |
+| Raycast MIP | `testdata/raycast_box.nii.gz` seen along −z through an orthographic camera: the constant column is exactly `LUT(100.5)`, the layered column (100.5, 127.5, 50.5 in ray order) is `LUT(127.5)` — not its first value, not its last — and outside the box and over cleared zero voxels is the background, on R16, R32F and R8 (`forceCaps`), every expected number from `testdata/manifest.json`'s nibabel read-back. Absent `raycast` and a label volume draw nothing. **Composite:** nearest sampling, the constant column at the ramp's top is `c·α + bg·(1 − α)` with `α = 1 − exp(−σL)` and `L` the manifest's path length, on `raycast_box` (1 mm voxels) and `raycast_box_fine` (0.5 mm, so half the step) within 1–2 codes on all three formats, and the two pixels agree. **Depth:** an opaque point inside each column, 4 mm under its top face — the layered column's 100.5 | 127.5 boundary — makes the MIP read `LUT(100.5)` and the composite `c·α(4 mm) + point·(1 − α)`, with and without MSAA, and the frame raises no GL error. **Own window** (2026-12-12): with `raycast.scale` the MIP columns are `LUT` over that window, not the layer's, and re-windowing the layer leaves them byte-identical; golden `volume-raycast-own-window` |
+| Raycast pick | In-page 48³ volumes seen along −z through an orthographic camera (`test/e2e/volume-raycast-pick.spec.ts`): a click on a MIP of `100 − \|p − B\|` sets the cursor to the pixel's ray at B's depth within 0.5 mm; a Translucent ball of radius R with a step ramp of density `d` lands `ln(1 − A/2) / ln(1 − d)` below its top, `A = 1 − (1 − d)^chord`, within 1 mm; an opaque `iso3d` sphere in front of the render wins the click and, hidden in the pane, does not; `pickable: false`, hidden and `layerVisibility` answer nothing. No golden |
 | Bounded local reads | `sampleVoxelBox` / `peakCentroid` against **numpy twice**: on `testdata/ct_shafts.nii.gz` (three depth electrodes, 3.5 mm pitch, anisotropic spacing so the per-axis half-extent differs, `HU + 1024` on disk so a forgotten `scl_inter` is off by exactly 1024) through `testdata/manifest.json`, and on `m2m_ernie/T1.nii.gz` through `scripts/refvalues/voxelbox_refvalues.json`. Box `ijk0`/`dims`/min/max/sum plus five spot values a transposed window cannot reproduce; the centroid to 1e-4 mm; and the property numpy cannot check — a click 0.8 mm off a contact lands within 0.15 mm of it. Two cases exist for the **parity** rule alone: `off-toward-neighbour`, a mislocalised click where Slicer's `rad_vox` and `ceil` answer 0.86 mm apart, and `default-radius`, the one T1 query with a non-integer radius (on 1 mm spacing every integer radius makes the two rules agree) |
 
 ---
@@ -4191,7 +4812,9 @@ An extension ships with all of these or it does not ship:
 ### 13.5 Keys
 
 **The pool** is `a s d f g n p t z Delete Backspace`, unmodified or with Shift, and nothing else. Every one of
-them is a key `resolveKey` returns `null` for, and none is Space, `Esc`, `+`, `=`, `-`, `_` or `r` — the keys
+them is a key `resolveKey` returns `null` for — except plain `Delete` / `Backspace` **while a core mark or
+measurement is selected** (2026-12-12), when the core deletes it; with no annotation selected they reach the
+extension as before, and selecting an annotation is always an explicit click, and none is Space, `Esc`, `+`, `=`, `-`, `_` or `r` — the keys
 the **engine** binds on the canvas, which no resolver probe would reveal. `modules.test.ts` proves both halves
 against the live resolver rather than against this paragraph.
 

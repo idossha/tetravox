@@ -41,7 +41,14 @@ const temporaryDirectories: string[] = [];
 const P = {
   t1: join(ROOT, 'm2m_ernie', 'T1.nii.gz'),
   ernie: join(ROOT, 'm2m_ernie', 'ernie.msh'),
-  tiMax: join(ROOT, 'Simulations', 'Thalamus', 'TI', 'niftis', 'Thalamus_TI_subject_TI_max.nii.gz'),
+  tiMax: join(
+    ROOT,
+    'Simulations',
+    'TI_mix_demo',
+    'TI',
+    'niftis',
+    'TI_mix_demo_TI_subject_TI_max.nii.gz'
+  ),
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -442,7 +449,7 @@ test.describe('automation (--job) on real data', () => {
             width: 300,
             include: { crosshair: false },
             to: {
-              layers: [{ layer: 'Thalamus_TI_subject_TI_max.nii.gz', patch: { opacity: 1.0 } }],
+              layers: [{ layer: 'TI_mix_demo_TI_subject_TI_max.nii.gz', patch: { opacity: 1.0 } }],
             },
           },
         ],
