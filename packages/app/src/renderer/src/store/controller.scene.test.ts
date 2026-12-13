@@ -302,7 +302,7 @@ describe('scene load (§4.6, §8, audit P2-07)', () => {
   });
 
   it('keeps `3d+1` live for a job, and reopens a scene saved in it as 1+3 (§7.5)', async () => {
-    const { fs, store, controller } = await loadedScene();
+    const { fs, store, controller, engine } = await loadedScene();
     const scenePath = '/scenes/two-pane.tetravox.json';
     fs.savePath = scenePath;
     // A `--job`'s `set.layout` goes straight to `setLayout`: the retired toolbar layout still renders.
@@ -310,7 +310,7 @@ describe('scene load (§4.6, §8, audit P2-07)', () => {
     expect(store.getState().layoutKind).toBe('3d+1');
     // The 3D pane and one slice — the active one, as `layoutCells` picks it.
     expect(store.getState().cells).toHaveLength(2);
-    expect(store.getState().cells[0]).toBe(controller.engine.scene.view3d.id);
+    expect(store.getState().cells[0]).toBe(engine.scene.view3d.id);
     await controller.saveSceneAs();
 
     const second = harness();
