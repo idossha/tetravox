@@ -4489,6 +4489,15 @@ export class TetravoxEngine implements Engine, PointerHost {
       }
       check();
       attachReady(true);
+      // Files finish in any order; the list returns to the document's, so a re-save writes it unchanged.
+      for (const ref of spec.datasets) {
+        const id = idMap.get(ref.id);
+        const ds = id === undefined ? undefined : this.#scene.datasets.get(id);
+        if (id === undefined || ds === undefined) continue;
+        this.#scene.datasets.delete(id);
+        this.#scene.datasets.set(id, ds);
+      }
+      this.#emit('datasets', [...this.#scene.datasets.values()]);
       this.#emit('measurements', [...this.#scene.measurements]);
       this.#emit('marks', [...this.#scene.marks]);
       this.#emit('cursor', this.#scene.cursor);
