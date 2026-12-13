@@ -1009,7 +1009,7 @@ fn nearest_vertex_on_lh_central() {
     // nibabel, 2026-12-12: `lh.central.gii` vertex 0 is (-10.474328, -79.690628, 7.579539).
     let v0 = m.nodes[0];
     assert!((v0[0] - -10.474_328).abs() < 1e-4, "{v0:?}");
-    assert!((v0[1] - -79.690_628).abs() < 1e-4, "{v0:?}");
+    assert!((v0[1] - -79.690_63).abs() < 1e-4, "{v0:?}");
     assert!((v0[2] - 7.579_539).abs() < 1e-4, "{v0:?}");
 
     let t0 = std::time::Instant::now();

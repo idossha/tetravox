@@ -653,7 +653,7 @@ fn gsn_hydrocel_185_is_187_points_and_187_labels() {
     // `z_max` 5 mm higher, because the box covers the `T3` label anchors too and SimNIBS puts
     // each of them 5 mm above its electrode.
     assert_eq!(v.bounds.min, [-79.234_15, -91.424_53, -31.460_562]);
-    assert_eq!(v.bounds.max, [83.310_066, 118.183_22, 98.714_36 + 5.0]);
+    assert_eq!(v.bounds.max, [83.310_07, 118.183_22, 98.714_36 + 5.0]);
 
     // Every other net in the directory parses too, and each SP has exactly one T3.
     for name in [
