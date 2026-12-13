@@ -330,6 +330,18 @@ test('Compare looks: one CT as Bone on the left and Soft tissue on the right, by
     await page.keyboard.press('0');
     expect(await paneLook(page, 'compare-a', id)).toBeUndefined();
     expect(await paneLook(page, 'compare-b', id)).toEqual({ scale: BONE, colormap: 'gray' });
+    // Each digit 1–6 picks that entry of the active pane's Look menu, in the menu's own order.
+    const lookMenu = page.getByTestId('compare-pane-look-compare-a');
+    const entries = await lookMenu
+      .locator('option')
+      .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(entries).toHaveLength(7);
+    for (let n = 1; n <= 6; n += 1) {
+      await page.keyboard.press(String(n));
+      await expect(lookMenu).toHaveValue(entries[n]!);
+    }
+    await page.keyboard.press('0');
+    await expect(lookMenu).toHaveValue('');
     expect(errors).toEqual([]);
   } finally {
     await app.close();

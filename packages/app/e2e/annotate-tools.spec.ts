@@ -278,7 +278,7 @@ test.describe('the Annotate menu’s mark tools (real engine)', () => {
     await expect.poll(async () => (await marks(page)).length).toBe(0);
     await expect.poll(selection).toBeNull();
 
-    // ⇧⌫: a pen stroke, then a measurement — the measurement goes first, then the stroke.
+    // ⇧⌫ / ⇧Delete: a pen stroke, then a measurement — the measurement goes first, then the stroke.
     await page.keyboard.press('b');
     await drag(page, [
       [0.25, 0.4],
@@ -301,7 +301,8 @@ test.describe('the Annotate menu’s mark tools (real engine)', () => {
     await page.keyboard.press('Shift+Backspace');
     await expect.poll(measurements).toBe(0);
     expect(await marks(page)).toHaveLength(1);
-    await page.keyboard.press('Shift+Backspace');
+    // ⇧Delete is the same binding.
+    await page.keyboard.press('Shift+Delete');
     await expect.poll(async () => (await marks(page)).length).toBe(0);
   });
 
