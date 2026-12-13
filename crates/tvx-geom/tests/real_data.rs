@@ -1347,7 +1347,8 @@ fn the_default_surface_level_of_a_t1_builds_at_full_resolution() {
     );
     // The level is the background split, so the surface spans the head: at least the extent of the
     // tissue `final_tissues` labels, in every axis (its voxels are the T1's, 1 mm, same affine), to
-    // within 4 mm: the nose reaches the grid's anterior edge, where the T1 is 2.7 mm short of it.
+    // within 6 mm: anteriorly the labels run past the last T1 voxel above the level (nibabel: 5 mm on
+    // the reference ernie, 3 mm on a later charm run); a brain-only level falls short by centimetres.
     let ft = std::fs::read(root.join("m2m_ernie/final_tissues.nii.gz")).expect("final_tissues");
     let ft = tvx_nifti::read_nifti(ft, &mut NoProgress).expect("final_tissues");
     let tvx_nifti::VolumeData::U16(lab) = &ft.data else {
@@ -1373,7 +1374,7 @@ fn the_default_surface_level_of_a_t1_builds_at_full_resolution() {
     for a in 0..3 {
         let (min, max) = (w0[a].min(w1[a]), w0[a].max(w1[a]));
         assert!(
-            s.bounds.min[a] <= min + 4.0 && s.bounds.max[a] >= max - 4.0,
+            s.bounds.min[a] <= min + 6.0 && s.bounds.max[a] >= max - 6.0,
             "axis {a}: surface {:?}..{:?} against labelled tissue {min}..{max}",
             s.bounds.min,
             s.bounds.max
