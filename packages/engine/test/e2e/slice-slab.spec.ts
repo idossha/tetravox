@@ -249,6 +249,10 @@ for (const leg of LEGS) {
   test(`@angle thin (${leg.name}): a slab under one voxel thick is the plain slice, pixel for pixel`, async ({
     page,
   }) => {
+    // Three whole-pane readbacks cross CDP as JSON arrays of 2.4 M numbers each: seconds apiece, and
+    // past the 30 s default on a loaded machine (seen once in a full run). The budget the file's other
+    // heavy tests use.
+    test.setTimeout(120_000);
     const info = await openVolume(page, leg.query, [0, 0, zOf(15) + 0.3]);
     const plain = await readCanvasRect(page, 0, 0, PANE, PANE);
     await setLayer(page, info.layerId, { slab: { mode: 'max', thicknessMm: 0.9 } });

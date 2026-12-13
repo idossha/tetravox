@@ -97,8 +97,16 @@ async function drag(page: Page, path: [number, number][]): Promise<void> {
     await page.mouse.move(p[0], p[1], { steps });
     at = p;
   }
+  // `mouse.up` resolves once the event is dispatched, not handled: wait for it to bubble to the
+  // window, past the canvas's own listener, or the next call can land on a stroke still drawing.
+  await page.evaluate(() => {
+    (window as unknown as { __up: Promise<void> }).__up = new Promise((res) =>
+      window.addEventListener('pointerup', () => res(), { once: true })
+    );
+  });
   await page.mouse.up();
   await page.evaluate(async () => {
+    await (window as unknown as { __up: Promise<void> }).__up;
     await window.__tvxEngine!.whenSettled();
   });
 }

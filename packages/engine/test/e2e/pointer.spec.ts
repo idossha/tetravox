@@ -198,6 +198,16 @@ async function pressZoomUntil(page: Page, key: string, want: number, limit: numb
   await settle(page);
 }
 
+/** Wait for the axial pane's `mmPerPx` to reach `want` — the key press's handler has run — then settle. */
+async function untilZoom(page: Page, want: number): Promise<void> {
+  await page.waitForFunction((w) => {
+    const view = window.__tvxEngine!.views.find((v) => v.id === 'axial')!;
+    const got = (view as { camera: { mmPerPx: number } }).camera.mmPerPx;
+    return Math.abs(got - w) <= 1e-9 * w;
+  }, want);
+  await settle(page);
+}
+
 async function wheelNotch(page: Page, deltaY: number): Promise<void> {
   const before = (await cursorOf(page))[2];
   await page.mouse.wheel(0, deltaY);
@@ -543,7 +553,7 @@ test('@angle R2: ⌘/Ctrl+wheel zooms about the pointer — mmPerPx shrinks by t
   await settle(page);
   expect((await cameraOf(page, 'axial')).mmPerPx).toBeGreaterThan(fit.mmPerPx);
   await page.keyboard.press('r');
-  await settle(page);
+  await untilZoom(page, fit.mmPerPx);
   const refit = await cameraOf(page, 'axial');
   expect(refit.center).toEqual([0, 0]);
   expect(refit.mmPerPx).toBeCloseTo(fit.mmPerPx, 9);
@@ -560,13 +570,13 @@ test('@angle R2: `+` and `-` zoom about the pane centre, and mmPerPx is clamped 
 
   await page.mouse.move(CANVAS / 2, CANVAS / 2);
   await page.keyboard.press('-');
-  await settle(page);
+  await untilZoom(page, fit.mmPerPx * 1.2);
   const out = await cameraOf(page, 'axial');
   expect(out.mmPerPx).toBeCloseTo(fit.mmPerPx * 1.2, 9);
   expect(out.center, 'about the CENTRE leaves the pan alone').toEqual(fit.center);
 
   await page.keyboard.press('+');
-  await settle(page);
+  await untilZoom(page, fit.mmPerPx);
   expect((await cameraOf(page, 'axial')).mmPerPx).toBeCloseTo(fit.mmPerPx, 9);
 
   await pressZoomUntil(page, '-', 20, 80);
@@ -607,9 +617,10 @@ test('@angle R2: the corner block gains a ×zoom readout when the pane leaves it
 
   // Two notches out is 1.2^-2 = 0.69x.
   await page.mouse.move(CANVAS / 2, CANVAS / 2);
+  const fit = await cameraOf(page, 'axial');
   await page.keyboard.press('-');
   await page.keyboard.press('-');
-  await settle(page);
+  await untilZoom(page, fit.mmPerPx * 1.2 ** 2);
   const zoomed = await corner(4);
   expect(zoomed[0]?.trim()).toBe('AXIAL');
   expect(zoomed[3]?.trim()).toBe(`ZOOM ${(1 / 1.2 ** 2).toFixed(2)}X`);
@@ -617,7 +628,7 @@ test('@angle R2: the corner block gains a ×zoom readout when the pane leaves it
   // Two notches back in, and the readout goes away rather than printing 1.00X under an unzoomed pane.
   await page.keyboard.press('+');
   await page.keyboard.press('+');
-  await settle(page);
+  await untilZoom(page, fit.mmPerPx);
   expect((await corner(3))[2]?.trim()).toMatch(/^SLICE /);
   expect(errors).toEqual([]);
 });
