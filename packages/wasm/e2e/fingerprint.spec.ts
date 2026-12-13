@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
-import { CAPS_FULL, REAL_DATA, fixtureUrl, fsUrl, must, open } from './fixtures';
+import { CAPS_FULL, REAL_DATA, fixtureUrl, fsUrl, meshRef, must, open } from './fixtures';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
@@ -229,15 +229,17 @@ test.describe('real data', () => {
       opt: fsUrl(`${root}/m2m_ernie/ernie.msh.opt`),
     });
     expect(again).toBe(ernie);
-    // AGENTS.md's mesh table, so the digest is provably over the whole 175.7 MiB file and not over
-    // whatever prefix the fetch happened to deliver first.
-    expect(digestedBytes(ernie)).toBe(184_207_351);
+    // SimNIBS's census, so the digest is provably over the whole file and not over whatever
+    // prefix the fetch happened to deliver first.
+    expect(digestedBytes(ernie)).toBe(meshRef('m2m_ernie/ernie.msh').bytes);
 
     const thalamus = await meshFingerprint(
       page,
-      fsUrl(`${root}/Simulations/Thalamus/TI/mesh/Thalamus_TI.msh`)
+      fsUrl(`${root}/Simulations/L_Insula/TI/mesh/L_Insula_TI.msh`)
     );
-    expect(digestedBytes(thalamus)).toBe(255_005_467);
+    expect(digestedBytes(thalamus)).toBe(
+      meshRef('Simulations/L_Insula/TI/mesh/L_Insula_TI.msh').bytes
+    );
     // Same nodes, same tris, same tets — a different file, because it carries `TI_max`.
     expect(thalamus).not.toBe(ernie);
   });

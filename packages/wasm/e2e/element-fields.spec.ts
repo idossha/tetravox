@@ -20,6 +20,7 @@ import type { ArraySummary } from './fixtures';
 import {
   GEOM_SKIP,
   REAL_DATA,
+  meshRef,
   fixtureUrl,
   fsUrl,
   geomAvailable,
@@ -145,20 +146,22 @@ test.describe('real data', () => {
   test.skip(REAL_DATA === null, 'TETRAVOX_TESTDATA is unset');
   const root = REAL_DATA ?? '';
 
-  test('Thalamus_TI.msh: a cut pixel’s TI_max is R4’s cross-check, at the protocol', async ({
+  test('L_Insula_TI.msh: a cut pixel’s TI_max is R4’s cross-check, at the protocol', async ({
     page,
   }) => {
     test.skip(!(await geomAvailable(page)), GEOM_SKIP);
     // R4's gate reads `TI_max` for a cut element and cross-checks it through `locate`. That whole
     // chain rests on `ownerTet` indexing `field`'s values, so it is asserted here first.
-    const mesh = await load(page, fsUrl(`${root}/Simulations/Thalamus/TI/mesh/Thalamus_TI.msh`));
-    expect(mesh.nTris).toBe(1_177_213);
-    expect(mesh.nTets).toBe(4_722_625);
+    const mesh = await load(page, fsUrl(`${root}/Simulations/L_Insula/TI/mesh/L_Insula_TI.msh`));
+    const ref = meshRef('Simulations/L_Insula/TI/mesh/L_Insula_TI.msh');
+    expect(mesh.nTris).toBe(ref.tris);
+    expect(mesh.nTets).toBe(ref.tets);
     expect(mesh.identityElementNumbers).toBe(true);
     // AGENTS.md: exactly one $ElementData field, n = 5,899,838 = every element.
-    expect(mesh.nTris + mesh.nTets).toBe(5_899_838);
+    expect(mesh.nTris + mesh.nTets).toBe(ref.fields![0]!.n);
 
-    const checked = await crossCheck(page, mesh, 'TI_max', 150_007);
+    // Stride 100,003: more than 30 rows over ernie's 4.46 M tets (150,007 left exactly 30).
+    const checked = await crossCheck(page, mesh, 'TI_max', 100_003);
     expect(checked).toBeGreaterThan(30);
   });
 
