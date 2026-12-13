@@ -3,8 +3,8 @@
   "scene": {
     "files": [
       "${TETRAVOX_DATA}/m2m_ernie/T1.nii.gz",
-      "${TETRAVOX_TESTDATA}/m2m_ernie/surfaces/lh.pial.gii",
-      "${TETRAVOX_TESTDATA}/m2m_ernie/surfaces/rh.pial.gii"
+      "${TETRAVOX_TESTDATA}/m2m_ernie/surfaces/lh.central.gii",
+      "${TETRAVOX_TESTDATA}/m2m_ernie/surfaces/rh.central.gii"
     ],
     "preset": "plain"
   },
@@ -22,12 +22,16 @@
           "kind": "linear",
           "lo": 889,
           "hi": 19896
+        },
+        "clearBackground": {
+          "enabled": true,
+          "value": 1500
         }
       },
       "type": "set"
     },
     {
-      "layer": "lh.pial.gii",
+      "layer": "lh.central.gii",
       "patch": {
         "contoursIn2D": true,
         "contourWidthPx": 3,
@@ -41,7 +45,7 @@
       "type": "set"
     },
     {
-      "layer": "rh.pial.gii",
+      "layer": "rh.central.gii",
       "patch": {
         "contoursIn2D": true,
         "contourWidthPx": 3,
@@ -57,9 +61,9 @@
     {
       "layout": "2x2",
       "cursor": [
-        47.6,
-        40.8,
-        0.7
+        30.0,
+        10.0,
+        20.0
       ],
       "type": "set"
     },
@@ -81,8 +85,40 @@
     {
       "view": "view3d",
       "camera": "A",
-      "distance": 400,
+      "distance": 430,
       "type": "set"
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 25,
+        "axis": "x"
+      },
+      "to": {
+        "distance": 430
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -30,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 430
+      }
     },
     {
       "view": "grid",
@@ -96,7 +132,7 @@
         "orientationLabels": true
       },
       "type": "screenshot",
-      "out": "brain-t1-pial-both"
+      "out": "brain-t1-cortex-both"
     }
   ]
 }

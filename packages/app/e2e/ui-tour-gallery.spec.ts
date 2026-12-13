@@ -185,21 +185,17 @@ test.beforeAll(async ({}, workerInfo) => {
         // The mesh's job here is the 3D pane; its 2D cross-section would paint over the T1.
         fillIn2D: false,
         contoursIn2D: false,
-        tagStyle: {
-          1: { visible: true, opacity: 1 },
-          2: { visible: true, opacity: 1 },
-          4: { visible: false, opacity: 1 },
-          5: { visible: false, opacity: 1 },
-          3: { visible: false, opacity: 1 },
-          6: { visible: false, opacity: 1 },
-          7: { visible: false, opacity: 1 },
-          8: { visible: false, opacity: 1 },
-          9: { visible: false, opacity: 1 },
-          10: { visible: false, opacity: 1 },
-        },
+        // Keyed by the tissue *surface* tag (1000 + tag): WM and GM only, so the 3D pane is a brain.
+        tagStyle: Object.fromEntries(
+          [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1099].map((t) => [
+            t,
+            { visible: t <= 1002, opacity: 1 },
+          ])
+        ),
       });
     }
     tv.engine?.setCursor([0, -18, 8]);
+    tv.engine?.cameraPreset('view3d', 'L');
     // The load cards are a transient progress list; a tour shot wants the panel, not the receipts.
     tv.store.setState({ loads: [] });
   });

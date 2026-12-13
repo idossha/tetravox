@@ -13,7 +13,7 @@ const base = process.env.TETRAVOX_DOCS_BASE ?? '/';
 export default defineConfig({
   title: 'Tetravox',
   description:
-    'A desktop viewer for voxel volumes (NIfTI) and finite-element / surface meshes, with a linked 3D view and orthogonal slices.',
+    'A desktop viewer for medical volumes and meshes: a linked 3D view beside the slices.',
   base,
   lang: 'en-US',
   cleanUrls: true,
@@ -41,6 +41,7 @@ export default defineConfig({
     'src/developers/contributing.md': 'developers/contributing.md',
     'src/developers/releasing.md': 'developers/releasing.md',
     'src/developers/managed-mode.md': 'developers/managed-mode.md',
+    'src/developers/automation-internals.md': 'developers/automation-internals.md',
   },
 
   head: [
@@ -57,7 +58,7 @@ export default defineConfig({
       {
         property: 'og:description',
         content:
-          'A desktop viewer for voxel volumes and finite-element / surface meshes, one linked 3D view beside orthogonal slices.',
+          'A desktop viewer for medical volumes and meshes: a linked 3D view beside the slices.',
       },
     ],
   ],
@@ -111,6 +112,7 @@ export default defineConfig({
               { text: 'Vector fields', link: '/guide/vector-fields' },
               { text: 'Points & electrodes', link: '/guide/points-electrodes' },
               { text: 'Measurements & annotations', link: '/guide/measurements' },
+              { text: 'Beyond the brain', link: '/guide/beyond-the-brain' },
               { text: 'Coordinates', link: '/guide/coordinates' },
               { text: 'Themes & settings', link: '/guide/themes-settings' },
               { text: 'Scenes', link: '/guide/scenes' },
@@ -125,8 +127,8 @@ export default defineConfig({
             items: [
               { text: 'Overview', link: '/extensions' },
               { text: 'sEEG contacts', link: '/extensions/seeg' },
+              { text: 'Tract tools', link: '/extensions/tract-tools' },
               { text: 'Using extensions', link: '/guide/extensions' },
-              { text: 'Build an extension', link: '/developers/contributing' },
             ],
           },
           { text: 'Gallery', link: '/gallery' },
@@ -144,6 +146,7 @@ export default defineConfig({
           { text: 'Benchmarks', link: '/developers/benchmarks' },
           { text: 'Roadmap', link: '/developers/roadmap' },
           { text: 'Releasing', link: '/developers/releasing' },
+          { text: 'Automation internals', link: '/developers/automation-internals' },
           { text: 'Managed mode', link: '/developers/managed-mode' },
           { text: 'Contributing', link: '/developers/contributing' },
         ],
@@ -157,8 +160,7 @@ export default defineConfig({
     socialLinks: [{ icon: 'github', link: 'https://github.com/idossha/tetravox' }],
 
     footer: {
-      message: 'MIT licensed. macOS and Linux first; a Windows build is published too.',
-      copyright: 'Tetravox · a voxel + mesh viewer',
+      message: 'MIT licensed. macOS, Linux and Windows.',
     },
   },
 });

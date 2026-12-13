@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "scene": {
+    "files": [
+      "${TETRAVOX_TRACT_DATA}/derivatives/ti-toolbox/tract_validation/mrtrix_ref/fa.nii.gz",
+      "${TETRAVOX_TRACT_DATA}/derivatives/ti-toolbox/tract_validation/mrtrix_ref/tracks_ifod2_200k.tck"
+    ],
+    "preset": "plain"
+  },
+  "window": {
+    "width": 1400,
+    "height": 1140
+  },
+  "actions": [
+    {
+      "layer": "fa.nii.gz",
+      "patch": {
+        "showColorbar": false,
+        "showIn3D": false,
+        "scale": {
+          "kind": "linear",
+          "lo": 0.0,
+          "hi": 0.7
+        }
+      },
+      "type": "set"
+    },
+    {
+      "layer": "tracks_ifod2_200k.tck",
+      "patch": {
+        "colorMode": "direction",
+        "slabMm": 1.5
+      },
+      "type": "set"
+    },
+    {
+      "layout": "1+3",
+      "cursor": [
+        0,
+        -17,
+        8
+      ],
+      "type": "set"
+    },
+    {
+      "view": "axial",
+      "mmPerPx": 0.32,
+      "type": "set"
+    },
+    {
+      "view": "coronal",
+      "mmPerPx": 0.32,
+      "type": "set"
+    },
+    {
+      "view": "sagittal",
+      "mmPerPx": 0.32,
+      "type": "set"
+    },
+    {
+      "view": "view3d",
+      "camera": "L",
+      "distance": 300,
+      "type": "set"
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -15,
+        "axis": "y"
+      },
+      "to": {
+        "distance": 300
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera-oblique",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": -30,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 300
+      }
+    },
+    {
+      "view": "grid",
+      "width": 1400,
+      "height": 1140,
+      "include": {
+        "crosshair": true
+      },
+      "type": "screenshot",
+      "out": "hero-tracts"
+    }
+  ]
+}

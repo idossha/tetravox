@@ -1,366 +1,387 @@
 [
   {
     "file": "hero/hero-abdomen-ct-2x2.png",
-    "group": "hero",
+    "group": "modalities",
     "title": "Abdominal CT with organ labels",
-    "what_it_shows": "A 2x2 of an abdominal CT in a soft-tissue window (W400/L40) with the 15 AMOS organ labels filled at 0.55, the crosshair driving all three planes, and the organs as marching-cubes surfaces in the 3D pane.",
-    "dataset": "AMOS22 CT `amos_0004` \u2014 abdominal CT, 0.78 x 0.78 x 5 mm, with the 15-organ label map (CC-BY-4.0)"
+    "what_it_shows": "Soft-tissue window (W400/L40) with 15 organ labels, and the organs as surfaces in 3D.",
+    "dataset": "AMOS22 abdominal CT (CC-BY-4.0)"
   },
   {
     "file": "hero/hero-field-on-mesh.png",
     "group": "hero",
     "title": "A simulated field in the brain",
-    "what_it_shows": "The TI_max field of a thalamic montage, thresholded at its own 90th percentile with the scale running p90 -> p97 -> p99.9: in the big 3D pane of a 1+3 layout the field on grey_Thalamus_TI.msh inside a translucent grey-matter surface, seen 30 degrees off left-lateral; in the slice panes the same field as a localised heat overlay on the T1. One colour bar.",
-    "dataset": "ernie \u2014 Simulations/Thalamus/TI (Thalamus_TI.msh + grey_Thalamus_TI.msh + grey_Thalamus_TI_subject_TI_max.nii.gz) over T1.nii.gz"
+    "what_it_shows": "A thalamic TI field shown above its 90th percentile: on the grey matter in 3D, over the T1 in the slices.",
+    "dataset": "SimNIBS example head (ernie)"
+  },
+  {
+    "file": "hero/hero-tracts.png",
+    "group": "hero",
+    "title": "A whole-brain tractogram",
+    "what_it_shows": "200,000 streamlines coloured by direction in 3D, and the slab near each slice over FA.",
+    "dataset": "MRtrix tractogram and FA (Dataset 000, sub-CHN)"
   },
   {
     "file": "hero/hero-spine-ct-2x2.png",
-    "group": "hero",
+    "group": "modalities",
     "title": "Chest CT with per-vertebra labels",
-    "what_it_shows": "A 2x2 of a chest CT in a bone window (W1500/L300) with every vertebra separately labelled, and the whole labelled column rebuilt as one surface per vertebra in the 3D pane.",
-    "dataset": "CTSpine1K / COVID-19 `A-0377` \u2014 chest CT, 0.74 x 0.74 x 5 mm, every vertebra labelled (CC-BY-NC-SA)"
+    "what_it_shows": "Bone window (W1500/L300) with each vertebra labelled, and the column as one surface per vertebra in 3D.",
+    "dataset": "CTSpine1K chest CT (CC-BY-NC-SA)"
   },
   {
     "file": "brain/brain-t1-2x2.png",
     "group": "brain",
     "title": "T1, four panes",
-    "what_it_shows": "The subject's T1 in the 2x2 layout: axial, coronal and sagittal slices through one crosshair, and the three planes standing in the 3D pane.",
-    "dataset": "ernie \u2014 m2m_ernie/T1.nii.gz"
+    "what_it_shows": "Axial, coronal and sagittal slices through one crosshair, and the same planes in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-t1-pial-left.png",
     "group": "brain",
     "title": "T1 with the left pial surface",
-    "what_it_shows": "lh.pial.gii as a green contour wherever it crosses a slice, and the surface itself among the T1's planes in the 3D pane.",
-    "dataset": "ernie \u2014 m2m_ernie/T1.nii.gz + surfaces/lh.pial.gii"
+    "what_it_shows": "The pial surface as a contour on each slice and as a surface in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
-    "file": "brain/brain-t1-pial-both.png",
+    "file": "brain/brain-t1-cortex-both.png",
     "group": "brain",
-    "title": "T1 with both pial surfaces",
-    "what_it_shows": "Left and right pial surfaces as contours in the slice panes (green and yellow), and both hemispheres in 3D, seen from the left with the axial plane cut below them.",
-    "dataset": "sub-ernie \u2014 T1.nii.gz + surfaces/lh.pial.gii + rh.pial.gii"
+    "title": "T1 with both cortical surfaces",
+    "what_it_shows": "Left and right central surfaces as contours on the slices and as surfaces in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-t1-thalamus.png",
     "group": "brain",
     "title": "The thalamus, soloed",
-    "what_it_shows": "The labeling atlas reduced to the left and right thalamus (ids 10 and 49) filled at full opacity over the T1, and the same region as a 3D surface between the slice planes, close up.",
-    "dataset": "ernie \u2014 m2m_ernie/T1.nii.gz + segmentation/labeling.nii.gz"
+    "what_it_shows": "Two atlas regions shown alone on the T1, and as a surface in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-t1-eeg.png",
     "group": "brain",
     "title": "EEG electrodes on the T1",
-    "what_it_shows": "A 185-channel HydroCel net read from a Gmsh .geo view: labelled spheres wherever an electrode sits on a slice, and the whole net over the head in 3D.",
-    "dataset": "ernie \u2014 m2m_ernie/T1.nii.gz + eeg_positions/GSN-HydroCel-185.geo"
+    "what_it_shows": "A 185-channel net: electrodes on the slices they touch, and the whole net in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-tissues-2x2.png",
     "group": "brain",
-    "title": "Tissue segmentation with the head mesh",
-    "what_it_shows": "final_tissues.nii.gz filled at full opacity in its SimNIBS LUT colours, 2x2, with the head mesh's scalp surface alone in the 3D pane.",
-    "dataset": "ernie \u2014 m2m_ernie/final_tissues.nii.gz + ernie.msh"
+    "title": "Head-mesh tissues",
+    "what_it_shows": "The tissue cross-section of a head mesh in the slices, and the scalp in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-mesh-skull-3d.png",
     "group": "brain",
     "title": "Skull through a translucent scalp",
-    "what_it_shows": "ernie.msh in 3D with the scalp at low opacity over the opaque skull, eyes and the paranasal sinuses, from an anterior-oblique camera.",
-    "dataset": "ernie \u2014 m2m_ernie/ernie.msh"
+    "what_it_shows": "The head mesh with a see-through scalp over the skull and eyes.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-mesh-tdcs-magne-2x2.png",
     "group": "brain",
-    "title": "A tDCS field on the whole head mesh",
-    "what_it_shows": "|E| of a tDCS simulation painted on every tissue of the head mesh: the 2D cuts filled by the field with the tissue boundaries outlined, and the scalp in 3D showing the two electrodes as the hot spots.",
-    "dataset": "ernie \u2014 Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+    "title": "A tDCS field",
+    "what_it_shows": "|E| on a scale set to the brain (0 to its 99.9th percentile); the scalp under the electrodes saturates.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-mesh-ti-max-2x2.png",
     "group": "brain",
     "title": "TI_max on the grey matter",
-    "what_it_shows": "The grey-matter mesh of a thalamic TI montage coloured by TI_max on a jet scale from 0.01 to 0.2 V/m: the cortex cut by the three slices in 2D and the whole surface in 3D, one colour bar.",
-    "dataset": "ernie \u2014 Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"
+    "what_it_shows": "The field above its 90th percentile, over the T1 in the slices and on the cortex in 3D.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-mesh-e-glyphs-2x2.png",
     "group": "brain",
-    "title": "The E vector field as glyphs",
-    "what_it_shows": "The tDCS mesh with its tissues in flat colours in the slice panes, and in the 3D pane the E field as arrows coloured by magnitude and log-scaled in length, over a translucent scalp.",
-    "dataset": "ernie \u2014 Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+    "title": "The E field as arrows",
+    "what_it_shows": "Arrows on the cortex, coloured by magnitude and log-scaled in length.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "brain/brain-mesh-e-glyphs-3d.png",
     "group": "brain",
-    "title": "E-field glyphs, 3D alone",
-    "what_it_shows": "The same glyphs filling a single 3D pane from the left: the field radiating from the two electrodes, red near them and blue deep in the head.",
-    "dataset": "ernie \u2014 Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+    "title": "E-field arrows, 3D",
+    "what_it_shows": "The same arrows close up: strongest under the frontal electrode.",
+    "dataset": "SimNIBS example head (ernie)"
+  },
+  {
+    "file": "brain/brain-tracts-2x2.png",
+    "group": "brain",
+    "title": "Long-range streamlines",
+    "what_it_shows": "Only streamlines of 140 mm and over, coloured by length, over FA.",
+    "dataset": "MRtrix tractogram and FA (Dataset 000, sub-CHN)"
   },
   {
     "file": "modalities/mod-abdomen-ct-labels-3d.png",
     "group": "modalities",
     "title": "Abdominal organs as surfaces",
-    "what_it_shows": "The thoraco-abdominal organs (labels 1-13) as one isosurface per region, anterior camera.",
-    "dataset": "AMOS22 CT `amos_0004` \u2014 abdominal CT, 0.78 x 0.78 x 5 mm, with the 15-organ label map (CC-BY-4.0)"
+    "what_it_shows": "Thirteen organ labels, one surface each, from the front.",
+    "dataset": "AMOS22 abdominal CT (CC-BY-4.0)"
   },
   {
     "file": "modalities/mod-abdomen-ct-labels-axial.png",
     "group": "modalities",
     "title": "Abdominal CT with organ outlines",
-    "what_it_shows": "The same slice with the organ label map in outline mode at full opacity \u2014 the anatomy stays readable under the segmentation.",
-    "dataset": "AMOS22 CT `amos_0004` \u2014 abdominal CT, 0.78 x 0.78 x 5 mm, with the 15-organ label map (CC-BY-4.0)"
+    "what_it_shows": "The label map as outlines, so the anatomy stays readable. Radiological convention.",
+    "dataset": "AMOS22 abdominal CT (CC-BY-4.0)"
   },
   {
     "file": "modalities/mod-abdomen-ct-soft-axial.png",
     "group": "modalities",
     "title": "Abdominal CT, soft-tissue window",
-    "what_it_shows": "One axial pane at W400/L40 through the kidneys and pancreas, framed to the patient rather than to the scanner bore.",
-    "dataset": "AMOS22 CT `amos_0004` \u2014 abdominal CT, 0.78 x 0.78 x 5 mm, with the 15-organ label map (CC-BY-4.0)"
+    "what_it_shows": "One axial slice at W400/L40 through the kidneys and pancreas. Radiological convention.",
+    "dataset": "AMOS22 abdominal CT (CC-BY-4.0)"
   },
   {
     "file": "modalities/mod-abdomen-mri-labels-2x2.png",
     "group": "modalities",
     "title": "Abdominal MRI with organ labels",
-    "what_it_shows": "A 2x2 with the 13 organ labels filled at 0.55 and the organ surfaces in 3D: the same segmentation workflow on MRI as on CT.",
-    "dataset": "AMOS22 MRI `amos_0555` \u2014 T1-weighted abdominal MRI, 1.4 x 1.4 x 3 mm, same 15 organ labels (CC-BY-4.0)"
+    "what_it_shows": "The same organ labels on MRI, with their surfaces in 3D.",
+    "dataset": "AMOS22 abdominal MRI (CC-BY-4.0)"
   },
   {
     "file": "modalities/mod-chest-ct-lung-2x2.png",
     "group": "modalities",
     "title": "Chest CT, lung window",
-    "what_it_shows": "The same scan in three planes at W1500/L-600, plus the body surface as an isosurface of the CT at -300 HU in the 3D pane \u2014 the ECG leads and lines are on it.",
-    "dataset": "niivue-images `CT_Abdo` \u2014 contrast chest / upper-abdomen CT, 1.49 mm isotropic (BSD-2-Clause)"
+    "what_it_shows": "Three planes at W1500/L-600, and the skin surface in 3D.",
+    "dataset": "NiiVue chest CT (BSD-2-Clause)"
   },
   {
     "file": "modalities/mod-pelvis-mri-labels-3d.png",
     "group": "modalities",
     "title": "Pelvic structures as surfaces",
-    "what_it_shows": "Hips, femurs, sacrum, vertebrae, bladder, iliac vessels and the gluteal and iliopsoas muscles as isosurfaces, narrowed to 18 of the 26 structures so the set stays readable.",
-    "dataset": "TotalSegmentator-MR `s0132` \u2014 2 mm pelvis GRE with 26 structures (CC-BY-NC-SA)"
+    "what_it_shows": "Bones, vessels, bladder and muscles: 18 of 26 labelled structures.",
+    "dataset": "TotalSegmentator MRI (CC-BY-NC-SA)"
   },
   {
     "file": "modalities/mod-spine-ct-labels-3d.png",
     "group": "modalities",
     "title": "Vertebrae as surfaces",
-    "what_it_shows": "The labelled column rebuilt as one surface per vertebra, seen from the left, so the kyphosis is visible.",
-    "dataset": "CTSpine1K / COVID-19 `A-0377` \u2014 chest CT, 0.74 x 0.74 x 5 mm, every vertebra labelled (CC-BY-NC-SA)"
+    "what_it_shows": "One surface per vertebra, seen from the left.",
+    "dataset": "CTSpine1K chest CT (CC-BY-NC-SA)"
   },
   {
     "file": "modalities/mod-spine-ct-labels-sagittal.png",
     "group": "modalities",
     "title": "Spine CT with per-vertebra labels",
-    "what_it_shows": "The same pane with the vertebra label map in fill+outline mode at 0.75 \u2014 one colour per vertebral level.",
-    "dataset": "CTSpine1K / COVID-19 `A-0377` \u2014 chest CT, 0.74 x 0.74 x 5 mm, every vertebra labelled (CC-BY-NC-SA)"
+    "what_it_shows": "One colour per vertebral level, filled and outlined.",
+    "dataset": "CTSpine1K chest CT (CC-BY-NC-SA)"
   },
   {
     "file": "modalities/mod-spine-ct-sagittal.png",
     "group": "modalities",
-    "title": "Spine CT, sagittal bone window",
-    "what_it_shows": "A single sagittal pane of the thoracic column in a bone window, with a scale bar.",
-    "dataset": "CTSpine1K / COVID-19 `A-0377` \u2014 chest CT, 0.74 x 0.74 x 5 mm, every vertebra labelled (CC-BY-NC-SA)"
+    "title": "Spine CT, bone window",
+    "what_it_shows": "A sagittal slice of the thoracic spine with a scale bar.",
+    "dataset": "CTSpine1K chest CT (CC-BY-NC-SA)"
   },
   {
     "file": "modalities/mod-spine-mri-labels-sagittal.png",
     "group": "modalities",
     "title": "Lumbar spine MRI with labels",
-    "what_it_shows": "The same slice with vertebrae, intervertebral discs, the spinal cord and the sacrum filled at 0.5.",
-    "dataset": "TotalSegmentator-MR `s0375` \u2014 sagittal lumbar-spine MRI, 0.67 mm in plane, with vertebrae / discs / cord / sacrum (CC-BY-NC-SA)"
+    "what_it_shows": "Vertebrae, discs, spinal cord and sacrum.",
+    "dataset": "TotalSegmentator MRI (CC-BY-NC-SA)"
   },
   {
     "file": "modalities/mod-spine-mri-sagittal.png",
     "group": "modalities",
-    "title": "Lumbar spine MRI, sagittal",
-    "what_it_shows": "A sagittal lumbar MRI at 0.34 mm/px with a scale bar \u2014 the plain contrast, before any segmentation.",
-    "dataset": "TotalSegmentator-MR `s0375` \u2014 sagittal lumbar-spine MRI, 0.67 mm in plane, with vertebrae / discs / cord / sacrum (CC-BY-NC-SA)"
+    "title": "Lumbar spine MRI",
+    "what_it_shows": "A sagittal slice with a scale bar, before segmentation.",
+    "dataset": "TotalSegmentator MRI (CC-BY-NC-SA)"
   },
   {
     "file": "modalities/mod-wholebody-mri-coronal.png",
     "group": "modalities",
     "title": "Whole-body MRI with 49 structures",
-    "what_it_shows": "A single coronal pane covering 1,050 mm of subject from the brain to mid-thigh, with all 49 TotalSegmentator-MR structures filled at 0.45 and a scale bar.",
-    "dataset": "TotalSegmentator-MR `s0175` \u2014 3 mm whole-body GRE with 49 structures (CC-BY-NC-SA)"
+    "what_it_shows": "One coronal slice from head to thigh with every structure labelled. Radiological convention.",
+    "dataset": "TotalSegmentator MRI (CC-BY-NC-SA)"
   },
   {
     "file": "features/feat-coordinates.png",
     "group": "features",
-    "title": "Coordinates and template spaces",
-    "what_it_shows": "The coordinate bar with the space selector on MNI152 (nonlinear) and the TKR-RAS and MNI readouts populated from the subject's toMNI/ warp.",
-    "dataset": "sub-ernie \u2014 T1.nii.gz + m2m_ernie/toMNI/"
+    "title": "Coordinates",
+    "what_it_shows": "World, TKR-RAS and MNI read-outs for the same point.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "features/feat-isosurface-organs-abdomen.png",
-    "group": "features",
-    "title": "Isosurfaces, off the head",
-    "what_it_shows": "The isosurface feature on a non-brain volume: one marching-cubes surface per organ label of an abdominal CT, no anatomy planes behind them.",
-    "dataset": "AMOS22 CT `amos_0004` \u2014 abdominal CT, 0.78 x 0.78 x 5 mm, with the 15-organ label map (CC-BY-4.0)"
+    "group": "modalities",
+    "title": "Label surfaces on a CT",
+    "what_it_shows": "One surface per organ label of an abdominal CT.",
+    "dataset": "AMOS22 abdominal CT (CC-BY-4.0)"
   },
   {
     "file": "features/feat-labels-iso-brainstem.png",
     "group": "features",
     "title": "A region as a 3D surface",
-    "what_it_shows": "The brain stem (id 16) built as an isosurface from the label volume, standing among the T1's slice planes.",
-    "dataset": "ernie \u2014 T1.nii.gz + labeling.nii.gz"
+    "what_it_shows": "The brain stem from the atlas, among the T1's slice planes.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "features/feat-measure.png",
     "group": "features",
     "title": "Measurements",
-    "what_it_shows": "An angle in the axial pane and a length in the coronal one, listed in the Measurements panel with Clear all.",
-    "dataset": "ernie \u2014 T1.nii.gz + labeling.nii.gz + ernie.msh"
+    "what_it_shows": "An angle and a length on the slices, listed in the right panel.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "features/feat-mesh-per-tissue-paint.png",
     "group": "features",
     "title": "Per-tissue paint",
-    "what_it_shows": "One mesh, two colour sources on a sagittal cut: the grey matter painted by the E-field, the white matter in its own tissue colour.",
-    "dataset": "ernie \u2014 Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+    "what_it_shows": "Grey matter coloured by the field, white matter in its tissue colour, on one cut.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "features/feat-mesh-translucent.png",
     "group": "features",
     "title": "Translucent tissues",
-    "what_it_shows": "The mesh-tissues-translucent preset: scalp at 0.3, skull at 0.5, grey and white matter opaque.",
-    "dataset": "ernie \u2014 m2m_ernie/ernie.msh"
+    "what_it_shows": "Scalp and skull see-through over opaque grey and white matter.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "features/feat-points-eeg-3d.png",
     "group": "features",
     "title": "EEG electrode positions",
-    "what_it_shows": "A 185-channel HydroCel montage read from a Gmsh .geo view, labelled, over the T1's slice planes.",
-    "dataset": "ernie \u2014 eeg_positions/GSN-HydroCel-185.geo"
+    "what_it_shows": "A 185-channel net, labelled, over an axial slice.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "features/feat-compare-ct-looks.png",
     "group": "features",
     "title": "Compare: one CT in two looks",
-    "what_it_shows": "The Compare layout with one head CT in both panes: pane 1 in the Brain look (W80/L40), pane 2 in the Bone look, each named in its pane header and Look menu; the strip above holds the layer's picture and its Looks menu; the layer's own window is untouched in the layer panel.",
-    "dataset": "niivue-images `CT_Philips` \u2014 head CT, 0.96 mm (BSD-2-Clause)"
+    "what_it_shows": "The same head CT in the Brain look (left) and the Bone look (right).",
+    "dataset": "NiiVue head CT (BSD-2-Clause)"
   },
   {
     "file": "features/feat-volume-render-ct.png",
     "group": "features",
     "title": "Volume render beside a brain window",
-    "what_it_shows": "A head CT in the 1+3 layout: the 3D pane renders the volume Translucent in the Bone (CT) look while the slice panes keep the Brain preset (W80/L40); the layer panel shows the volume editor's 2D part (Presets, Thickness) and 3D part (Slice planes, Surface, Volume render with Mode, Look and Density).",
-    "dataset": "niivue-images `CT_Philips` \u2014 head CT, 0.96 mm (BSD-2-Clause)"
+    "what_it_shows": "The 3D pane renders the skull while the slices keep a brain window.",
+    "dataset": "NiiVue head CT (BSD-2-Clause)"
   },
   {
     "file": "features/feat-annotations.png",
     "group": "features",
     "title": "Arrow, lasso and pen marks",
-    "what_it_shows": "An axial T1 slice with the three Annotate drawing tools: an arrow with its label, a lasso showing its enclosed area in mm\u00b2, and a pen stroke. The marks are scene state, read from a saved scene (jobs/feat-annotations.tetravox.json).",
-    "dataset": "ernie \u2014 m2m_ernie/T1.nii.gz"
+    "what_it_shows": "An arrow with a label, a lasso with its area, and a pen stroke.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "motion/field-threshold-rise.gif",
     "group": "motion",
-    "title": "A simulated field's threshold",
-    "what_it_shows": "A 2x2 with the grey-matter surface in 3D and a simulated TI field over the T1, its threshold climbing from the field's own p50 (0.081 V/m) to its p97 (0.133 V/m) and falling back. Colour bar on, because a field is on screen. 28 frames at 12 fps, 560 px square; `motion/field-threshold-rise.mp4` is the same clip as H.264.",
-    "dataset": "SimNIBS `ernie` \u2014 `T1.nii.gz` with the Thalamus TI simulation (`grey_Thalamus_TI_subject_TI_max.nii.gz`, `grey_Thalamus_TI.msh`)"
+    "title": "A field's threshold",
+    "what_it_shows": "The TI field's threshold rising from its 50th to its 97th percentile, leaving the thalamic target.",
+    "dataset": "SimNIBS example head (ernie)"
+  },
+  {
+    "file": "motion/orbit-tracts.gif",
+    "group": "motion",
+    "title": "Tractogram turntable",
+    "what_it_shows": "The whole tractogram, coloured by direction, turning through 360°.",
+    "dataset": "MRtrix tractogram and FA (Dataset 000, sub-CHN)"
   },
   {
     "file": "motion/orbit-abdomen-organs.gif",
-    "group": "motion",
+    "group": "modalities",
     "title": "Abdominal organ turntable",
-    "what_it_shows": "The 13 thoraco-abdominal organ surfaces of an AMOS22 CT turning through 360 deg. 36 frames at 12 fps, 560 px square; `motion/orbit-abdomen-organs.mp4` is the same clip as H.264.",
-    "dataset": "AMOS22 CT `amos_0004` \u2014 abdominal CT, 0.78 x 0.78 x 5 mm, with the 15-organ label map (CC-BY-4.0)"
+    "what_it_shows": "Thirteen organ surfaces turning through 360°.",
+    "dataset": "AMOS22 abdominal CT (CC-BY-4.0)"
   },
   {
     "file": "motion/orbit-spine-vertebrae.gif",
-    "group": "motion",
+    "group": "modalities",
     "title": "Vertebra turntable",
-    "what_it_shows": "The per-vertebra isosurfaces of a chest CT turning through 360 deg. 36 frames at 12 fps, 560 px square; `motion/orbit-spine-vertebrae.mp4` is the same clip as H.264.",
-    "dataset": "CTSpine1K / COVID-19 `A-0377` \u2014 chest CT, 0.74 x 0.74 x 5 mm, every vertebra labelled (CC-BY-NC-SA)"
+    "what_it_shows": "Per-vertebra surfaces turning through 360°.",
+    "dataset": "CTSpine1K chest CT (CC-BY-NC-SA)"
   },
   {
     "file": "motion/sweep-axial-t1-atlas.gif",
     "group": "motion",
     "title": "Axial sweep with the atlas",
-    "what_it_shows": "An axial sweep from z = -45 to z = +70 mm with the 41 intracranial atlas labels outlined, and back \u2014 inferior to superior and down again, so the loop has no snap. 32 frames at 12 fps, 560 px square; `motion/sweep-axial-t1-atlas.mp4` is the same clip as H.264.",
-    "dataset": "SimNIBS reference subject `ernie` \u2014 `m2m_ernie/T1.nii.gz`, `segmentation/labeling.nii.gz`, `ernie.msh`"
+    "what_it_shows": "Bottom to top and back, with the brain regions outlined.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-app-menu.png",
     "group": "ui",
     "title": "The app menu",
     "what_it_shows": "Open, New, Open scene, Save and Save as.",
-    "dataset": "ernie"
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-info-panel.png",
     "group": "ui",
-    "title": "The cursor readout",
-    "what_it_shows": "Voxel, value and label under the cursor for every loaded dataset, volumes and mesh alike.",
-    "dataset": "ernie"
+    "title": "The cursor read-out",
+    "what_it_shows": "Voxel, value and label under the cursor for every open file.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-keymap-mouse.png",
     "group": "ui",
-    "title": "Keyboard & mouse \u2014 Mouse",
-    "what_it_shows": "The pointer gestures of the 2D panes and the 3D pane, listed rather than generated.",
-    "dataset": "ernie"
+    "title": "Keyboard & mouse: Mouse",
+    "what_it_shows": "Pointer gestures in the slice panes and the 3D pane.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-keymap-tabs.png",
     "group": "ui",
-    "title": "Keyboard & mouse \u2014 View",
-    "what_it_shows": "The tabbed key map generated from the key resolver: the View tab with camera presets and panel chords.",
-    "dataset": "ernie"
+    "title": "Keyboard & mouse: View",
+    "what_it_shows": "Key bindings grouped in tabs.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-layer-panel.png",
     "group": "ui",
     "title": "The layer panel",
-    "what_it_shows": "A mesh layer expanded: its tissue table, colour source, shading, edges and the 2D cross-section controls.",
-    "dataset": "ernie \u2014 ernie.msh"
+    "what_it_shows": "A mesh layer open: tissues, colour, edges and cross-section.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-measure-panel.png",
     "group": "ui",
-    "title": "The measurement panel",
-    "what_it_shows": "Two measurements with their values, a Go button each, and Clear all.",
-    "dataset": "ernie"
+    "title": "The measurement list",
+    "what_it_shows": "Each measurement with its value and a Go button.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-region-panel.png",
     "group": "ui",
     "title": "The region list",
-    "what_it_shows": "All 57 atlas regions, named from the LUT, each with visibility and opacity.",
-    "dataset": "ernie \u2014 labeling.nii.gz + labeling_LUT.txt"
+    "what_it_shows": "Atlas regions by name, each with visibility and opacity.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-screenshot-dialog.png",
     "group": "ui",
-    "title": "The screenshot export dialog",
-    "what_it_shows": "Target, dpi presets, physical width in millimetres, background, auto-trim and the per-capture chrome toggles, with a rendered preview and its byte size.",
-    "dataset": "ernie"
+    "title": "Screenshot export",
+    "what_it_shows": "Target, resolution, physical size, background and a preview.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-settings-capture.png",
     "group": "ui",
-    "title": "Settings \u2014 Capture",
-    "what_it_shows": "The screenshot defaults kept per machine: background, DPI and auto-trim.",
-    "dataset": "ernie"
+    "title": "Settings: Capture",
+    "what_it_shows": "Default background, DPI and auto-trim for screenshots.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-settings.png",
     "group": "ui",
-    "title": "Settings \u2014 Appearance",
-    "what_it_shows": "The Settings dialog: tabs for Appearance, Capture, Paths and Startup, with the theme choice and the config file path.",
-    "dataset": "ernie"
+    "title": "Settings: Appearance",
+    "what_it_shows": "Theme and the other per-machine settings.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-toolbar-rail.png",
     "group": "ui",
-    "title": "The toolbar rail",
-    "what_it_shows": "Layouts, convention, reset, the annotation toggles, Measure and the Screenshot export menu.",
-    "dataset": "ernie"
+    "title": "The toolbar",
+    "what_it_shows": "Layouts, convention, reset, overlays, Annotate and Screenshot.",
+    "dataset": "SimNIBS example head (ernie)"
   },
   {
     "file": "ui/ui-window-dark.png",
     "group": "ui",
-    "title": "The window, dark",
-    "what_it_shows": "The whole application at 1600x1000 in the 1+3 layout: toolbar rail, layer panel with the mesh's tissue table, the info panel, the status bar.",
-    "dataset": "ernie \u2014 T1.nii.gz + labeling.nii.gz + ernie.msh"
+    "title": "The window",
+    "what_it_shows": "Layers on the left, the 1+3 view grid, the read-out on the right.",
+    "dataset": "SimNIBS example head (ernie)"
   }
 ]

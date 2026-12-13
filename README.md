@@ -18,11 +18,11 @@
 
 ---
 
-Tetravox is an advanced high-performance medical viewer that can handle both voxelized volumes and finite-element meshes. It reads MRI and CT, label maps and atlases, cortical surfaces, tetrahedral meshes and tractograms (TRX, TCK, TRK), and renders them with its own Rust-and-WebGL2 engine, so large meshes and 4D volumees renders instantenously.
+Tetravox is an advanced high-performance medical viewer that can handle both voxelized volumes and finite-element meshes. It reads MRI and CT, label maps and atlases, cortical surfaces, tetrahedral meshes and tractograms (TRX, TCK, TRK), and renders them with its own Rust-and-WebGL2 engine, so large meshes and 4D volumes render instantly.
 
-It was built for neuroimaging first — segmented head models, atlases, and simulated tES or TMS fields
-checked against the anatomy they were computed on — but nothing in it is head-specific. A chest CT with
-organ labels or a lumbar MRI with per-vertebra segmentations opens exactly the same way.
+It is built for the brain — segmented head models, atlases, cortical surfaces, tractography, and simulated
+tES or TMS fields checked against the anatomy they were computed on. CT and MRI of other body regions open
+the same way.
 
 For reading a scan it has CT window presets in Hounsfield units, thick-slab MIP / MinIP / mean, a Compare
 layout with two independent panes and ready-made looks, panes you can unlink, a clickable volume render and

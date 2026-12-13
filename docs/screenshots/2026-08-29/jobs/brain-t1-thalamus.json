@@ -21,6 +21,10 @@
           "kind": "linear",
           "lo": 889,
           "hi": 19896
+        },
+        "clearBackground": {
+          "enabled": true,
+          "value": 1500
         }
       },
       "type": "set"

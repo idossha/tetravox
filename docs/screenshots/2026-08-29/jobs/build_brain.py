@@ -11,6 +11,7 @@ Run with the app already built (`pnpm wasm && pnpm --filter @tetravox/app build`
 
     export TETRAVOX_DATA=$PWD/data/ernie
     export TETRAVOX_TESTDATA=~/datasets/000/derivatives/SimNIBS/sub-ernie
+    export TETRAVOX_TRACT_DATA=~/datasets/000      # the tract plates (sub-CHN, MRtrix reference)
     export TETRAVOX_APP="$PWD/node_modules/.bin/electron"
     export TETRAVOX_APP_ARGS="$PWD/packages/app"
     python3 docs/screenshots/2026-08-29/jobs/build_brain.py [name ...]
@@ -53,12 +54,19 @@ EEG = f"{D}/eeg_positions/GSN-HydroCel-185.geo"
 TI_MESH = "${TETRAVOX_DATA}/Simulations/Thalamus/TI/mesh/Thalamus_TI.msh"
 TI_GREY_MESH = "${TETRAVOX_DATA}/Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"
 TI_NII = "${TETRAVOX_DATA}/Simulations/Thalamus/TI/niftis/grey_Thalamus_TI_subject_TI_max.nii.gz"
-TDCS = "${TETRAVOX_DATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
-
-# The full SimNIBS subject: `data/ernie` carries only the left pial surface.
+# The full SimNIBS subject: `data/ernie` carries only the left pial surface and no tDCS mesh.
 TD = "${TETRAVOX_TESTDATA}/m2m_ernie"
-PIAL_L = f"{TD}/surfaces/lh.pial.gii"
-PIAL_R = f"{TD}/surfaces/rh.pial.gii"
+CENTRAL_L = f"{TD}/surfaces/lh.central.gii"
+CENTRAL_R = f"{TD}/surfaces/rh.central.gii"
+TDCS = "${TETRAVOX_TESTDATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
+# The same simulation resampled onto the T1 grid (TI_mix_demo's copy of the mesh is byte-identical).
+TDCS_NII = "${TETRAVOX_TESTDATA}/Simulations/TI_mix_demo/high_Frequency/niftis/ernie_TDCS_1_scalar_subject_magnE.nii.gz"
+
+# Tractography: MRtrix 3.0.8 iFOD2 (200,000 streamlines) and its FA, both in sub-CHN's QSIPrep ACPC
+# frame.
+TR = "${TETRAVOX_TRACT_DATA}/derivatives/ti-toolbox/tract_validation"
+FA = f"{TR}/mrtrix_ref/fa.nii.gz"
+TCK = f"{TR}/mrtrix_ref/tracks_ifod2_200k.tck"
 
 # The field's own percentiles, for `hero-field-on-mesh`.
 #
@@ -79,6 +87,11 @@ PIAL_R = f"{TD}/surfaces/rh.pial.gii"
 # `grey_Thalamus_TI.msh` (the grey-matter half of `Thalamus_TI.msh`) -> 0.115 0.142 0.240.
 TI_VOL_P = (0.1121, 0.1325, 0.1903)  # V/m
 TI_MESH_P = (0.1151, 0.1421, 0.2399)  # V/m
+# magnE of `ernie_TDCS_1_scalar.msh` over its WM + GM tets (SimNIBS mesh_io): p50 0.021, p99 0.170,
+# p99.9 0.272, max 0.75 V/m. Over every tet p99 is 3.25 V/m (the scalp under the pads), so a
+# whole-head scale paints the brain in its bottom colour; the plate scales to the brain instead.
+TDCS_BRAIN_P999 = 0.27  # V/m
+TDCS_BRAIN_P90 = 0.073  # V/m
 BIG = 1e9  # JSON has no Infinity; `threshold.hi` only has to sit above the field's maximum
 
 
@@ -126,7 +139,12 @@ ONE = dict(width=900, height=900)  # single pane
 MM = 0.32  # fills a 700 px pane of a 2x2 grid with a 224 mm head
 PMM = 0.30  # the plates were taken a notch closer
 # The window the plates were taken in, off their colour bar; the T1's min-max is -0.8..20354.
-T1_WINDOW = {"scale": {"kind": "linear", "lo": 889, "hi": 19896}}
+# `clearBackground` drops the air below the window, so the slice planes in the 3D pane are the head
+# and not three black squares around it.
+T1_WINDOW = {
+    "scale": {"kind": "linear", "lo": 889, "hi": 19896},
+    "clearBackground": {"enabled": True, "value": 1500},
+}
 GREEN = [0.45, 0.85, 0.35, 1]
 YELLOW = [0.95, 0.85, 0.2, 1]
 
@@ -231,6 +249,25 @@ def oblique(degrees, distance):
     }
 
 
+def camera(preset, distance, az=0, el=0, target=None):
+    """A 3D camera preset, raised `el` degrees and turned `az` degrees about the superior axis.
+
+    Elevation is an orbit about the world axis perpendicular to the preset's line of sight (x for
+    A/P, y for L/R); both are one-frame tweens, the only way a job reaches an off-axis camera.
+    """
+    acts = [s(view="view3d", camera=preset, distance=distance)]
+    to = {"distance": distance}
+    if target is not None:
+        to["target"] = list(target)
+    if el:
+        sign = {"A": 1, "P": -1, "L": -1, "R": 1}[preset]
+        axis = "x" if preset in "AP" else "y"
+        acts.append({**oblique(0, distance), "orbit": {"degrees": sign * el, "axis": axis}, "to": to})
+    if az or not el:
+        acts.append({**oblique(az, distance), "to": to})
+    return acts
+
+
 PLATE_INCLUDE = {"crosshair": True, "colorbar": True, "cornerInfo": True, "orientationLabels": True}
 
 # ===========================================================================
@@ -246,7 +283,7 @@ run(
             s(layer="T1.nii.gz", patch={"showIn3D": True, "showColorbar": True, **T1_WINDOW}),
             s(layout="2x2", cursor=[19.3, 15.5, 14.8]),
             *zoom2d(PMM),
-            s(view="view3d", camera="A", distance=430),
+            *camera("A", 470, az=-40, el=25),
             shot("brain-t1-2x2", view="grid", **PLATE, include=PLATE_INCLUDE),
         ],
     ),
@@ -263,27 +300,27 @@ run(
             s(layer="lh.pial.gii", patch={"contoursIn2D": True, "contourWidthPx": 3, "contourColor": GREEN}),
             s(layout="2x2", cursor=[-29.0, -3.7, 14.8]),
             *zoom2d(PMM),
-            s(view="view3d", camera="L", distance=400),
-            oblique(-35, 400),
+            *camera("L", 420, az=-35, el=20),
             shot("brain-t1-pial-left", view="grid", **PLATE, include=PLATE_INCLUDE),
         ],
     ),
     "brain",
 )
 
-# 3. Both pial surfaces — the right one is only in the full subject (`${TETRAVOX_TESTDATA}`).
+# 3. Both hemispheres' central (mid-cortical) surfaces — only the full subject
+#    (`${TETRAVOX_TESTDATA}`) has a right hemisphere; it has no pial surfaces since 2026-12-12.
 run(
-    "brain-t1-pial-both",
+    "brain-t1-cortex-both",
     job(
-        [T1, PIAL_L, PIAL_R],
+        [T1, CENTRAL_L, CENTRAL_R],
         actions=[
             s(layer="T1.nii.gz", patch={"showIn3D": True, "showColorbar": True, **T1_WINDOW}),
-            s(layer="lh.pial.gii", patch={"contoursIn2D": True, "contourWidthPx": 3, "contourColor": GREEN}),
-            s(layer="rh.pial.gii", patch={"contoursIn2D": True, "contourWidthPx": 3, "contourColor": YELLOW}),
-            s(layout="2x2", cursor=[47.6, 40.8, 0.7]),
+            s(layer="lh.central.gii", patch={"contoursIn2D": True, "contourWidthPx": 3, "contourColor": GREEN}),
+            s(layer="rh.central.gii", patch={"contoursIn2D": True, "contourWidthPx": 3, "contourColor": YELLOW}),
+            s(layout="2x2", cursor=[30.0, 10.0, 20.0]),
             *zoom2d(PMM),
-            s(view="view3d", camera="A", distance=400),
-            shot("brain-t1-pial-both", view="grid", **PLATE, include=PLATE_INCLUDE),
+            *camera("A", 430, az=-30, el=25),
+            shot("brain-t1-cortex-both", view="grid", **PLATE, include=PLATE_INCLUDE),
         ],
     ),
     "brain",
@@ -341,9 +378,11 @@ run(
         [T1, EEG],
         actions=[
             s(layer="T1.nii.gz", patch={"showIn3D": True, "showColorbar": True, **T1_WINDOW}),
+            # 185 names over a 3D head are a smear; the spheres say where the net is.
+            s(layer="GSN-HydroCel-185.geo", patch={"labels": []}),
             s(layout="2x2", cursor=[19.3, 15.5, 14.8]),
             *zoom2d(PMM),
-            s(view="view3d", camera="L", distance=430),
+            *camera("L", 470, az=-35, el=20),
             shot("brain-t1-eeg", view="grid", **PLATE, include=PLATE_INCLUDE),
         ],
     ),
@@ -369,8 +408,7 @@ run(
             ),
             s(layout="2x2", cursor=[-0.5, 21.9, -14.5]),
             *zoom2d(PMM),
-            s(view="view3d", camera="A", distance=430),
-            oblique(-30, 430),
+            *camera("A", 430, az=-35, el=10),
             shot("brain-tissues-2x2", view="grid", **PLATE, include={**PLATE_INCLUDE, "colorbar": False}),
         ],
     ),
@@ -398,29 +436,42 @@ run(
                 },
             ),
             s(layout="3d-only"),
-            s(view="view3d", camera="A", distance=400),
-            oblique(-30, 400),
+            *camera("A", 400, az=-30, el=10),
             shot("brain-mesh-skull-3d", view="view3d", **PLATE, include={"colorbar": False, "crosshair": False}),
         ],
     ),
     "brain",
 )
 
-# 8. |E| of the tDCS simulation on every tissue: the cuts filled by the field with the tissue
-#    boundaries outlined, and the scalp in 3D with the two electrodes as the hot spots.
+# 8. |E| of a tDCS simulation: in 2D the field volume over the T1, hidden below the brain's p90
+#    (0.073 V/m) on a jet scale to the brain's p99.9 — so the hot spots are where the field is high
+#    for the brain, and the scalp under the pads saturates; in 3D the cortex on the same scale.
+#    Only the brain's surfaces are visible (WM + GM tags in `tagStyle`).
 MAGNE = {"source": "elm", "name": "magnE", "component": "mag"}
+BRAIN_ONLY = {str(t): {"visible": t in (WM, GM), "opacity": 1.0} for t in [*range(1001, 1013), 1099]}
+BOX = {"min": [-120, -140, -58], "max": [120, 120, 120]}  # drops the brain stem below the cerebellum
+
+
+def brain_box(*tags):
+    # An isolation box alone re-admits every tissue; the tags keep it to the brain.
+    return {"tags": list(tags), "box": BOX, "combine": "all"}
 run(
     "brain-mesh-tdcs-magne",
     job(
-        [TDCS],
+        [T1, TDCS],
         actions=[
+            s(layer="T1.nii.gz", patch={"showColorbar": False, **T1_WINDOW}),
             s(
                 layer="ernie_TDCS_1_scalar.msh",
                 patch={
+                    "name": "|E| (V/m)",
                     "colorMode": "field",
                     "field": MAGNE,
                     "colormap": "jet",
-                    **linear(0.0, 1.0),
+                    **linear(0.0, TDCS_BRAIN_P999),
+                    # `tagStyle` hides the other tissues in 3D; the 2D cut follows `isolate`.
+                    "tagStyle": BRAIN_ONLY,
+                    "isolate": brain_box(1, 2),
                     "showColorbar": True,
                     "fillIn2D": True,
                     "contoursIn2D": True,
@@ -428,92 +479,101 @@ run(
                     "contourColor": [0, 0, 0, 1],
                 },
             ),
-            s(layout="2x2", cursor=[-0.5, 35.9, 33.8]),
+            s(layout="2x2", cursor=[-38.0, 8.0, 2.0]),
             *zoom2d(PMM),
-            s(view="view3d", camera="A", distance=430),
+            *camera("L", 360, az=-25, el=15),
             shot("brain-mesh-tdcs-magne-2x2", view="grid", **PLATE, include=PLATE_INCLUDE),
         ],
     ),
     "brain",
 )
 
-# 9. TI_max on the grey-matter mesh, jet 0.01 → 0.2 V/m, cut by the slices in 2D and whole in 3D.
+# 9. TI_max on the grey matter, thresholded at its p90 (0.115 V/m) on a heat scale to its p99.9,
+#    over the T1 in 2D. In 3D the grey-matter surface of the whole-head mesh is the grey context the
+#    hot spots sit on — a threshold discards fragments, so the field layer alone is a brain with holes.
 run(
     "brain-mesh-ti-max",
     job(
-        [TI_GREY_MESH],
+        [T1, TI_MESH, TI_GREY_MESH],
         actions=[
+            s(layer="T1.nii.gz", patch={"showColorbar": False, **T1_WINDOW}),
+            s(
+                layer="Thalamus_TI.msh",
+                patch={
+                    "colorMode": "solid",
+                    "solidColor": [0.62, 0.61, 0.59, 1],
+                    "tagStyle": {str(t): {"visible": t == GM, "opacity": 1.0} for t in range(1001, 1011)},
+                    "isolate": brain_box(2),
+                    "showColorbar": False,
+                    "fillIn2D": False,
+                    "contoursIn2D": False,
+                },
+            ),
             s(
                 layer="grey_Thalamus_TI.msh",
                 patch={
                     "colorMode": "field",
                     "field": {"source": "elm", "name": "TI_max", "component": "mag"},
-                    "colormap": "jet",
-                    **linear(0.01, 0.2),
+                    "colormap": "hot",
+                    **heat(TI_MESH_P),
+                    "isolate": brain_box(2),
                     "showColorbar": True,
                     "fillIn2D": True,
                     "contoursIn2D": False,
                     "faceMode": "both",
                 },
             ),
-            s(layout="2x2", cursor=[3.8, 19.0, 18.0]),
+            s(layout="2x2", cursor=THAL),
             *zoom2d(PMM),
-            s(view="view3d", camera="L", distance=330),
+            *camera("L", 360, az=-25, el=15),
             shot("brain-mesh-ti-max-2x2", view="grid", **PLATE, include=PLATE_INCLUDE),
         ],
     ),
     "brain",
 )
 
-# 10 / 11. The E vector field as arrows: coloured by magnitude, log-scaled in length so the
-#          electrode peak does not swamp the brain (6 mm at the p99 of |E|), over a translucent scalp.
+# 10 / 11. The E vector field as arrows on the cortex, coloured by magnitude and log-scaled in length
+#          (6 mm at the brain's p99.9 |E|). Only the grey matter is visible, so it is the only source
+#          of origins; the slice panes show the T1 with the grey matter outlined.
 GLYPHS = {
     "field": {"source": "elm", "name": "E"},
     "shape": "arrow",
-    "subsample": {"everyNth": 120},
-    "scale": {"mode": "log", "lengthMm": 6.0, "normalizeTo": "p99", "logFloor": 0.026},
+    "subsample": {"maxCount": 9000},
+    # Normalised to the brain's p99.9 |E|, not the whole mesh's p99 (3.3 V/m, under the pads).
+    "scale": {"mode": "log", "lengthMm": 6.0, "normalizeTo": TDCS_BRAIN_P999, "logFloor": 0.01},
     "lengthMm": 6.0,
     "colorBy": "magnitude",
     "color": [1, 1, 1, 1],
     "clipToCutPlane": False,
-    "origins": "volume",
 }
-GLYPH_TISSUES = {
-    str(SCALP): {"visible": True, "opacity": 0.3},
-    str(COMPACT): {"visible": False, "opacity": 1.0},
-    str(SPONGY): {"visible": False, "opacity": 1.0},
-    str(CSF): {"visible": False, "opacity": 1.0},
-    "1099": {"visible": False, "opacity": 1.0},  # the simulation mesh's extra interface surface
-    str(EYES): {"visible": False, "opacity": 1.0},
-    str(MUSCLE): {"visible": False, "opacity": 1.0},
-    str(GM): {"visible": True, "opacity": 0.25},
-    str(WM): {"visible": True, "opacity": 0.25},
-}
+GM_ONLY = {str(t): {"visible": t == GM, "opacity": 0.45} for t in [*range(1001, 1013), 1099]}
 run(
     "brain-mesh-e-glyphs",
     job(
-        [TDCS],
-        preset="mesh-tissues-translucent",
+        [T1, TDCS],
         actions=[
+            s(layer="T1.nii.gz", patch={"showColorbar": False, **T1_WINDOW}),
             s(
                 layer="ernie_TDCS_1_scalar.msh",
                 patch={
-                    "colorMode": "tag",
+                    "colorMode": "solid",
+                    "solidColor": [0.55, 0.55, 0.55, 1],
                     "colormap": "jet",
-                    "tagStyle": GLYPH_TISSUES,
-                    "faceMode": "both",
-                    "fillIn2D": True,
-                    "contoursIn2D": False,
+                    "tagStyle": GM_ONLY,
+                    "fillIn2D": False,
+                    "contoursIn2D": True,
+                    "contourWidthPx": 1,
+                    "contourColor": [0.55, 0.55, 0.55, 1],
                     "glyphs": GLYPHS,
                     "showColorbar": True,
                 },
             ),
-            s(layout="2x2", cursor=[-0.5, 13.5, 20.5]),
+            s(layout="2x2", cursor=[-38.0, 8.0, 2.0]),
             *zoom2d(PMM),
-            s(view="view3d", camera="L", distance=430),
+            *camera("L", 360, az=-25, el=15),
             shot("brain-mesh-e-glyphs-2x2", view="grid", **PLATE, include=PLATE_INCLUDE),
             s(layout="3d-only"),
-            s(view="view3d", camera="L", distance=380),
+            *camera("L", 300, az=-25, el=15),
             shot(
                 "brain-mesh-e-glyphs-3d",
                 view="view3d",
@@ -618,6 +678,57 @@ run(
 )
 
 # ===========================================================================
+# tractography
+# ===========================================================================
+FA_BG = {"showColorbar": False, "showIn3D": False, "scale": {"kind": "linear", "lo": 0.0, "hi": 0.7}}
+
+# The whole tractogram by direction over FA: red left-right, green front-back, blue up-down.
+run(
+    "hero-tracts",
+    job(
+        [FA, TCK],
+        actions=[
+            s(layer="fa.nii.gz", patch=FA_BG),
+            s(layer="tracks_ifod2_200k.tck", patch={"colorMode": "direction", "slabMm": 1.5}),
+            s(layout="1+3", cursor=[0, -17, 8]),
+            *zoom2d(0.32),
+            *camera("L", 300, az=-30, el=15),
+            shot("hero-tracts", view="grid", **GRID, include={"crosshair": True}),
+        ],
+    ),
+    "hero",
+)
+
+# Long-range streamlines only (140 mm and over), coloured by their length.
+run(
+    "brain-tracts",
+    job(
+        [FA, TCK],
+        actions=[
+            s(layer="fa.nii.gz", patch=FA_BG),
+            s(
+                layer="tracks_ifod2_200k.tck",
+                patch={
+                    "name": "Streamline length (mm)",
+                    "colorMode": "streamline",
+                    "field": "length_mm",
+                    "colormap": "viridis",
+                    "scale": {"kind": "linear", "lo": 140, "hi": 220},
+                    "streamlineFilter": {"field": "length_mm", "lo": 140, "hi": None},
+                    "showColorbar": True,
+                    "slabMm": 1.5,
+                },
+            ),
+            s(layout="2x2", cursor=[0, -17, 8]),
+            *zoom2d(0.32),
+            *camera("L", 330, az=-30, el=15),
+            shot("brain-tracts-2x2", view="grid", **GRID, include=PLATE_INCLUDE),
+        ],
+    ),
+    "brain",
+)
+
+# ===========================================================================
 # features/
 # ===========================================================================
 
@@ -642,7 +753,7 @@ run(
                     },
                 },
             ),
-            s(layer="T1.nii.gz", patch={"showIn3D": True}),
+            s(layer="T1.nii.gz", patch={"showIn3D": True, **T1_WINDOW}),
             s(cursor=[0, -28, -24], layout="3d-only"),
             s(view="view3d", camera="L", distance=420),
             shot(
@@ -683,7 +794,7 @@ run(
                 patch={
                     "field": FIELD,
                     "colormap": "hot",
-                    "scale": {"kind": "linear", "lo": 0.0, "hi": 0.12},
+                    "scale": {"kind": "linear", "lo": 0.0, "hi": TDCS_BRAIN_P999},
                     "threshold": {"lo": 0, "hi": 0, "symmetric": False, "mode": "clamp", "softEdge": 0},
                     "showColorbar": True,
                     "isolate": {"tags": [1, 2], "combine": "all"},

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "scene": {
+    "files": [
+      "${TETRAVOX_TRACT_DATA}/derivatives/ti-toolbox/tract_validation/mrtrix_ref/tracks_ifod2_200k.tck"
+    ],
+    "preset": "plain"
+  },
+  "window": {
+    "width": 560,
+    "height": 560
+  },
+  "actions": [
+    {
+      "type": "set",
+      "layer": "tracks_ifod2_200k.tck",
+      "patch": {
+        "colorMode": "direction"
+      }
+    },
+    {
+      "type": "set",
+      "cursor": [
+        0.0,
+        -17.0,
+        8.0
+      ],
+      "layout": "3d-only"
+    },
+    {
+      "type": "set",
+      "annotations": {
+        "crosshair": false,
+        "colorbar": false,
+        "scaleBar": false
+      }
+    },
+    {
+      "type": "set",
+      "camera": "L",
+      "view": "view3d"
+    },
+    {
+      "type": "tween",
+      "out": "_aim",
+      "frames": 1,
+      "to": {
+        "target": [
+          0.0,
+          -17.0,
+          8.0
+        ],
+        "distance": 300
+      },
+      "view": "view3d",
+      "gif": false,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "type": "orbit",
+      "out": "orbit-tracts",
+      "degrees": 360,
+      "frames": 72,
+      "axis": "z",
+      "fps": 12,
+      "format": "mp4",
+      "colors": 64,
+      "width": 560,
+      "height": 560,
+      "include": {
+        "colorbar": false
+      }
+    }
+  ]
+}

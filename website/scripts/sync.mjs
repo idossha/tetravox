@@ -109,11 +109,19 @@ function rewriteLinks(body) {
   out = out.replaceAll('{{ site.baseurl }}/AUTOMATION.html', '/automation');
   out = out.replaceAll('{{ site.baseurl }}/ARCHITECTURE.html', '/developers/architecture');
   out = out.replaceAll('{{ site.baseurl }}/TESTING.html', '/developers/testing');
+  // AUTOMATION.md's internals half is its own page (splitAutomation() below).
+  out = out.replaceAll(
+    '`docs/AUTOMATION.md` §5',
+    '[Automation internals](/developers/automation-internals) §5'
+  );
   out = out.replaceAll('docs/AUTOMATION.md', '/automation');
   out = out.replaceAll('docs/TESTING.md', '/developers/testing');
   out = out.replaceAll('](ARCHITECTURE.md)', '](/developers/architecture)');
   out = out.replaceAll('](TESTING.md)', '](/developers/testing)');
-  out = out.replaceAll('](AUTOMATION.md#native-scene-api)', '](/automation#native-scene-api)');
+  out = out.replaceAll(
+    '](AUTOMATION.md#native-scene-api)',
+    '](/developers/automation-internals#native-scene-api)'
+  );
   out = out.replaceAll('](MANAGED-MODE.md)', '](/developers/managed-mode)');
   // USER_GUIDE.md cross-links to its own other sections, once split into
   // one page per topic under /guide/ (see splitGuide() below).
@@ -137,12 +145,16 @@ function rewriteLinks(body) {
   return out;
 }
 
-function writeDoc({ srcPath, outPath, title, allowRealTags = false }) {
-  const raw = readFileSync(srcPath, 'utf8');
-  const body = sanitizeAngles(rewriteLinks(stripFrontmatter(raw)), allowRealTags);
+function writePage({ outPath, title, raw, allowRealTags = false }) {
+  const body = sanitizeAngles(rewriteLinks(raw), allowRealTags);
   const frontmatter = '---\ntitle: ' + title + '\n---\n\n';
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, frontmatter + body);
+}
+
+function writeDoc({ srcPath, outPath, title, allowRealTags = false }) {
+  const raw = stripFrontmatter(readFileSync(srcPath, 'utf8'));
+  writePage({ outPath, title, raw, allowRealTags });
 }
 
 // ---------------------------------------------------------------- clean slate
@@ -173,30 +185,32 @@ if (existsSync(SHOTS_SRC)) {
 mkdirSync(join(PUBLIC, 'media'), { recursive: true });
 for (const asset of [
   'showcase.mp4',
-  'showcase-preview.gif',
   // The two figures that moved out of `website/public/` on 2026-08-31: a page referencing one of
   // them is a red `check-images` (and a broken image on the site) until it is copied here.
   'sample-data-dialog.png',
   'seeg-extension-p077.png',
+  'tract-tools-network.png',
 ]) {
   const from = join(DOCS, 'media', asset);
   if (existsSync(from)) cpSync(from, join(PUBLIC, 'media', asset));
 }
 
-// The two stills that belong to no capture set — the Sample Data dialog and the sEEG extension —
+// The stills that belong to no capture set — the Sample Data dialog and the extensions' panels —
 // live beside the film in docs/media/ and are served from the site root as WebP (images.mjs).
-for (const asset of ['sample-data-dialog.png', 'seeg-extension-p077.png']) {
+for (const asset of [
+  'sample-data-dialog.png',
+  'seeg-extension-p077.png',
+  'tract-tools-network.png',
+]) {
   const from = join(DOCS, 'media', asset);
   if (existsSync(from)) await encode(from, join(PUBLIC, asset.replace(/\.png$/, '.webp')));
 }
 
 // ---------------------------------------------------------------------- docs
 const DOC_PAGES = [
-  // USER_GUIDE.md and AUTOMATION.md use a handful of real HTML tags for
-  // screenshot figures - keep them. Every other doc has no real HTML in it
-  // at all (verified: only Rust/TS generics and placeholder text look like
-  // tags), so those get every `<...>` escaped, not just the disallowed ones.
-  { src: 'AUTOMATION.md', out: 'automation.md', title: 'Automation & Python', allowRealTags: true },
+  // No real HTML in these (verified: only Rust/TS generics and placeholder
+  // text look like tags), so every `<...>` is escaped. USER_GUIDE.md and
+  // AUTOMATION.md keep their figure tags and are written by the splits below.
   { src: 'ARCHITECTURE.md', out: 'developers/architecture.md', title: 'Architecture' },
   { src: 'DECISIONS.md', out: 'developers/decisions.md', title: 'Decisions' },
   { src: 'TESTING.md', out: 'developers/testing.md', title: 'Testing' },
@@ -211,9 +225,40 @@ for (const page of DOC_PAGES) {
     srcPath: join(DOCS, page.src),
     outPath: join(SRC_OUT, page.out),
     title: page.title,
-    allowRealTags: page.allowRealTags,
   });
 }
+
+// -------------------------------------------------------- automation (split)
+// docs/AUTOMATION.md reads whole on GitHub. The site shows its usage (§1-3) in
+// the Guide and everything from §4 on - how it is built, its tests, the
+// showcase, the host-facing scene APIs - under Developers.
+const AUTOMATION_SPLIT = '\n## 4. How it is put together';
+
+function splitAutomation() {
+  const raw = stripFrontmatter(readFileSync(join(DOCS, 'AUTOMATION.md'), 'utf8'));
+  const at = raw.indexOf(AUTOMATION_SPLIT);
+  if (at === -1) {
+    throw new Error(
+      `sync.mjs: AUTOMATION.md has no "${AUTOMATION_SPLIT.trim()}" heading to split at`
+    );
+  }
+  writePage({
+    outPath: join(SRC_OUT, 'automation.md'),
+    title: 'Automation & Python',
+    raw: raw.slice(0, at).replace(/\n---\s*$/, '\n'),
+    allowRealTags: true,
+  });
+  writePage({
+    outPath: join(SRC_OUT, 'developers', 'automation-internals.md'),
+    title: 'Automation internals',
+    raw:
+      '# Automation internals\n\nHow [Automation & Python](/automation) is built and tested, and the scene interfaces a host application uses.\n' +
+      raw.slice(at),
+    allowRealTags: true,
+  });
+}
+
+splitAutomation();
 
 // ------------------------------------------------------------- guide (split)
 // docs/USER_GUIDE.md is the single source of truth for guide content, but the
@@ -236,6 +281,7 @@ const GUIDE_PAGES = [
   { heading: 'Vector fields', slug: 'vector-fields' },
   { heading: 'Points & electrodes', slug: 'points-electrodes' },
   { heading: 'Measurements & annotations', slug: 'measurements' },
+  { heading: 'Beyond the brain', slug: 'beyond-the-brain' },
   { heading: 'Extensions', slug: 'extensions' },
   { heading: 'sEEG contacts', slug: 'seeg-contacts' },
   { heading: 'Coordinates', slug: 'coordinates' },
@@ -302,5 +348,5 @@ writeDoc({
 });
 
 console.log(
-  'sync.mjs: wrote ' + (DOC_PAGES.length + 1) + ' pages to website/src/, copied shots + media'
+  'sync.mjs: wrote ' + (DOC_PAGES.length + 3) + ' pages to website/src/, copied shots + media'
 );

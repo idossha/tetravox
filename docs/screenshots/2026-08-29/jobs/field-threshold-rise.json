@@ -42,7 +42,17 @@
       "type": "set",
       "layer": "grey_Thalamus_TI_subject_TI_max.nii.gz",
       "patch": {
-        "showColorbar": true
+        "name": "TI_max (V/m)",
+        "showColorbar": true,
+        "scale": {
+          "kind": "heat",
+          "min": 0.081,
+          "mid": 0.1325,
+          "max": 0.1903,
+          "truncate": false,
+          "inverse": false,
+          "negative": "hide"
+        }
       }
     },
     {

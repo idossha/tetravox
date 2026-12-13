@@ -12,10 +12,8 @@ screenshots, slice sweeps and 3D turntables. It is the same application and the 
 window runs — nothing here is a second, headless renderer — so a picture a job produces is a picture
 the product produces.
 
-**A job never puts a window on your screen and never takes focus.** `--job` forces the offscreen mode
-`packages/app/src/main/window.ts` documents: the `BrowserWindow` is built, renders on the GPU, and is
-never shown. `TETRAVOX_E2E_HEADED` does not override it — a batch render must not interrupt whatever
-you are doing halfway through.
+**A job never puts a window on your screen and never takes focus.** It renders on the GPU in a window
+that is never shown.
 
 ```sh
 Tetravox --job job.json --out figures/ [--quiet]
@@ -86,23 +84,17 @@ point at data that does not live in the repository:
 { "scene": { "files": ["${TETRAVOX_TESTDATA}/m2m_ernie/T1.nii.gz"], "preset": "ti-field-on-t1" } }
 ```
 
-`docs/TESTING.md` already makes `TETRAVOX_TESTDATA` the name of the SimNIBS subject to work against, so
-a job using it runs on anyone's checkout and on none of the alternatives: an absolute path is
-reproducible on exactly one machine, and `../../../../datasets/…` encodes a guess about where the
-checkout sits next to the data. Only `${NAME}` is expanded — a bare `$NAME` is left alone, because a
-`$` in a file name is legal — and an **unset** variable is an error rather than an empty string.
+Only `${NAME}` is expanded — a bare `$NAME` is left alone, because a `$` in a file name is legal — and an
+**unset** variable is an error rather than an empty string.
 
 **The window is the render target.** A job's window has no panels: the whole of it is the view grid,
 because a screenshot comes off the engine's canvas and never contains the panels anyway. A bigger
 window is a sharper picture, not a bigger crop.
 
-`"window": { "width": 1920, "height": 1080, "panels": true }` is the one exception, and it exists for
-the one job the engine cannot photograph: a **tour of the interface**. It keeps the §8 shell on
-screen — toolbar, layer panel, region list, tissue table, status bar — and `view: "window"` on a
-`screenshot` or a `tween` captures the whole window rather than the canvas, through `capturePage` in
-main. Every other capture still comes off the engine, which is what keeps a job's output honest;
-`panels` changes what is *in the window*, never what the engine draws. Note that the layer panel
-shows every layer the scene loaded, so a tour usually wants a **small** scene of its own.
+`"window": { "width": 1920, "height": 1080, "panels": true }` is the exception, for a **tour of the
+interface**: it keeps the toolbar, panels and status bar on screen, and `view: "window"` on a `screenshot`
+or a `tween` captures the whole window rather than the canvas. Every other capture still comes off the
+engine. The layer panel shows every layer the scene loaded, so a tour usually wants a **small** scene.
 
 ### 2.1 `scene`
 
@@ -131,7 +123,7 @@ next.
 | Preset | What it does |
 |---|---|
 | `plain` | Loads the files and leaves them alone. |
-| `ti-field-on-t1` | The field-over-anatomy preset. Grey anatomy underneath; a simulated field over it on a `hot` scale, thresholded at the field's own **90th percentile** with the scale running p90 → p97 → p99.9, colour bar on. It is not specific to one stimulation paradigm: the field can be any `*_max.nii.gz` volume (a tES `TI_max`, a tDCS or tACS magnitude, a TMS E-field) or a mesh carrying a scalar field — `TI_max` when it has one, otherwise the mesh's own field. The id is kept for compatibility with existing jobs. p99.9 rather than the maximum because `Thalamus_TI.msh` peaks at 10.29 V/m against a p99.9 two orders of magnitude below it, and a max-anchored scale renders everything below the peak in the bottom colour. |
+| `ti-field-on-t1` | The field-over-anatomy preset. Grey anatomy underneath; a simulated field over it on a `hot` scale, thresholded at the field's own **90th percentile** with the scale running p90 → p97 → p99.9, colour bar on. It is not specific to one stimulation paradigm: the field can be any `*_max.nii.gz` volume (a tES `TI_max`, a tDCS or tACS magnitude, a TMS E-field) or a mesh carrying a scalar field — `TI_max` when it has one, otherwise the mesh's own field. The id is kept for compatibility with existing jobs. The scale tops out at p99.9 rather than the maximum so that a few extreme values do not push the rest of the field into the bottom colour. |
 | `mesh-tissues-translucent` | Scalp at 0.3, skull at 0.5, opaque grey and white matter, both faces drawn. Only tags the mesh actually has are styled. |
 | `atlas-outline` | The label volume as outlines (`nearest` interpolation — interpolating a label volume invents ids that are not in the file) over whatever anatomy is loaded. |
 
@@ -527,19 +519,15 @@ to submit to a cluster.
 
 ### Extensions
 
-`Job.module(module_id, op, **args)` runs any operation of any extension, and the argument names are the
-extension's **manifest's**, verbatim — `radiusMm`, not `radius_mm` — because the manifest is the schema
-the app validates against and a translation table in the client would be a second copy of every
-extension's arguments, wrong the moment one is added:
+`Job.module(module_id, op, **args)` runs any operation of any extension. The argument names are the
+extension's **manifest's**, verbatim — `radiusMm`, not `radius_mm`:
 
 ```python
 job.module("tetravox.seeg", "snap", scope="all", radiusMm=1.5)
 ```
 
-`tetravox.modules` is where an extension's vocabulary is written in Python's, per extension: snake_case
-parameters, one real signature per operation, and `path` arguments made absolute the way
-`Job(files=...)` makes them absolute — which matters, because the job document is written *into the
-output directory* and the app resolves a relative path against the document.
+`tetravox.modules` has typed wrappers per extension: snake_case parameters, one real signature per
+operation, and `path` arguments made absolute the way `Job(files=...)` makes them absolute.
 
 ```python
 from tetravox import Job
@@ -557,10 +545,9 @@ print(result.modules)     # [{'id': 'tetravox.seeg', 'version': '0.1.0'}]
 print(result.results())   # what each operation reported, in order
 ```
 
-`results()` is the half a renderer does not have: `stats` writes nothing and answers with numbers, so
-a batch over twenty subjects can print a table and produce no files at all. The wrappers are **data**
-— they build a document and never import the extension — so they install and run on a machine whose
-build does not carry it; the app is what refuses such a job, by name, before it opens a window.
+`results()` returns what each operation reported: `stats` writes nothing and answers with numbers, so a
+batch over twenty subjects can print a table and produce no files. The wrappers only build a document, so
+they run without the extension installed; the app refuses such a job, by name, before it opens a window.
 
 `set(show=[...])` takes a layer selector, `(layer, look)` or `{"layer": ..., "look": ...}`; the looks are
 `tetravox.job.LOOKS`, and an unknown one, a bad `mode`, or `linked=True` with `view_cursor` is a `JobError`
