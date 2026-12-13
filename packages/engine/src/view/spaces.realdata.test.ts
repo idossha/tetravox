@@ -56,27 +56,27 @@ const LANDMARKS: vec3[] = [
 
 /** `subject2mni_coords(LANDMARKS, m2m_ernie, transformation_type='nonl')` — SimNIBS 4.6. */
 const SIMNIBS_MNI_NONL: vec3[] = [
-  [-1.5131770372390747, -28.01997947692871, -12.62722110748291],
-  [-43.192256927490234, -41.09191131591797, 47.252071380615234],
-  [29.011333465576172, 11.717751502990723, -6.161109924316406],
-  [-10.49146556854248, -116.5941162109375, 3.4597511291503906],
-  [5.283070087432861, -11.250802040100098, -48.78440856933594],
+  [-1.3549895286560059, -28.15001106262207, -13.043994903564453],
+  [-43.2092399597168, -43.05235290527344, 47.090885162353516],
+  [29.17299461364746, 11.891412734985352, -6.35504150390625],
+  [-8.600369453430176, -116.80598449707031, -1.5291540622711182],
+  [4.839817047119141, -10.186792373657227, -49.95549392700195],
 ];
 
 /**
  * `mni2subject_coords(SIMNIBS_MNI_NONL, m2m_ernie, transformation_type='nonl')` — the return leg.
  *
- * Quoted to six decimals. The assertions below are `toBeCloseTo(…, 3)` — 1e-3 mm, three orders
- * tighter than the 2.0e-2 mm SimNIBS's own round trip loses — so the digits beyond are noise, and
+ * Quoted to six decimals. The assertions below are `toBeCloseTo(…, 3)` — 1e-3 mm, tighter than
+ * the 7.0e-3 mm SimNIBS's own round trip loses — so the digits beyond are noise, and
  * writing them out only trips `no-loss-of-precision`. `scripts/refvalues/mni_refvalues.py` prints
  * them at full width.
  */
 const SIMNIBS_BACK: vec3[] = [
-  [0.000494, -0.000457, 0.001305],
-  [-39.998306, -19.994381, 50.000797],
-  [30.000902, 40.004757, 9.999962],
-  [-9.999774, -90.001129, -0.000343],
-  [5.00247, 19.980223, -29.994766],
+  [-0.000009, 0.000284, 0.001289],
+  [-39.999611, -19.999216, 50.000641],
+  [29.998663, 40.006973, 10.000685],
+  [-9.999362, -89.998055, -0.002244],
+  [5.001079, 19.999092, -30.000183],
 ];
 
 /**
@@ -174,7 +174,7 @@ describe.skipIf(!have)('MNI (nonlinear) against simnibs.transformations on ernie
 
   it('round-trips a landmark through both fields to within SimNIBS’s own error', () => {
     // Typed entry in "MNI (nonlinear)" is a forward sample of the *inverse* field, so this is the
-    // accuracy the coordinate bar gives, end to end. SimNIBS itself returns to 2.0e-2 mm here.
+    // accuracy the coordinate bar gives, end to end. SimNIBS itself returns to 7.0e-3 mm here.
     for (const world of LANDMARKS) {
       const mni = sampleDeformation(forward, world) as vec3;
       const back = sampleDeformation(inverse, mni) as vec3;

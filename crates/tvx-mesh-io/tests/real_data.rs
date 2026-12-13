@@ -96,32 +96,32 @@ fn bbox(m: &Mesh, min: [f64; 3], max: [f64; 3]) {
     }
 }
 
-const ERNIE_MIN: [f64; 3] = [-84.436612, -92.398125, -128.860523];
-const ERNIE_MAX: [f64; 3] = [83.397800, 136.157040, 99.951712];
+// mesh_refvalues.json, regenerated 2026-12-12 against the dataset's current ernie (DECISIONS).
+const ERNIE_MIN: [f64; 3] = [-83.857579, -92.1846, -138.042201];
+const ERNIE_MAX: [f64; 3] = [84.93997, 133.674203, 99.929783];
 
 /// AGENTS.md's `ernie.msh` per-tag census. Tag 4 is **absent** — tags are not contiguous.
-const ERNIE_TRI_TAGS: [(i32, u64); 10] = [
-    (1001, 249_245),
-    (1002, 335_930),
-    (1003, 121_238),
-    (1005, 77_032),
-    (1006, 2_178),
-    (1007, 143_499),
-    (1008, 158_262),
-    (1009, 35_930),
-    (1010, 2_317),
-    (1099, 51_582),
+const ERNIE_TRI_TAGS: [(i32, u64); 9] = [
+    (1001, 249_041),
+    (1002, 319_021),
+    (1003, 121_846),
+    (1005, 112_064),
+    (1006, 2_524),
+    (1007, 139_245),
+    (1008, 138_429),
+    (1009, 29_437),
+    (1010, 2_280),
 ];
 const ERNIE_TET_TAGS: [(i32, u64); 9] = [
-    (1, 517_144),
-    (2, 1_340_029),
-    (3, 874_602),
-    (5, 567_089),
-    (6, 4_546),
-    (7, 1_056_826),
-    (8, 283_432),
-    (9, 74_557),
-    (10, 4_400),
+    (1, 505_949),
+    (2, 1_337_567),
+    (3, 823_288),
+    (5, 565_436),
+    (6, 5_145),
+    (7, 917_518),
+    (8, 246_015),
+    (9, 57_523),
+    (10, 4_566),
 ];
 
 // -------------------------------------------------------------------------------------------
@@ -134,13 +134,13 @@ fn ernie_msh_counts_tags_bounds_and_the_identity_numbering() {
     let p = root.join("m2m_ernie/ernie.msh");
     assert_eq!(
         std::fs::metadata(&p).unwrap().len(),
-        184_207_351,
+        174_021_639,
         "AGENTS.md pins the byte count"
     );
     let m = mesh(&p);
-    assert_eq!(m.nodes.len(), 847_165);
-    assert_eq!(m.tris.len(), 1_177_213);
-    assert_eq!(m.tets.len(), 4_722_625);
+    assert_eq!(m.nodes.len(), 797_287);
+    assert_eq!(m.tris.len(), 1_113_887);
+    assert_eq!(m.tets.len(), 4_463_007);
 
     for (tag, want) in ERNIE_TRI_TAGS {
         assert_eq!(count_tag(&m.tri_tags, tag), want, "tri tag {tag}");
@@ -158,7 +158,7 @@ fn ernie_msh_counts_tags_bounds_and_the_identity_numbering() {
 
     bbox(&m, ERNIE_MIN, ERNIE_MAX);
 
-    // §6.2's fast path: `[tri3 ×1,177,213 ids 1…][tet4 ×4,722,625 ids 1,177,214…]`.
+    // §6.2's fast path: `[tri3 ×1,113,887 ids 1…][tet4 ×4,463,007 ids 1,113,888…]`.
     assert!(m.gmsh_elm_numbers.is_none(), "identity element numbering");
     assert!(m.gmsh_node_numbers.is_none(), "identity node numbering");
     assert_eq!(m.tet_perm.len(), m.tets.len());
@@ -190,13 +190,13 @@ fn ernie_msh_reports_progress_and_honours_an_abort() {
     }
     let mut c = Counting::default();
     let m = read_msh(bytes(&p), &mut c).unwrap();
-    assert_eq!(m.nodes.len(), 847_165);
+    assert_eq!(m.nodes.len(), 797_287);
     assert!(
         c.reports > 4,
         "ROADMAP Phase-1 gate 1 wants a moving bar, got {} reports",
         c.reports
     );
-    assert_eq!(c.last, 184_207_351, "the last report is 100 %");
+    assert_eq!(c.last, 174_021_639, "the last report is 100 %");
 
     // The native build can poll a real abort flag (§6.0); wasm cancels by `worker.terminate()`.
     struct Aborting;
@@ -217,13 +217,13 @@ fn ernie_msh_reports_progress_and_honours_an_abort() {
 // -------------------------------------------------------------------------------------------
 
 #[test]
-fn thalamus_ti_carries_exactly_one_scalar_field() {
-    let root = testdata!("Simulations/Thalamus/TI/mesh/Thalamus_TI.msh");
-    let m = mesh(&root.join("Simulations/Thalamus/TI/mesh/Thalamus_TI.msh"));
+fn l_insula_ti_carries_exactly_one_scalar_field() {
+    let root = testdata!("Simulations/L_Insula/TI/mesh/L_Insula_TI.msh");
+    let m = mesh(&root.join("Simulations/L_Insula/TI/mesh/L_Insula_TI.msh"));
     // "the same mesh plus a field"
-    assert_eq!(m.nodes.len(), 847_165);
-    assert_eq!(m.tris.len(), 1_177_213);
-    assert_eq!(m.tets.len(), 4_722_625);
+    assert_eq!(m.nodes.len(), 797_287);
+    assert_eq!(m.tris.len(), 1_113_887);
+    assert_eq!(m.tets.len(), 4_463_007);
     bbox(&m, ERNIE_MIN, ERNIE_MAX);
 
     assert!(m.node_fields.is_empty(), "there is no vector E field in it");
@@ -231,58 +231,52 @@ fn thalamus_ti_carries_exactly_one_scalar_field() {
     let f = &m.elm_fields[0];
     assert_eq!(f.name, "TI_max");
     assert_eq!(f.ncomp, 1);
-    assert_eq!(f.tri.len() + f.tet.len(), 5_899_838);
+    assert_eq!(f.tri.len() + f.tet.len(), 5_576_894);
     assert_eq!(f.tri.len(), m.tris.len());
     assert_eq!(f.tet.len(), m.tets.len());
     assert!(!f.partial, "every element carries a value");
     close_rel(
         "TI_max min",
         f.stats.min as f64,
-        1.0863735014567724e-12,
+        7.266252549257276e-08,
         1e-6,
     );
-    close_rel("TI_max max", f.stats.max as f64, 10.293712064403254, 1e-6);
+    close_rel("TI_max max", f.stats.max as f64, 9.680271185177718, 1e-6);
 }
 
 #[test]
-fn grey_thalamus_has_no_triangles_at_all() {
-    let root = testdata!("Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh");
-    let m = mesh(&root.join("Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"));
-    // §6.3's canonical boundary-extraction case: a mesh that ships no surface of its own.
+fn ernie_roi_has_no_triangles_at_all() {
+    let root = testdata!("leadfields/ernie_ROI.msh");
+    let m = mesh(&root.join("leadfields/ernie_ROI.msh"));
+    // §6.3's canonical boundary-extraction case: a mesh that ships no surface of its own (the
+    // leadfield ROI, WM + GM tets; it replaced grey_Thalamus_TI.msh on 2026-12-12).
     assert_eq!(m.tris.len(), 0);
     assert!(m.tri_tags.is_empty());
-    assert_eq!(m.nodes.len(), 368_762);
-    assert_eq!(m.tets.len(), 1_340_029);
-    assert_eq!(count_tag(&m.tet_tags, 2), 1_340_029, "a single tet tag 2");
+    assert_eq!(m.nodes.len(), 400_148);
+    assert_eq!(m.tets.len(), 1_843_516);
+    assert_eq!(count_tag(&m.tet_tags, 1), 505_949, "WM");
+    assert_eq!(count_tag(&m.tet_tags, 2), 1_337_567, "GM");
     bbox(
         &m,
-        [-65.293617, -80.356236, -50.713399],
-        [69.302530, 103.183221, 82.478744],
+        [-65.772135, -80.361179, -132.051587],
+        [69.294846, 102.781648, 82.347376],
     );
-
-    assert_eq!(m.elm_fields.len(), 1);
-    let f = &m.elm_fields[0];
-    assert_eq!(f.name, "TI_max");
-    assert!(f.tri.is_empty(), "no triangles ⇒ no triangle values");
-    assert_eq!(f.tet.len(), 1_340_029);
-    assert!(!f.partial);
-    close_rel("TI_max min", f.stats.min as f64, 0.010271207198531621, 1e-6);
-    close_rel("TI_max max", f.stats.max as f64, 0.5450851782061356, 1e-6);
+    assert!(m.elm_fields.is_empty() && m.node_fields.is_empty());
 }
 
 #[test]
 fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
     let root = testdata!("Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh");
     let p = root.join("Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh");
-    assert_eq!(std::fs::metadata(&p).unwrap().len(), 420_249_153);
+    assert_eq!(std::fs::metadata(&p).unwrap().len(), 397_138_713);
     let m = mesh(&p);
-    assert_eq!(m.nodes.len(), 847_306);
-    assert_eq!(m.tris.len(), 1_177_378);
-    assert_eq!(m.tets.len(), 4_723_120);
+    assert_eq!(m.nodes.len(), 797_387);
+    assert_eq!(m.tris.len(), 1_114_079);
+    assert_eq!(m.tets.len(), 4_463_391);
     // "Node bbox is identical to ernie.msh's."
     bbox(&m, ERNIE_MIN, ERNIE_MAX);
 
-    // "Its tri tags 1001–1099 and tet tags 1–10 are identical counts to ernie.msh's."
+    // "Its tri tags 1001–1010 and tet tags 1–10 are identical counts to ernie.msh's."
     for (tag, want) in ERNIE_TRI_TAGS {
         assert_eq!(count_tag(&m.tri_tags, tag), want, "tri tag {tag}");
     }
@@ -292,16 +286,16 @@ fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
     // §7.6: "a viewer colouring only 1–10 / 1001–1010 renders every electrode and gel layer as
     // untagged grey" — these are the tags that prove the palette has to reach further.
     for (tag, want) in [
-        (1101, 28u64),
-        (1102, 27),
-        (1501, 28),
-        (1502, 27),
-        (2101, 28),
-        (2102, 27),
+        (1101, 32u64),
+        (1102, 32),
+        (1501, 32),
+        (1502, 32),
+        (2101, 32),
+        (2102, 32),
     ] {
         assert_eq!(count_tag(&m.tri_tags, tag), want, "electrode tri tag {tag}");
     }
-    for (tag, want) in [(101, 84u64), (102, 81), (501, 168), (502, 162)] {
+    for (tag, want) in [(101, 96u64), (102, 96), (501, 96), (502, 96)] {
         assert_eq!(count_tag(&m.tet_tags, tag), want, "electrode tet tag {tag}");
     }
 
@@ -317,7 +311,7 @@ fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
     for f in [e, mag] {
         assert_eq!(
             (f.tri.len() + f.tet.len()) / f.ncomp,
-            5_900_498,
+            5_577_470,
             "{}: one record per element",
             f.name
         );
@@ -325,15 +319,15 @@ fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
     }
 
     // `FieldStats` is of the **magnitude** when ncomp > 1 (§6.0), so E's stats equal magnE's.
-    close_rel("E |min|", e.stats.min as f64, 8.563626769948982e-13, 1e-5);
-    close_rel("E |max|", e.stats.max as f64, 57.78990622669672, 1e-6);
+    close_rel("E |min|", e.stats.min as f64, 3.655115492664789e-08, 1e-5);
+    close_rel("E |max|", e.stats.max as f64, 51.79768823278828, 1e-6);
     close_rel(
         "magnE min",
         mag.stats.min as f64,
-        8.563626769948982e-13,
+        3.655115492664789e-08,
         1e-5,
     );
-    close_rel("magnE max", mag.stats.max as f64, 57.78990622669672, 1e-6);
+    close_rel("magnE max", mag.stats.max as f64, 51.79768823278828, 1e-6);
 
     // The component-wise extremes are AGENTS.md's for `E` itself, not for its magnitude.
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
@@ -341,8 +335,8 @@ fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
         lo = lo.min(*v);
         hi = hi.max(*v);
     }
-    close_rel("E component min", lo as f64, -44.684382404915226, 1e-6);
-    close_rel("E component max", hi as f64, 54.317663395011905, 1e-6);
+    close_rel("E component min", lo as f64, -40.64374752831884, 1e-6);
+    close_rel("E component max", hi as f64, 44.599506367657405, 1e-6);
 }
 
 #[test]
@@ -393,7 +387,7 @@ fn ernie_msh_opt_names_and_colours_every_tissue_tag() {
     assert_eq!(color(1001), color(1), "surface WM inherits volume WM");
     assert_eq!(color(1002), color(2));
     assert_eq!(color(1010), color(10));
-    // 1099 − 1000 = 99, and there is no `Mesh.Color.NinetyNine`: the palette fallback owns it.
+    // The current ernie has no 1099 (internal air) surface; a tag with no colour has none.
     assert_eq!(color(1099), None);
     // The file carries no Hide/Show, so nothing is pinned visible or hidden.
     assert!(opt.tag_visible.is_empty());
@@ -405,7 +399,7 @@ fn ernie_msh_opt_names_and_colours_every_tissue_tag() {
         .is_empty());
     // §6.2's `MshOptions.tag_name` (Phase 1 read these through an additive `read_msh_opt_names`).
     let names = &opt.tag_name;
-    assert_eq!(names.len(), 19, "9 volumes + 10 surfaces");
+    assert_eq!(names.len(), 18, "9 volumes + 9 surfaces");
     let name = |t: i32| {
         names
             .iter()
@@ -419,7 +413,8 @@ fn ernie_msh_opt_names_and_colours_every_tissue_tag() {
     );
     assert_eq!(name(1).as_deref(), Some("WM"));
     assert_eq!(name(2).as_deref(), Some("GM"));
-    assert_eq!(name(1099).as_deref(), Some("Internal_air_surface"));
+    assert_eq!(name(1010).as_deref(), Some("Muscle"));
+    assert_eq!(name(1099), None, "no internal-air surface in this ernie");
     assert_eq!(name(4), None, "tag 4 is absent here too");
 }
 
@@ -428,31 +423,35 @@ fn ernie_msh_opt_names_and_colours_every_tissue_tag() {
 // -------------------------------------------------------------------------------------------
 
 #[test]
-fn the_two_gifti_surfaces_load_with_their_transforms_baked_in() {
-    let root = testdata!(
-        "m2m_ernie/surfaces/lh.central.gii",
-        "m2m_ernie/surfaces/lh.pial.gii"
-    );
-    for (rel, bytes_len, min, max) in [
+fn the_gifti_surfaces_load_with_their_transforms_baked_in() {
+    let root = testdata!("m2m_ernie/surfaces/lh.central.gii");
+    // mesh_refvalues.json. The current ernie has no lh.pial.gii; its row stays for a dataset that does.
+    for (rel, bytes_len, counts, min, max) in [
         (
             "m2m_ernie/surfaces/lh.central.gii",
-            8_052_485u64,
-            [-64.371368, -79.962860, -28.561777],
-            [3.572175, 100.309242, 81.128761],
+            5_286_736u64,
+            (154_919, 309_834),
+            [-64.346054, -80.142746, -27.689833],
+            [3.799337, 99.534637, 80.605522],
         ),
         (
             "m2m_ernie/surfaces/lh.pial.gii",
             7_997_897,
+            (245_762, 491_520),
             [-65.527679, -80.793640, -30.076311],
             [3.624710, 101.465622, 82.150192],
         ),
     ] {
+        if !root.join(rel).is_file() {
+            eprintln!("skipped: {} is not present", root.join(rel).display());
+            continue;
+        }
         let p = root.join(rel);
         assert_eq!(std::fs::metadata(&p).unwrap().len(), bytes_len, "{rel}");
         // Both are `GZipBase64Binary` — a **zlib** stream. A `GzDecoder` fails on byte 0.
         let m = read_gifti(bytes(&p), &mut NoProgress).unwrap_or_else(|e| panic!("{rel}: {e}"));
-        assert_eq!(m.nodes.len(), 245_762, "{rel}: nodes");
-        assert_eq!(m.tris.len(), 491_520, "{rel}: tris");
+        assert_eq!(m.nodes.len(), counts.0, "{rel}: nodes");
+        assert_eq!(m.tris.len(), counts.1, "{rel}: tris");
         assert!(m.tets.is_empty() && m.node_fields.is_empty(), "{rel}");
         assert!(m.tri_edge_mask.is_none(), "{rel}: GIfTI ships triangles");
         for k in 0..3 {
@@ -613,9 +612,9 @@ fn gsn_hydrocel_185_is_187_points_and_187_labels() {
     assert_eq!(
         v.points[0],
         [
-            71.115_927_093_976_99_f64 as f32,
-            76.046_244_409_456_6_f64 as f32,
-            1.235_366_124_277_992_f64 as f32,
+            72.315_136_240_761_5_f64 as f32,
+            72.864_057_643_375_69_f64 as f32,
+            1.829_653_360_113_225_7_f64 as f32,
         ]
     );
     assert_eq!(
@@ -626,19 +625,19 @@ fn gsn_hydrocel_185_is_187_points_and_187_labels() {
     assert_eq!(
         v.labels[0].0,
         [
-            71.115_927_093_976_99_f64 as f32,
-            76.046_244_409_456_6_f64 as f32,
+            72.315_136_240_761_5_f64 as f32,
+            72.864_057_643_375_69_f64 as f32,
             // The label anchor sits 5 mm above its electrode — the offset SimNIBS bakes in.
-            6.235_366_124_277_992_f64 as f32,
+            6.829_653_360_113_226_f64 as f32,
         ]
     );
 
     assert_eq!(
         v.points[186],
         [
-            -77.242_827_542_615_8_f64 as f32,
-            8.438_809_514_325_781_f64 as f32,
-            -31.999_574_948_695_294_f64 as f32,
+            -76.950_841_602_929_07_f64 as f32,
+            7.416_743_370_450_705_f64 as f32,
+            -29.128_074_304_985_27_f64 as f32,
         ]
     );
     assert_eq!(
@@ -653,8 +652,8 @@ fn gsn_hydrocel_185_is_187_points_and_187_labels() {
     // Bounding box, measured with numpy over the same file's SP coordinates in float32 — with
     // `z_max` 5 mm higher, because the box covers the `T3` label anchors too and SimNIBS puts
     // each of them 5 mm above its electrode.
-    assert_eq!(v.bounds.min, [-79.231_14, -91.479_06, -33.041_55]);
-    assert_eq!(v.bounds.max, [82.969_21, 118.489_944, 98.937_95 + 5.0]);
+    assert_eq!(v.bounds.min, [-79.234_15, -91.424_53, -31.460_562]);
+    assert_eq!(v.bounds.max, [83.310_066, 118.183_22, 98.714_36 + 5.0]);
 
     // Every other net in the directory parses too, and each SP has exactly one T3.
     for name in [

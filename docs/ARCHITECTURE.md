@@ -2215,12 +2215,13 @@ Rules:
 
 * **Default 3D representation of a mesh that has surface elements is its own tagged triangles.** SimNIBS
   invariant: the stored tris are exactly the exterior ∪ inter-tissue-interface face set — verified 0 missing
-  / 0 extra on `ernie.msh` (128,614 + 1,048,599 = 1,177,213) and `ernie-seeg.msh` (202,318 + 2,427,261 =
-  2,629,579). This is a **real-data test**, so a mesh violating it fails loudly instead of rendering a hole.
+  / 0 extra on `ernie.msh` (112,064 + 1,001,823 = 1,113,887 on the reference dataset since 2026-12-12;
+  128,614 + 1,048,599 = 1,177,213 on the earlier one) and `ernie-seeg.msh` (202,318 + 2,427,261 =
+  2,629,579, earlier dataset only). This is a **real-data test**, so a mesh violating it fails loudly instead of rendering a hole.
   Deriving the same surfaces from tets yields 2,225,812 faces — every interface twice. `tag_surfaces`
   therefore takes **no topology** and does no geometry work beyond grouping and normals.
-* `extract_boundary` serves (a) tri-less tet meshes — `grey_Thalamus_TI.msh` has 1,340,029 tets and **0
-  tris**, and renders empty without it — and (b) post-isolation / post-clip boundaries. With `topo = None` it
+* `extract_boundary` serves (a) tri-less tet meshes — the leadfield `ernie_ROI.msh` has 1,843,516 tets and
+  **0 tris** (as `grey_Thalamus_TI.msh` did before 2026-12-12), and renders empty without it — and (b) post-isolation / post-clip boundaries. With `topo = None` it
   does a one-shot sort of the 4·N canonical face keys, keeps singletons and tag-differing pairs, and **drops
   the key buffer before returning**.
 * **Unique faces without a packed key.** Counting sort on the face's *minimum vertex* into an `n_nodes + 1`
@@ -4107,7 +4108,7 @@ targets.
 | 15 | Slice scrub with T1 + a 5.9 M-element mesh `fillIn2D` + contours | 30 fps, cut latency < 25 ms |
 | 16 | First `edges.surface` / element-field build on ernie | < 250 ms, progress shown |
 | 17 | `isolate` mask evaluation alone on ernie (4.7 M tets → `BitMask`) | < 100 ms |
-| 17b | **Everything the UI waits for after an isolation change**: `isolate` + `extract_boundary` over the survivors + de-index when a de-indexed variant is live | scaled from #19 plus #16. Isolating ernie's GM leaves 1,340,029 tets — row 19's workload — so **< 1.5 s + 250 ms**. Rows 17 and 17b must never be conflated: 17 is the predicate, 17b is the rebuild |
+| 17b | **Everything the UI waits for after an isolation change**: `isolate` + `extract_boundary` over the survivors + de-index when a de-indexed variant is live | scaled from #19 plus #16. Isolating ernie's GM leaves 1,337,567 tets (1,340,029 on the pre-2026-12-12 dataset) — row 19's workload — so **< 1.5 s + 250 ms**. Rows 17 and 17b must never be conflated: 17 is the predicate, 17b is the rebuild |
 | 18 | `marching_cubes` 256×256×208 | < 1 s |
 | 19 | Boundary extraction from `grey_Thalamus_TI.msh` (1,340,029 tets, 0 tris) | < 1.5 s WASM |
 | 20 | Pointer-to-photon latency, orbit and slice scrub | ≤ 2 frames at the pinned cadence |
@@ -4148,7 +4149,7 @@ still mapped and dlmalloc reuses only part of it — so the observable peak is t
 What keeps the SEEG worst case at 1.56 GB live rather than 2.8 GB is exactly three choices: lazy topology,
 counting-sort face extraction, and `TetTopology` without `tet_faces`.
 
-**Component sizes for `ernie.msh`** (847,165 nodes; 1,177,213 tris; 4,722,625 tets; 9,509,557 unique faces):
+**Component sizes for `ernie.msh`**, measured on the pre-2026-12-12 reference file (847,165 nodes; 1,177,213 tris; 4,722,625 tets; 9,509,557 unique faces; the current one has 797,287 / 1,113,887 / 4,463,007 / 8,982,046):
 retained `Mesh` **149.1 MB** (nodes 10.2 + tets 75.6 + tet_tags 18.9 + tris 14.1 + tri_tags 4.7 +
 gmsh_node_numbers 6.8 + tet_perm 18.9 + **gmsh_elm_numbers 0**), `TetTopology` 190.2 MB, counting-sort
 transient 226.7 MB, plus the 184.2 MB input dropped before `read_msh` returns. `gmsh_elm_numbers` is 0
@@ -4253,13 +4254,13 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Float volume not black | Load the real float32 `T1.nii.gz` and assert a non-black pixel at a known intracranial voxel. Catches the whole `floatLinear`/format-ladder class |
 | Transparency (i) | Scalp tag 1005 at opacity 0.35 over opaque GM tag 1002 coloured by a field: **no dark rim** from double-blended back faces |
 | Transparency (ii) | GM tag 1002 at opacity 0.5 with an opaque 10 mm sphere at a deep target, diffed against a CPU per-fragment-sorted reference render, reporting max per-pixel delta. This is what decides whether `twoPhase` is enough or depth peeling must land |
-| Surface invariant | `tag_surfaces(ernie.msh)` equals the exterior ∪ tag-differing-interior face set exactly: 128,614 + 1,048,599 = 1,177,213; and on `ernie-seeg.msh` 202,318 + 2,427,261 = 2,629,579 |
+| Surface invariant | `tag_surfaces(ernie.msh)` equals the exterior ∪ tag-differing-interior face set exactly: 112,064 + 1,001,823 = 1,113,887 (reference dataset since 2026-12-12); and on `ernie-seeg.msh`, where present, 202,318 + 2,427,261 = 2,629,579 |
 | Cut index equivalence | `plane_cut` output is byte-identical with and without `TetBlocks`, for an axial and an oblique plane on ernie |
 | qfac | The qform rebuilt from `T1.nii.gz`'s quaternion with `qfac = −1` equals the sform to < 1e-4; dropping `qfac` gives max abs error 2.0 |
-| Face-key width | A synthetic mesh with ≥ 2²¹ nodes, plus `ernie_seeg.msh`, extract the correct boundary (a u64 packed key silently deletes faces there) |
+| Face-key width | A synthetic mesh with ≥ 2²¹ nodes, plus `ernie_seeg.msh` where present, extract the correct boundary (a u64 packed key silently deletes faces there). The reference dataset since 2026-12-12 has no mesh over 2²¹ nodes, so there only the synthetic half runs |
 | Scale bar | The drawn bar is exactly `mm / mmPerPx` pixels long, read off the framebuffer at two zooms |
 | Glyphs | Against a numpy reference over `ernie_TDCS_1_scalar.msh`: set equality on the sampled element numbers, origins within 0.01 mm, directions within 1°, lengths equal to the scaling model's |
-| Surface contours | `lh.pial.gii`'s three axis-plane contours against a nibabel + numpy reference: segment counts and total contour lengths |
+| Surface contours | `lh.pial.gii`'s three axis-plane contours against a nibabel + numpy reference: segment counts and total contour lengths (skipped where the dataset has no `lh.pial.gii`, as the reference has not since 2026-12-12) |
 | Points ghost | A points layer at `offPlaneOpacity: 0.6` over a **known** slice pixel: the off-slice point's pixel is `src·0.6 + dst·0.4` of the layer colour over the tag colour, computed from first principles, and the SAME source over the background where the fixture hides its other tag — so a "ghost" implemented as a fixed dimmed colour passes the first and fails the second. Absent, the same point draws nothing at all. `shape: 'dot'` ghosts at its constant 4 px radius at two zooms an order apart |
 | Point selection ring | The ring's **radius is measured off the framebuffer**, the way the scale bar's length is: every pixel of `OverlayTheme.select` around the point is `disc + 2 px` from its centre, for an on-slice disc and for a ghosted one (which has no cross-section, so only its full radius can produce a ring). A culled point and a stale index draw **no** ring, and a hover ring that names the selected point is dropped |
 | Names as labels | `labelSource: 'names'` drawn and **decoded back out of the framebuffer** with §11's glyph matcher; with `labelSource` absent the same layer decodes its `labels` array instead. A ghosted point's disc is drawn and its name is not, which is the 2D-rule divergence §4.4 and §7.2 state |

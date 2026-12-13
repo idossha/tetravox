@@ -122,8 +122,10 @@ def main():
     res = {"root": ROOT, "meshes": [], "surfaces": [], "annots": []}
 
     res["meshes"].append(mesh_summary(j("m2m_ernie", "ernie.msh")))
-    res["meshes"].append(mesh_summary(j("Simulations", "Thalamus", "TI", "mesh", "Thalamus_TI.msh")))
-    res["meshes"].append(mesh_summary(j("Simulations", "Thalamus", "TI", "mesh", "grey_Thalamus_TI.msh")))
+    # The one-scalar-field TI mesh and the tet-only mesh with no triangles (2026-12-12: the dataset's
+    # Thalamus simulation is gone; L_Insula's TI mesh and the leadfield ROI mesh are the same cases).
+    res["meshes"].append(mesh_summary(j("Simulations", "L_Insula", "TI", "mesh", "L_Insula_TI.msh")))
+    res["meshes"].append(mesh_summary(j("leadfields", "ernie_ROI.msh")))
     # 492 MB / 497 MB SEEG meshes: node counts only (tag census is expensive but cheap enough here).
     for p in (j("m2m_ernie", "ernie_seeg.msh"), j("m2m_ernie-seeg", "ernie-seeg.msh")):
         if os.path.exists(p):
@@ -135,10 +137,13 @@ def main():
     if os.path.exists(p):
         res["meshes"].append(mesh_summary(p))
 
+    # Absent files are left out, not failed: the 2026-12-12 dataset has no lh.pial.gii or .annot.
     for s in ("lh.central.gii", "lh.pial.gii"):
-        res["surfaces"].append(gii_summary(j("m2m_ernie", "surfaces", s)))
+        if os.path.exists(j("m2m_ernie", "surfaces", s)):
+            res["surfaces"].append(gii_summary(j("m2m_ernie", "surfaces", s)))
 
-    res["annots"] = [annot_summary(j("m2m_ernie", "segmentation", "lh.ernie_DK40.annot"))]
+    p = j("m2m_ernie", "segmentation", "lh.ernie_DK40.annot")
+    res["annots"] = [annot_summary(p)] if os.path.exists(p) else []
 
     json.dump(res, sys.stdout, indent=1)
     sys.stdout.write("\n")

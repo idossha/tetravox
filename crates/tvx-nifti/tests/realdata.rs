@@ -305,9 +305,9 @@ fn final_tissues_is_a_uint16_atlas_matching_its_lut() {
 
     let s = v.stats(0);
     assert_eq!((s.min, s.max), (0.0, 10.0));
-    // .astype(np.float64).mean() = 1.5025364068838267; the span is integral and 10 wide, so the
+    // .astype(np.float64).mean() = 1.5326131673959584 (2026-12-12); the span is integral and 10 wide, so the
     // percentiles are exact.
-    close("final_tissues mean", s.mean, 1.5025364068838267, 1e-9);
+    close("final_tissues mean", s.mean, 1.5326131673959584, 1e-9);
     assert_eq!(
         s.percentiles,
         [0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 7.0, 8.0, 9.0],
@@ -326,9 +326,11 @@ fn final_tissues_is_a_uint16_atlas_matching_its_lut() {
     // Every id the volume actually uses has a row in the sidecar LUT (0 is background).
     let lut =
         simnibs_lut(&text("m2m_ernie/final_tissues_LUT.txt").expect("the LUT sits beside it"));
+    // The 2026-12-12 ernie's LUT has 12 rows (tissues 1-10, electrode 100, gel 500); the earlier
+    // one had 14. What matters is below: every id in the volume has a row.
     assert!(
-        lut.len() >= 14,
-        "SimNIBS ships 14 tissue rows: {}",
+        lut.len() >= 12,
+        "SimNIBS ships at least 12 tissue rows: {}",
         lut.len()
     );
     for id in idx.ids.iter().filter(|i| **i != 0) {
@@ -502,9 +504,10 @@ fn t1_upsampled_carries_a_real_scl_slope_that_is_never_folded() {
 }
 
 #[test]
-fn thalamus_ti_max_is_a_finite_float_field() {
+fn ti_max_is_a_finite_float_field() {
+    // TI_mix_demo's subject-space TI_max; the Thalamus simulation it replaced is gone (2026-12-12).
     let v = read_nifti(
-        require!("Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz"),
+        require!("Simulations/TI_mix_demo/TI/niftis/TI_mix_demo_TI_subject_TI_max.nii.gz"),
         &mut NoProgress,
     )
     .unwrap();
@@ -513,14 +516,14 @@ fn thalamus_ti_max_is_a_finite_float_field() {
     assert!(!v.is_label);
     let s = v.stats(0);
     assert_eq!(s.min, 0.0);
-    close("max", s.max as f64, 3.1520705223083496, 1e-6);
-    close("mean", s.mean, 0.04222875763222585, 1e-6);
+    // nibabel: max, float64 mean, np.percentile(..., method='inverted_cdf') at 95.
+    close("max", s.max as f64, 6.521877765655518, 1e-6);
+    close("mean", s.mean, 0.023186079538330125, 1e-6);
     let bin = s.max as f64 / 65536.0;
-    // np.percentile(..., method='inverted_cdf')[5] = 0.1502612978219986
     close(
         "p95",
         s.percentiles[5] as f64,
-        0.1502612978219986,
+        0.08712416142225266,
         bin + 1e-6,
     );
     assert_eq!(
@@ -537,7 +540,7 @@ fn thalamus_ti_max_is_a_finite_float_field() {
 fn the_only_4d_volumes_in_the_dataset_are_the_to_mni_warp_fields() {
     // A scan of all 119 NIfTI files under the reference root finds exactly four with dim[4] > 1:
     // m2m_ernie{,-seeg}/toMNI/{Conform2MNI,MNI2Conform}_nonl.nii.gz. Conform2MNI is the float32
-    // one at the T1's own grid, 256x256x208x3, 97,454,086 B gzipped.
+    // one at the T1's own grid, 256x256x208x3, 99,477,040 B gzipped (the 2026-12-12 dataset).
     let v = read_nifti(
         require!("m2m_ernie/toMNI/Conform2MNI_nonl.nii.gz"),
         &mut NoProgress,
@@ -556,9 +559,9 @@ fn the_only_4d_volumes_in_the_dataset_are_the_to_mni_warp_fields() {
     // Per-volume min / max / float64 mean, from
     // `d = np.asanyarray(nib.load(p).dataobj); d[...,i].astype(np.float64)`.
     let want = [
-        (-91.57756042480469, 91.9628677368164, 0.1335370341172196),
-        (-139.8990020751953, 113.72676849365234, -5.991274950139713),
-        (-158.33306884765625, 110.7132568359375, -15.923636814624912),
+        (-90.99308776855469, 90.02532196044922, -0.29346417941819314),
+        (-129.29225158691406, 111.03175354003906, -6.053977193926574),
+        (-171.89625549316406, 109.1451187133789, -20.88234813813024),
     ];
     for (i, (lo, hi, mean)) in want.iter().enumerate() {
         let s = v.stats(i);
@@ -585,9 +588,9 @@ fn the_only_4d_volumes_in_the_dataset_are_the_to_mni_warp_fields() {
             .unwrap()
     };
     // Compared as f64 so the literals can stay exactly as nibabel printed them.
-    assert_eq!(probe(0) as f64, -20.212970733642578);
-    assert_eq!(probe(1) as f64, 47.0106201171875);
-    assert_eq!(probe(2) as f64, -101.68490600585938);
+    assert_eq!(probe(0) as f64, -20.768903732299805);
+    assert_eq!(probe(1) as f64, 53.508575439453125);
+    assert_eq!(probe(2) as f64, -108.7903060913086);
 }
 
 // -------------------------------------------------------------------------------------

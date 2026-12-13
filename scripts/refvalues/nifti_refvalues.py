@@ -36,6 +36,7 @@ FILES = [
     ("m2m_ernie", "label_prep", "tissue_labeling_upsampled.nii.gz"),
     ("m2m_ernie", "segmentation", "labeling.nii.gz"),
     ("Simulations", "Thalamus", "TI", "niftis", "Thalamus_TI_subject_TI_max.nii.gz"),
+    ("Simulations", "TI_mix_demo", "TI", "niftis", "TI_mix_demo_TI_subject_TI_max.nii.gz"),
 ]
 
 # NIfTI-1 single-file header field offsets (little-endian).

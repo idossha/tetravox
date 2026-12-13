@@ -20,6 +20,10 @@ Everything below was measured on an M2 Max with
 Playwright specs (`mesh-real`, `derived-r4`, `phase1-gate`), which also write their own current
 figures into `docs/benchmarks/` on every run.
 
+**These tables were measured on the reference subject as it was until 2026-12-12** (`ernie.msh` 184,207,351 B,
+847,165 nodes). The dataset on the reference machine was then replaced by a different charm run (174,021,639 B,
+797,287 nodes; `docs/DECISIONS.md` 2026-12-12) and the figures here have not been re-measured on it.
+
 ## Load to first frame
 
 | File | Bytes | Renderer | Load → first frame |
