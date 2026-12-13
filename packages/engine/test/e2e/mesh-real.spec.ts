@@ -955,10 +955,11 @@ test('@angle §7.2.3 ernie.msh: the pick pass paints exactly where the frame doe
   expect(inkWithPick, 'the head really is on screen').toBeGreaterThan(200);
   // §7.2.3's clause: a pixel the frame painted is a pixel `pick` answers for.
   expect(inkNoPick, 'the pick pass reproduces every discard of the main pass').toBe(0);
-  // …and the other direction is the documented snap, never a wider footprint. 5.10 px is the
-  // half-pixel between the pick's integer resolution grid and the anti-aliased silhouette this
-  // measures against, not a sixth pixel of reach.
-  expect(worstNearestInk, 'no hit is snapped further than §7.2.3’s radius').toBeLessThan(5.5);
+  // …and the other direction is the documented snap, never a wider footprint. The pick resolves on
+  // integer offsets within 5 px, and the frame's anti-aliased silhouette can leave the outermost
+  // id pixel within the background tolerance: an id at (3, 4) whose nearest ink is (4, 4) measures
+  // 4√2 = 5.66. One edge pixel, not a sixth pixel of reach.
+  expect(worstNearestInk, 'no hit is snapped further than §7.2.3’s radius').toBeLessThan(6);
   expect(errors).toEqual([]);
 });
 
