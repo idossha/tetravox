@@ -134,6 +134,45 @@ describe('decimateStroke', () => {
     expect(keep.at(-1)).toBe(4999);
   });
 
+  it('is plain RDP re-run at each doubled tolerance until the cap holds', () => {
+    // The textbook recursion, per tolerance: the oracle for the one-pass version.
+    const rdp = (p: [number, number][], tol: number): number[] => {
+      const keep = new Set([0, p.length - 1]);
+      const go = (a: number, b: number): void => {
+        let worst = -1;
+        let at = -1;
+        for (let i = a + 1; i < b; i += 1) {
+          const [ax, ay] = p[a]!;
+          const [bx, by] = p[b]!;
+          const [px, py] = p[i]!;
+          const l2 = (bx - ax) ** 2 + (by - ay) ** 2;
+          const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l2));
+          const d = Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay)));
+          if (d > worst) [worst, at] = [d, i];
+        }
+        if (at >= 0 && worst > tol) {
+          keep.add(at);
+          go(a, at);
+          go(at, b);
+        }
+      };
+      go(0, p.length - 1);
+      return [...keep].sort((x, y) => x - y);
+    };
+    let seed = 7;
+    const rand = (): number => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) * 2 - 1;
+    const walk: [number, number][] = [[0, 0]];
+    for (let i = 1; i < 1500; i += 1) {
+      const [x, y] = walk[i - 1]!;
+      walk.push([x + 3 + rand(), y + 6 * rand()]);
+    }
+    for (const max of [400, 120, 40, 10]) {
+      let tol = 1;
+      while (rdp(walk, tol).length > max) tol *= 2;
+      expect(decimateStroke(walk, 1, max), `max ${max}`).toEqual(rdp(walk, tol));
+    }
+  });
+
   it('returns short strokes whole', () => {
     expect(decimateStroke([[0, 0]], 1)).toEqual([0]);
     expect(

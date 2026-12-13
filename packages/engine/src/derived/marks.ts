@@ -58,30 +58,34 @@ export function decimateStroke(
   max = MAX_STROKE_POINTS
 ): number[] {
   if (pts.length <= 2) return pts.map((_, i) => i);
-  for (let tol = tolPx; ; tol *= 2) {
-    const keep = new Uint8Array(pts.length);
-    keep[0] = 1;
-    keep[pts.length - 1] = 1;
-    const stack: [number, number][] = [[0, pts.length - 1]];
-    while (stack.length > 0) {
-      const [a, b] = stack.pop() as [number, number];
-      let worst = -1;
-      let at = -1;
-      for (let i = a + 1; i < b; i += 1) {
-        const d = segmentDistance(pts[i]!, pts[a]!, pts[b]!);
-        if (d > worst) {
-          worst = d;
-          at = i;
-        }
-      }
-      if (at >= 0 && worst > tol) {
-        keep[at] = 1;
-        stack.push([a, at], [at, b]);
+  // RDP's split points do not depend on the tolerance, only whether to split, so one pass records
+  // each point's deviation capped by its ancestors'; RDP at `tol` keeps exactly the points above it.
+  // Re-running RDP per doubling was O(n²) a pass on a zigzag, and this runs on the UI thread.
+  const dev = new Float64Array(pts.length);
+  dev[0] = Infinity;
+  dev[pts.length - 1] = Infinity;
+  const stack: [number, number, number][] = [[0, pts.length - 1, Infinity]];
+  while (stack.length > 0) {
+    const [a, b, cap] = stack.pop() as [number, number, number];
+    let worst = -1;
+    let at = -1;
+    for (let i = a + 1; i < b; i += 1) {
+      const d = segmentDistance(pts[i]!, pts[a]!, pts[b]!);
+      if (d > worst) {
+        worst = d;
+        at = i;
       }
     }
+    if (at >= 0 && worst > tolPx) {
+      const d = Math.min(worst, cap);
+      dev[at] = d;
+      stack.push([a, at, d], [at, b, d]);
+    }
+  }
+  for (let tol = tolPx; ; tol *= 2) {
     const out: number[] = [];
-    keep.forEach((k, i) => {
-      if (k === 1) out.push(i);
+    dev.forEach((d, i) => {
+      if (d > tol) out.push(i);
     });
     if (out.length <= max) return out;
   }
