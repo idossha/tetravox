@@ -28,6 +28,10 @@ import { decodePng } from '../helpers/png';
 const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
 const fixture = (name: string): string => `/@fs${REPO}testdata/${name}`;
 
+// Several full-canvas readbacks per test: on SwiftShader under a loaded CPU (load average ~11)
+// the pen test took 38 s against the 30 s default; on an idle machine it is well under that.
+test.describe.configure({ timeout: 90_000 });
+
 const CANVAS = 768;
 const PANE = { x: 0, y: 0, width: CANVAS, height: CANVAS };
 const METRICS = overlayMetrics(CANVAS, CANVAS, 1);
