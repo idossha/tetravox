@@ -33,6 +33,9 @@ test('tensor display is explicit, editable, and reversible', async ({}, info) =>
     expect(tensor).toEqual({ order: 'fsl', basis: 'world', stride: 4, minFA: 0 });
     await display.selectOption('scalar');
     await expect(page.getByLabel('Tensor coordinate basis')).toHaveCount(0);
+    // Interpolation sits under the 2D part's collapsed Advanced (§8).
+    const advanced = page.locator('[data-testid^="volume-2d-advanced-"][data-testid$="-toggle"]');
+    await advanced.click();
     await expect(page.getByLabel('Interpolation', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Next volume', { exact: true })).toBeVisible();
     if (process.platform === 'darwin') {
