@@ -19,14 +19,30 @@
 
 /* eslint-disable no-empty-pattern */
 
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { launchApp, packagedUnavailable } from './fixtures';
+import { APP_ROOT, launchApp, packagedUnavailable } from './fixtures';
 import type { LaunchTarget } from './fixtures';
 
 const ROOT = process.env.TETRAVOX_TESTDATA ?? '';
 const ERNIE = join(ROOT, 'm2m_ernie', 'ernie.msh');
+
+/** ernie.msh's per-tag census, read by SimNIBS (`scripts/refvalues/mesh_refvalues.py`). */
+function census(): { tri: Record<string, number>; tet: Record<string, number> } {
+  const json = JSON.parse(
+    readFileSync(
+      resolve(APP_ROOT, '..', '..', 'scripts', 'refvalues', 'mesh_refvalues.json'),
+      'utf8'
+    )
+  ) as {
+    meshes: { path: string; tri_tags: Record<string, number>; tet_tags: Record<string, number> }[];
+  };
+  const m = json.meshes.find((x) => x.path === 'm2m_ernie/ernie.msh');
+  if (m === undefined) throw new Error('mesh_refvalues.json has no ernie.msh');
+  return { tri: m.tri_tags, tet: m.tet_tags };
+}
 
 /** The ten tissue names `ernie.msh.opt` carries — AGENTS.md's per-tag census. */
 const TISSUES = [
@@ -118,11 +134,17 @@ test.describe('the tissue rows on ernie.msh (real data)', () => {
     await app?.close();
   });
 
-  test('19 tags become 10 rows: one per tissue, named from ernie.msh.opt', async () => {
-    // AGENTS.md's per-tag census: tri 1001–1010 + 1099, tet 1–10 with **no tag 4** — 19 tags for
-    // ten tissues, because a `.msh` carries each tissue as a volume tag and a surface tag with the
-    // same `.msh.opt` name. The editor used to list all 19, twice over (its own tissue table *and*
-    // a Region panel under it). One list, one row per tissue, is what this pins.
+  test('each tissue is one row, named from ernie.msh.opt, though it has a tet tag and a tri tag', async () => {
+    // A `.msh` carries each tissue as a volume tag and a surface tag with the same `.msh.opt` name,
+    // and tet tag 4 is absent. The editor used to list every tag, twice over (its own tissue table
+    // *and* a Region panel under it). One list, one row per tissue, is what this pins.
+    const { tri, tet } = census();
+    const tetIds = Object.keys(tet).map(Number);
+    // A tri tag with no volume half (the earlier ernie's 1099) is a row of its own.
+    const surfOnly = Object.keys(tri)
+      .map(Number)
+      .filter((t) => !tetIds.includes(t - 1000));
+    const rows = [...tetIds, ...surfOnly].sort((a, b) => a - b);
     const tags = await page.evaluate((id: string) => {
       const state = window.__tetravox?.store.getState();
       const layer = state?.layers.find((l) => l.id === id);
@@ -130,23 +152,26 @@ test.describe('the tissue rows on ernie.msh (real data)', () => {
       if (ds?.kind !== 'mesh') throw new Error('no mesh dataset');
       return ds.tags.map((t) => ({ id: t.id, kind: t.kind }));
     }, layerId);
-    expect(tags).toHaveLength(19);
+    expect(tags).toHaveLength(Object.keys(tri).length + tetIds.length);
 
     await expect(page.getByTestId(`region-panel-${layerId}`)).toHaveAttribute(
       'data-kind',
       'meshTag'
     );
-    await expect(page.getByTestId(`region-list-${layerId}`)).toHaveAttribute('data-rows', '10');
+    await expect(page.getByTestId(`region-list-${layerId}`)).toHaveAttribute(
+      'data-rows',
+      String(rows.length)
+    );
     // The old second list is gone entirely, not merely collapsed.
     await expect(page.locator(`[data-testid="mesh-tissue-list-${layerId}"]`)).toHaveCount(0);
 
-    // The rows are the **volume** tag ids plus the one tri tag with no volume half.
+    // The rows are the **volume** tag ids plus any tri tag with no volume half.
     const ids = await page
       .locator(`[data-testid^="region-row-${layerId}-"]`)
       .evaluateAll((els) =>
         els.map((el) => Number((el.getAttribute('data-testid') ?? '').split('-').pop()))
       );
-    expect(ids).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10, 1099]);
+    expect(ids).toEqual(rows);
     // §7.6 / AGENTS.md: tag 4 does not exist in ernie, so a table built from `1..10` is wrong.
     expect(ids).not.toContain(4);
 
@@ -160,26 +185,32 @@ test.describe('the tissue rows on ernie.msh (real data)', () => {
     }
     expect(names.some((n) => /^Tag \d+$/.test(n))).toBe(false);
 
-    // Scalp's row carries both halves, with AGENTS.md's exact element counts on the hovers.
+    // Scalp's row carries both halves, with the census's exact element counts on the hovers.
+    const scalpTets = tet['5'] ?? 0;
+    const scalpTris = tri['1005'] ?? 0;
+    const n = (v: number): string => v.toLocaleString('en-US');
     await expect(page.getByTestId(`region-vol-${layerId}-5`)).toHaveAttribute(
       'title',
-      '5 · 567,089 tets'
+      `5 · ${n(scalpTets)} tets`
     );
     await expect(page.getByTestId(`region-surf-${layerId}-5`)).toHaveAttribute(
       'title',
-      '1005 · 77,032 tris'
+      `1005 · ${n(scalpTris)} tris`
     );
     // …and the count column is their sum, compact enough for a 300 px panel, with the exact
     // figures on the hover rather than pushed off the row.
     await expect(page.getByTestId(`region-tally-${layerId}-5`)).toHaveText(
       new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(
-        567_089 + 77_032
+        scalpTets + scalpTris
       )
     );
 
-    // `1099 Internal_air_surface` has no volume half — the row renders with only "Surf" live.
-    await expect(page.getByTestId(`region-surf-${layerId}-1099`)).toBeEnabled();
-    await expect(page.getByTestId(`region-vol-${layerId}-1099`)).toBeDisabled();
+    // A surface-only tissue renders with only "Surf" live. The current ernie has none (2026-12-12).
+    for (const t of surfOnly) {
+      await expect(page.getByTestId(`region-surf-${layerId}-${t}`)).toBeEnabled();
+      await expect(page.getByTestId(`region-vol-${layerId}-${t}`)).toBeDisabled();
+    }
+    if (surfOnly.length === 0) console.log('[props] skipped: no surface-only tissue in this ernie');
     console.log(`[props] ernie.msh: ${tags.length} tags → ${ids.length} tissue rows`);
   });
 

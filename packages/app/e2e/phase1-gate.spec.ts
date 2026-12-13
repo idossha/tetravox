@@ -19,7 +19,7 @@
 // `test.beforeAll(async ({}, workerInfo) => …)` is Playwright's own signature for a hook that wants
 // the worker info and no fixtures; the same disable is in `phase0.spec.ts` and `shell.spec.ts`.
 
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -80,6 +80,7 @@ test.describe('Phase-1 gate item 1 — progress and cancel on the 492 MB mesh', 
   });
 
   test('opening ernie_seeg.msh shows a moving progress bar < 200 ms and cancels < 500 ms', async () => {
+    test.skip(!existsSync(ERNIE_SEEG), `${ERNIE_SEEG} is not in this dataset`);
     test.setTimeout(180_000);
 
     const timings = await page.evaluate(async (path: string) => {

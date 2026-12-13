@@ -47,10 +47,10 @@ const OUT = SHOTS_DIR;
 
 /** `[subject vertex, its world mm on lh.central, fsaverage vertex, its mm on fsaverage lh.pial]`. */
 const LANDMARKS: [number, [number, number, number], number, [number, number, number]][] = [
-  [0, [-28.724436, 22.045265, -26.645943], 40188, [-42.985291, -10.803907, -44.410835]],
-  [1000, [3.532048, 42.056614, 21.968828], 152958, [0.56187, 15.409825, 1.983711]],
-  [100000, [-40.377102, 63.203453, 10.107379], 68099, [-43.996834, 31.48292, -8.504801]],
-  [245761, [-21.677401, 95.890091, 23.733513], 48810, [-21.112469, 64.88681, -2.845896]],
+  [0, [-10.474328, -79.690628, 7.579539], 15347, [-10.643845, -101.918289, 11.466993]],
+  [1000, [-10.141525, -74.720139, -7.246826], 39227, [-15.750345, -104.193542, 1.062554]],
+  [100000, [-20.641762, 43.938889, 69.71759], 109572, [-24.394171, 26.63348, 56.895367]],
+  [154918, [-15.944797, 17.858234, -14.194828], 113681, [-16.650219, -8.988031, -26.065098]],
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -164,7 +164,7 @@ for (const [vertex, world, fsavgVertex, fsavgWorld] of LANDMARKS) {
     // The correspondence is three worker round trips behind the open; wait for the first row that
     // carries one rather than for a fixed delay.
     await expect
-      .poll(async () => (await probeRow([-28.724436, 22.045265, -26.645943]))?.fsavgVertex, {
+      .poll(async () => (await probeRow([-10.474328, -79.690628, 7.579539]))?.fsavgVertex, {
         timeout: 600_000,
       })
       .toBeDefined();
@@ -192,8 +192,8 @@ test('the info panel shows the vertex and the fsaverage row, each labelled', asy
   await page.evaluate((w) => window.__tetravox?.engine?.setCursor([w[0] + 1, w[1], w[2]]), world);
   await page.evaluate((w) => window.__tetravox?.engine?.setCursor(w), world);
   // Formatted, not raw f32: §8's copy format is one decimal (`lib/coords.ts`).
-  await expect(page.locator('[data-testid="probe-vertex"]')).toContainText('0 · RAS -28.7 22.0');
-  await expect(page.locator('[data-testid="probe-fsavg"]')).toContainText('vertex 40188');
+  await expect(page.locator('[data-testid="probe-vertex"]')).toContainText('0 · RAS -10.5 -79.7');
+  await expect(page.locator('[data-testid="probe-fsavg"]')).toContainText('vertex 15347');
   await expect(page.locator('[data-testid="info-cursor"]')).toContainText('fsaverage lh.pial');
 });
 

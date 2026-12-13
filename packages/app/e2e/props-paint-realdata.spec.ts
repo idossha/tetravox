@@ -1,5 +1,5 @@
 /**
- * Per-tissue paint (`tagStyle[tag].colorMode`) on **real data**: `Thalamus_TI.msh` coloured by its
+ * Per-tissue paint (`tagStyle[tag].colorMode`) on **real data**: `L_Insula_TI.msh` coloured by its
  * element field, with one tissue flipped back to its fixed colour from the tissue row's chip.
  *
  * The assertion is a count, not a look (AGENTS rule 1). In the axial cut the fill is unlit, so the
@@ -22,7 +22,7 @@ import { decodePng } from './png';
 import type { DecodedPng } from './png';
 
 const ROOT = process.env['TETRAVOX_TESTDATA'] ?? '';
-const MESH = join(ROOT, 'Simulations', 'Thalamus', 'TI', 'mesh', 'Thalamus_TI.msh');
+const MESH = join(ROOT, 'Simulations', 'L_Insula', 'TI', 'mesh', 'L_Insula_TI.msh');
 const OUT = process.env['TETRAVOX_PAINT_SHOTS'] ?? '';
 
 /** Scalp: the one tissue a 3D view from outside can see, and the one a user would hold flat. */
@@ -113,7 +113,7 @@ async function shoot(name: string): Promise<void> {
   await page.screenshot({ path: join(OUT, name), scale: 'css' });
 }
 
-test.describe('per-tissue paint on Thalamus_TI.msh (real data)', () => {
+test.describe('per-tissue paint on L_Insula_TI.msh (real data)', () => {
   test.skip(ROOT === '', 'TETRAVOX_TESTDATA is unset');
   test.describe.configure({ mode: 'serial' });
 
@@ -153,7 +153,7 @@ test.describe('per-tissue paint on Thalamus_TI.msh (real data)', () => {
         if (mesh !== undefined) return mesh.id;
         await new Promise((r) => setTimeout(r, 20));
       }
-      throw new Error('Thalamus_TI.msh never landed');
+      throw new Error('L_Insula_TI.msh never landed');
     }, MESH);
 
     // Colour the whole mesh by its first element field (TI_max) so every tissue starts on the field.

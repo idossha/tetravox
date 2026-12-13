@@ -17,7 +17,7 @@
 
 /* eslint-disable no-empty-pattern */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -148,6 +148,7 @@ test.describe('the Region panel on labeling.nii.gz', () => {
     LABELING === null,
     'TETRAVOX_TESTDATA is unset — real-data tests skip, never fail (AGENTS.md)'
   );
+  test.skip(LABELING !== null && !existsSync(LABELING), `${LABELING} is not in this dataset`);
 
   test.beforeAll(async ({}, workerInfo) => {
     const target = workerInfo.project.name as LaunchTarget;
