@@ -17,12 +17,14 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { expectGolden, readCanvasPixels } from '../helpers/pixels';
 import { readBadge, readCornerInfo, readEdgeLetters } from '../helpers/chrome';
+import { meshRef, niftiRef } from './realdata-refs';
 
 const ROOT = process.env.TETRAVOX_TESTDATA ?? '';
 const fsUrl = (rel: string): string => `/@fs${ROOT}/${rel}`;
 
 const T1 = 'm2m_ernie/T1.nii.gz';
-const THALAMUS_TI = 'Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz';
+/** A continuous TI field in subject space (`Thalamus_TI`'s was, before the 2026-12-12 dataset). */
+const THALAMUS_TI = 'Simulations/TI_mix_demo/TI/niftis/TI_mix_demo_TI_subject_TI_max.nii.gz';
 const ERNIE = 'm2m_ernie/ernie.msh';
 const ERNIE_OPT = 'm2m_ernie/ernie.msh.opt';
 
@@ -101,15 +103,20 @@ test('gate 2: ernie.msh tag surfaces orbit in 3D, and no buildTopology is issued
 
   expect(pageErrors(page)).toEqual([]);
   expect(info.errors).toEqual([]);
-  // AGENTS.md's mesh table.
-  expect(info.nNodes).toBe(847_165);
-  expect(info.nTris).toBe(1_177_213);
-  expect(info.nTets).toBe(4_722_625);
-  // §6.3's tag census: ten tissue tags, and tag 4 does not exist.
-  expect(info.tags).toEqual([1001, 1002, 1003, 1005, 1006, 1007, 1008, 1009, 1010, 1099]);
+  // SimNIBS's census (`scripts/refvalues/mesh_refvalues.json`).
+  const ref = meshRef(ERNIE);
+  expect(info.nNodes).toBe(ref.nodes);
+  expect(info.nTris).toBe(ref.tris);
+  expect(info.nTets).toBe(ref.tets);
+  // §6.3's tag census, and tag 4 does not exist.
+  expect(info.tags).toEqual(
+    Object.keys(ref.tri_tags)
+      .map(Number)
+      .sort((a, b) => a - b)
+  );
   expect(info.tags).not.toContain(1004);
-  // §7.4: orient_surface flips four of ten tags and marks all ten open.
-  expect(info.orient?.flippedComponents).toBe(41);
+  // §7.4: product-measured, as `tvx-geom`'s `real_data.rs` orient test (no other reader reports it).
+  expect(info.orient?.flippedComponents).toBe(20);
   expect(info.orient?.openComponents).toBeGreaterThan(0);
 
   // **The gate item**: the tag-surface path issues `surface`, never `buildTopology` (§6.3).
@@ -315,8 +322,8 @@ test('gate 5: two volume layers composite on an oblique 2D view at an exact-100%
   await openScene(page);
   const n = 1 / Math.sqrt(3);
 
-  // §11 names `Thalamus_TI_subject_TI_max.nii.gz` over `T1.nii.gz`. It is a **continuous scalar**
-  // field (0 … 3.152 `[DATA]`), so it takes the colormap-and-blend path of §7.3 — which is the path
+  // §11 names `Thalamus_TI_subject_TI_max.nii.gz` over `T1.nii.gz`; `TI_mix_demo`'s stands in. It is a **continuous scalar**
+  // field (0 … 6.52 `[DATA]`, `nifti_refvalues.py`), so it takes the colormap-and-blend path of §7.3 — which is the path
   // this row is about. Phase 1 substituted `segmentation/labeling.nii.gz`, an R8UI + palette label
   // volume: a different branch, and one whose opacity is decided per label rather than per layer.
   //
@@ -379,7 +386,8 @@ test('gate 5: two volume layers composite on an oblique 2D view at an exact-100%
       // The overlay, at opacity 1.
       const over = await engine.addDataset({ kind: 'path', path: ti as string });
       const overLayer = engine.addLayer({ datasetId: over.id, kind: 'volume' });
-      engine.updateLayer(overLayer.id, { opacity: 1 });
+      // Opaque over its whole box: TI_mix_demo's zero plateau would turn §4.4's background clear on.
+      engine.updateLayer(overLayer.id, { opacity: 1, clearBackground: { enabled: false } });
       await engine.whenSettled();
       const composited = grab();
 
@@ -426,7 +434,7 @@ test('gate 5: two volume layers composite on an oblique 2D view at an exact-100%
   // A continuous scalar, not a label volume: the colormap path, and AGENTS.md's max for this file.
   expect(r.overIsLabel).toBe(false);
   expect(r.overFormat).toBe('R32F');
-  expect(r.overMax).toBeCloseTo(3.152071, 5);
+  expect(r.overMax).toBeCloseTo(niftiRef(THALAMUS_TI).max, 5);
   // §11 calls these "genuinely different extents"; they are not — every volume in this dataset
   // shares the grid and the affine (see docs/DECISIONS.md, and §11's amended row).
   expect(r.overDims).toEqual(r.baseDims);

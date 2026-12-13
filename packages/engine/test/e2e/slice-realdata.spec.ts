@@ -9,25 +9,27 @@
  *
  * * `m2m_ernie/T1.nii.gz` — float32 with a physical max of **exactly 65535.0**, the base every
  *   overlay sits on.
- * * `Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz` — a **continuous scalar**
- *   (0 … 3.152071), so it takes the colormap-and-blend path §11's compositing row is about. It is
+ * * `Simulations/TI_mix_demo/TI/niftis/TI_mix_demo_TI_subject_TI_max.nii.gz` — a **continuous scalar**
+ *   (0 … 6.521878), so it takes the colormap-and-blend path §11's compositing row is about. It is
  *   also the file the heat scale is worth having for.
- * * `m2m_ernie/segmentation/labeling.nii.gz` — a **float32 label volume with 57 integral unique
- *   values**. An `is_label` heuristic that requires an integer dtype misclassifies the atlas the app
- *   is meant to browse, and then none of the label path below is exercised at all.
+ * * `m2m_ernie/final_tissues.nii.gz` — a label volume with its LUT. It was the float32
+ *   `segmentation/labeling.nii.gz` (57 values) until the 2026-12-12 dataset, which lacks it.
  */
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { expectGolden } from '../helpers/pixels';
+import { niftiRef } from './realdata-refs';
 
 const ROOT = process.env.TETRAVOX_TESTDATA ?? '';
 const fsUrl = (rel: string): string => `/@fs${ROOT}/${rel}`;
 
 const T1 = 'm2m_ernie/T1.nii.gz';
-const THALAMUS_TI = 'Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz';
-const LABELING = 'm2m_ernie/segmentation/labeling.nii.gz';
-const LABELING_LUT = 'm2m_ernie/segmentation/labeling_LUT.txt';
+/** A continuous TI field in subject space (`Thalamus_TI`'s was, before the 2026-12-12 dataset). */
+const THALAMUS_TI = 'Simulations/TI_mix_demo/TI/niftis/TI_mix_demo_TI_subject_TI_max.nii.gz';
+/** A label volume with its LUT (`segmentation/labeling.nii.gz` is not in the 2026-12-12 dataset). */
+const LABELING = 'm2m_ernie/final_tissues.nii.gz';
+const LABELING_LUT = 'm2m_ernie/final_tissues_LUT.txt';
 
 const PANE = 768;
 
@@ -206,11 +208,18 @@ test('§11 label outline zoom: constant screen-width outlines at 0.05, 1.0 and 5
 
   expect(errors).toEqual([]);
   expect(r.errors).toEqual([]);
-  // AGENTS.md: a **float32** label volume with 57 integral unique values. If `is_label` required an
-  // integer dtype this would be a grey ramp and every row below would be measuring nothing.
-  expect(r.dtype).toBe('f32');
+  // nibabel's read (`scripts/refvalues/nifti_refvalues.json`). The float32 label volume this test
+  // was written on is not in the 2026-12-12 dataset, so `is_label` on a float dtype goes unexercised
+  // here; the outline widths below do not depend on it.
+  const ref = niftiRef(LABELING);
+  expect(r.dtype).toBe(
+    ref.dtype
+      .replace(/^uint/, 'u')
+      .replace(/^int/, 'i')
+      .replace(/^float/, 'f')
+  );
   expect(r.isLabel).toBe(true);
-  expect(r.uniqueLabels).toBe(57);
+  expect(r.uniqueLabels).toBe(ref.n_unique_raw);
 
   for (const row of r.rows) {
     const where = `${row.mmPerPx} mm/px`;
@@ -307,7 +316,12 @@ test('§11 overlay compositing in 3D: TI_max over T1 on an oblique showIn3D plan
 
       const over = await engine.addDataset({ kind: 'path', path: ti as string });
       const overLayer = engine.addLayer({ datasetId: over.id, kind: 'volume' });
-      engine.updateLayer(overLayer.id, { showIn3D: true, opacity: 1 });
+      // Opaque over its whole box: TI_mix_demo's zero plateau would turn §4.4's background clear on.
+      engine.updateLayer(overLayer.id, {
+        showIn3D: true,
+        opacity: 1,
+        clearBackground: { enabled: false },
+      });
       await engine.whenSettled();
       const composited = grab();
 
@@ -347,7 +361,7 @@ test('§11 overlay compositing in 3D: TI_max over T1 on an oblique showIn3D plan
   expect(r.errors).toEqual([]);
   // A continuous scalar, not a label volume: the colormap path, and AGENTS.md's max for this file.
   expect(r.overIsLabel).toBe(false);
-  expect(r.overMax).toBeCloseTo(3.152071, 5);
+  expect(r.overMax).toBeCloseTo(niftiRef(THALAMUS_TI).max, 5);
 
   expect(r.controlRewindow, 're-windowing the base must visibly change it').toBeGreaterThan(
     r.pixels * 0.02

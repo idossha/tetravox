@@ -2,7 +2,7 @@
 """Reference values for §7.4's element isolation on the real data (owner: E-MESH).
 
 The one number `test/e2e/mesh-real.spec.ts` cannot compute for itself: how many tets of
-`Thalamus_TI.msh` are grey matter (tet tag 2) **and** carry `TI_max` at or above the 90th
+`L_Insula_TI.msh` (was `Thalamus_TI.msh`) are grey matter (tet tag 2) **and** carry `TI_max` at or above the 90th
 percentile of `TI_max` over grey matter. The engine's answer is
 `Engine.meshIsolation(layer).visibleTets`, straight out of §6.5.2; this script's answer comes from
 SimNIBS's own reader and numpy, so agreement means the isolation predicate is right rather than
@@ -42,7 +42,7 @@ def main() -> int:
     if not root:
         print(json.dumps({"error": "no testdata root"}))
         return 1
-    path = os.path.join(root, "Simulations/Thalamus/TI/mesh/Thalamus_TI.msh")
+    path = os.path.join(root, "Simulations/L_Insula/TI/mesh/L_Insula_TI.msh")
     m = mesh_io.read_msh(path)
 
     is_tet = m.elm.elm_type == 4
