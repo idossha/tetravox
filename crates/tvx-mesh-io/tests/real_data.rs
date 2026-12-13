@@ -27,10 +27,18 @@ fn root() -> Option<PathBuf> {
     p.is_dir().then_some(p)
 }
 
+/// The root, after checking every named file is in it: a partial copy (`data/ernie/`, a dataset that
+/// moved on) skips the tests whose files it lacks rather than failing them, as `tvx-nifti`'s do.
 macro_rules! testdata {
-    () => {
+    ($($rel:expr),*) => {
         match root() {
-            Some(r) => r,
+            Some(r) => {
+                $(if !r.join($rel).is_file() {
+                    eprintln!("skipped: {} is not present", r.join($rel).display());
+                    return;
+                })*
+                r
+            }
             None => {
                 eprintln!("skipped: TETRAVOX_TESTDATA is unset");
                 return;
@@ -122,7 +130,7 @@ const ERNIE_TET_TAGS: [(i32, u64); 9] = [
 
 #[test]
 fn ernie_msh_counts_tags_bounds_and_the_identity_numbering() {
-    let root = testdata!();
+    let root = testdata!("m2m_ernie/ernie.msh");
     let p = root.join("m2m_ernie/ernie.msh");
     assert_eq!(
         std::fs::metadata(&p).unwrap().len(),
@@ -162,7 +170,7 @@ fn ernie_msh_counts_tags_bounds_and_the_identity_numbering() {
 
 #[test]
 fn ernie_msh_reports_progress_and_honours_an_abort() {
-    let root = testdata!();
+    let root = testdata!("m2m_ernie/ernie.msh");
     let p = root.join("m2m_ernie/ernie.msh");
 
     #[derive(Default)]
@@ -210,7 +218,7 @@ fn ernie_msh_reports_progress_and_honours_an_abort() {
 
 #[test]
 fn thalamus_ti_carries_exactly_one_scalar_field() {
-    let root = testdata!();
+    let root = testdata!("Simulations/Thalamus/TI/mesh/Thalamus_TI.msh");
     let m = mesh(&root.join("Simulations/Thalamus/TI/mesh/Thalamus_TI.msh"));
     // "the same mesh plus a field"
     assert_eq!(m.nodes.len(), 847_165);
@@ -238,7 +246,7 @@ fn thalamus_ti_carries_exactly_one_scalar_field() {
 
 #[test]
 fn grey_thalamus_has_no_triangles_at_all() {
-    let root = testdata!();
+    let root = testdata!("Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh");
     let m = mesh(&root.join("Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"));
     // §6.3's canonical boundary-extraction case: a mesh that ships no surface of its own.
     assert_eq!(m.tris.len(), 0);
@@ -264,7 +272,7 @@ fn grey_thalamus_has_no_triangles_at_all() {
 
 #[test]
 fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
-    let root = testdata!();
+    let root = testdata!("Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh");
     let p = root.join("Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh");
     assert_eq!(std::fs::metadata(&p).unwrap().len(), 420_249_153);
     let m = mesh(&p);
@@ -339,7 +347,7 @@ fn ernie_tdcs_1_scalar_carries_the_vector_field_and_the_electrode_tags() {
 
 #[test]
 fn ernie_seeg_exceeds_the_twenty_one_bit_face_key() {
-    let root = testdata!();
+    let root = testdata!("m2m_ernie/ernie_seeg.msh");
     let p = root.join("m2m_ernie/ernie_seeg.msh");
     assert_eq!(std::fs::metadata(&p).unwrap().len(), 492_090_201);
     let m = mesh(&p);
@@ -370,7 +378,7 @@ fn ernie_seeg_exceeds_the_twenty_one_bit_face_key() {
 
 #[test]
 fn ernie_msh_opt_names_and_colours_every_tissue_tag() {
-    let root = testdata!();
+    let root = testdata!("m2m_ernie/ernie.msh.opt", "m2m_ernie/ernie.msh");
     let raw = bytes(&root.join("m2m_ernie/ernie.msh.opt"));
     let opt = read_msh_opt(&raw).unwrap();
     let color = |t: i32| opt.tag_color.iter().find(|(k, _)| *k == t).map(|(_, c)| *c);
@@ -421,7 +429,10 @@ fn ernie_msh_opt_names_and_colours_every_tissue_tag() {
 
 #[test]
 fn the_two_gifti_surfaces_load_with_their_transforms_baked_in() {
-    let root = testdata!();
+    let root = testdata!(
+        "m2m_ernie/surfaces/lh.central.gii",
+        "m2m_ernie/surfaces/lh.pial.gii"
+    );
     for (rel, bytes_len, min, max) in [
         (
             "m2m_ernie/surfaces/lh.central.gii",
@@ -468,7 +479,10 @@ fn the_two_gifti_surfaces_load_with_their_transforms_baked_in() {
 /// the vertex count of the hemisphere it belongs to.
 #[test]
 fn lh_ernie_dk40_annot_reads_as_node_data_for_the_left_hemisphere() {
-    let root = testdata!();
+    let root = testdata!(
+        "m2m_ernie/segmentation/lh.ernie_DK40.annot",
+        "m2m_ernie/surfaces/lh.pial.gii"
+    );
     let raw = bytes(&root.join("m2m_ernie/segmentation/lh.ernie_DK40.annot"));
     let data = read_node_data(&raw, "lh.ernie_DK40.annot").unwrap();
     let (direct, direct_table) = read_fs_annot(&raw).unwrap();
@@ -489,7 +503,7 @@ fn lh_ernie_dk40_annot_reads_as_node_data_for_the_left_hemisphere() {
 
 #[test]
 fn lh_ernie_dk40_annot_is_remapped_to_dense_indices() {
-    let root = testdata!();
+    let root = testdata!("m2m_ernie/segmentation/lh.ernie_DK40.annot");
     let raw = bytes(&root.join("m2m_ernie/segmentation/lh.ernie_DK40.annot"));
     let (field, table) = read_fs_annot(&raw).unwrap();
     assert_eq!(field.data.len(), 245_762);
@@ -576,7 +590,13 @@ fn a_freesurfer_binary_surface_loads_big_endian() {
 /// measured with numpy over the same regex's captures.
 #[test]
 fn gsn_hydrocel_185_is_187_points_and_187_labels() {
-    let root = testdata!();
+    let root = testdata!(
+        "m2m_ernie/eeg_positions/GSN-HydroCel-185.geo",
+        "m2m_ernie/eeg_positions/GSN-HydroCel-256.geo",
+        "m2m_ernie/eeg_positions/EEG10-10_UI_Jurak_2007.geo",
+        "m2m_ernie/eeg_positions/easycap_BC_TMS64_X21.geo",
+        "m2m_ernie/eeg_positions/Fiducials.geo"
+    );
     let p = root.join("m2m_ernie/eeg_positions/GSN-HydroCel-185.geo");
     let views = read_geo_view(bytes(&p)).unwrap();
 
