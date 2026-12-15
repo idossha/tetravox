@@ -697,7 +697,8 @@ export interface OpResult {
     denseIndexOf?: Uint32Array;
   };
   /**
-   * No bulk arrays; Morton reorder + `TetBlocks` + `PointLocator` are built here.
+   * No bulk arrays; Morton reorder + `TetBlocks` are built here (the `PointLocator` by the
+   * first `locate`).
    *
    * **Except for `format: 'geo'`**, where `geo` is present and carries the parsed view's points,
    * labels and line segments — the parts of a `.geo`/`.pos` that are not a mesh (§6.2, §6.5.1

@@ -111,8 +111,8 @@ pub fn load_volume(
 
 /// `format` is `'auto'|'msh'|'gii'|'fs'|'stl'|'ply'|'obj'|'geo'|'vtk'|'vtu'|'vtp'|'off'|'medit'`;
 /// `auto` dispatches through
-/// [`tvx_mesh_io::sniff`]. Morton reorder, [`tvx_geom::build_tet_blocks`] and
-/// [`tvx_geom::build_point_locator`] are built here. Result is `{ meta: MeshMeta }` — no bulk arrays.
+/// [`tvx_mesh_io::sniff`]. Morton reorder and [`tvx_geom::build_tet_blocks`] are built here; the
+/// point locator is built by the first `mesh_locate`. Result is `{ meta: MeshMeta }` — no bulk arrays.
 #[wasm_bindgen]
 pub fn load_mesh(
     bytes: Vec<u8>,

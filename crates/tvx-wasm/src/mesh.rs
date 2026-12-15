@@ -350,8 +350,8 @@ fn meta(
     o.into()
 }
 
-/// `load_mesh`'s body (§6.4). Morton reorder, `build_tet_blocks` and `build_point_locator` happen
-/// here (see `crate::geom`); the result carries **no bulk arrays** — only `{ meta }`.
+/// `load_mesh`'s body (§6.4). Morton reorder and `build_tet_blocks` happen here (see
+/// `crate::geom`); the result carries **no bulk arrays** — only `{ meta }`.
 pub fn load(
     bytes: Vec<u8>,
     format: &str,
@@ -393,11 +393,10 @@ pub fn load(
     // of the same bytes through an additive entry point).
     let gifti_labels = mesh.label_table.take();
     let (names, colors) = resolve_tags(&mesh, table.as_ref(), opt.as_ref(), &opt_names);
-    let (blocks, locator, orient) = geom::load_time(&mut mesh);
+    let (blocks, orient) = geom::load_time(&mut mesh);
 
     let mut st = handles::MeshState::new(mesh);
     st.blocks = blocks;
-    st.locator = locator;
     st.opt = opt;
     st.tag_names = names;
     st.tag_colors = colors;
@@ -864,8 +863,8 @@ fn named_values(pairs: &[(String, Vec<f32>)]) -> js_sys::Object {
 }
 
 pub fn locate(handle: u32, x: f32, y: f32, z: f32) -> Result<JsValue> {
-    handles::with_mesh(handle, |st| {
-        let hit = geom::locate_point(&st.mesh, st.locator.as_ref(), [x, y, z])?;
+    handles::with_mesh_mut(handle, |st| {
+        let hit = geom::locate_point(&st.mesh, &mut st.locator, [x, y, z])?;
         let o = jsv::obj();
         match hit {
             None => jsv::set(&o, "hit", &JsValue::NULL),
