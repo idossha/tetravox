@@ -8,6 +8,10 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.9.1] - 2026-12-15
+
 ### Changed
 
 - **Meshes open faster.** Tetravox no longer builds the index that finds the element under the cursor while a mesh
