@@ -1,5 +1,5 @@
 /**
- * Writes for the generated tree. A page is touched only when its content changes, because every write is
+ * Reads and writes for the generated tree. A page is touched only when its content changes, because every write is
  * a reload on a running dev server, and nothing is deleted until the pages that replace it exist.
  */
 import {
@@ -12,6 +12,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+
+/** Git on Windows checks text out with CRLF, and `.` in a regular expression stops at the `\r`. */
+export const readText = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 
 const written = new Set();
 
