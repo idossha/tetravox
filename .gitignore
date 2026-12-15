@@ -40,6 +40,7 @@ website/public/samples/
 website/sample-data.md
 website/extensions.md
 website/.vitepress/cache/
+website/.vitepress/.temp/
 website/.vitepress/dist/
 
 # The reference renderer's generated CT and any other large derived test volumes (scripts/reference).

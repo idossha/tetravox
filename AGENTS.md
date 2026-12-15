@@ -11,6 +11,8 @@ and tests. `docs/ROADMAP.md` says what is open. `docs/DECISIONS.md` is append-on
   `cargo bench -p <crate>`
 - `pnpm lint` is `eslint .` + `prettier --check .`. **Prettier does not format `docs/`** — keep it that way.
 - `docs/TESTING.md` is the operator's manual for the suites, the golden policy and the CI workflow.
+- Site: `pnpm wasm`, `TETRAVOX_DOCS_BASE=/tetravox/ pnpm --filter @tetravox/website build`, then
+  `pnpm --filter @tetravox/website check` (the built site at its published base; `docs/TESTING.md`).
 - `docs/RELEASING.md` is the operator's manual for packaging: `scripts/release.sh <version>` bumps
   every version in one place, `scripts/package-linux.sh` builds the Linux artefacts in Docker, and
   `scripts/smoke-artefact.mjs` launches a *packaged* binary with `--job` and asserts it rendered.

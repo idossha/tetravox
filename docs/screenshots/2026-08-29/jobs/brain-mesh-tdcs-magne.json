@@ -3,212 +3,657 @@
   "scene": {
     "files": [
       "${TETRAVOX_DATA}/m2m_ernie/T1.nii.gz",
+      "${TETRAVOX_SHOT_TDCS}",
+      "${TETRAVOX_TESTDATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh",
       "${TETRAVOX_TESTDATA}/Simulations/L_Insula/high_Frequency/mesh/ernie_TDCS_1_scalar.msh"
     ],
     "preset": "plain"
   },
   "window": {
-    "width": 1400,
-    "height": 1140
+    "width": 400,
+    "height": 325
   },
   "actions": [
+    {
+      "layout": "2x2",
+      "type": "set"
+    },
     {
       "layer": "T1.nii.gz",
       "patch": {
         "showColorbar": false,
         "scale": {
           "kind": "linear",
-          "lo": 889,
-          "hi": 19896
+          "lo": 1500,
+          "hi": 24800
         },
         "clearBackground": {
           "enabled": true,
           "value": 1500
-        }
+        },
+        "showIn3D": false
       },
       "type": "set"
     },
     {
-      "layer": "ernie_TDCS_1_scalar.msh",
+      "layer": "tdcs1_magnE_brain.nii.gz",
       "patch": {
-        "name": "|E| (V/m)",
+        "colormap": "plasma",
+        "scale": {
+          "kind": "linear",
+          "lo": 0.0,
+          "hi": 0.272
+        },
+        "threshold": {
+          "lo": 0.073,
+          "hi": 1000000000.0,
+          "symmetric": false,
+          "mode": "hide",
+          "softEdge": 0
+        },
+        "showColorbar": false,
+        "showIn3D": false,
+        "opacity": 1.0
+      },
+      "type": "set"
+    },
+    {
+      "layer": 2,
+      "patch": {
+        "colorMode": "tag",
+        "tagStyle": {
+          "1": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "1001": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "2": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.64,
+              0.6,
+              0.62,
+              1
+            ]
+          },
+          "1002": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.8,
+              0.79,
+              0.77,
+              1
+            ],
+            "colorMode": "color"
+          },
+          "3": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "1003": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "5": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "1005": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "6": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "1006": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "7": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "1007": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "8": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "1008": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "9": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "1009": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "10": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1010": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1099": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2102": {
+            "visible": false,
+            "opacity": 1.0
+          }
+        },
+        "fillIn2D": false,
+        "contoursIn2D": false,
+        "showColorbar": false
+      },
+      "type": "set"
+    },
+    {
+      "layer": 3,
+      "patch": {
         "colorMode": "field",
         "field": {
           "source": "elm",
           "name": "magnE",
           "component": "mag"
         },
-        "colormap": "jet",
+        "colormap": "plasma",
         "scale": {
           "kind": "linear",
           "lo": 0.0,
-          "hi": 0.27
+          "hi": 0.272
         },
         "threshold": {
-          "lo": -1000000000.0,
+          "lo": 0.073,
           "hi": 1000000000.0,
           "symmetric": false,
-          "mode": "clamp",
+          "mode": "hide",
           "softEdge": 0
         },
+        "fields": {
+          "magnE": {
+            "units": "V/m",
+            "colormap": "plasma",
+            "scale": {
+              "kind": "linear",
+              "lo": 0.0,
+              "hi": 0.272
+            },
+            "threshold": {
+              "lo": 0.073,
+              "hi": 1000000000.0,
+              "symmetric": false,
+              "mode": "hide",
+              "softEdge": 0
+            },
+            "label": "|E|"
+          }
+        },
         "tagStyle": {
+          "1": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
           "1001": {
-            "visible": true,
-            "opacity": 1.0
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "2": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.64,
+              0.6,
+              0.62,
+              1
+            ]
           },
           "1002": {
             "visible": true,
             "opacity": 1.0
           },
+          "3": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
           "1003": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
           },
-          "1004": {
+          "5": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
           },
           "1005": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "6": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
           },
           "1006": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "7": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
           },
           "1007": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "8": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
           },
           "1008": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "9": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
           },
           "1009": {
             "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "10": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
           },
           "1010": {
             "visible": false,
-            "opacity": 1.0
-          },
-          "1011": {
-            "visible": false,
-            "opacity": 1.0
-          },
-          "1012": {
-            "visible": false,
-            "opacity": 1.0
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
           },
           "1099": {
             "visible": false,
             "opacity": 1.0
+          },
+          "101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2102": {
+            "visible": false,
+            "opacity": 1.0
           }
         },
-        "isolate": {
-          "tags": [
-            1,
-            2
-          ],
-          "box": {
-            "min": [
-              -120,
-              -140,
-              -58
-            ],
-            "max": [
-              120,
-              120,
-              120
-            ]
-          },
-          "combine": "all"
-        },
-        "showColorbar": true,
-        "fillIn2D": true,
-        "contoursIn2D": true,
-        "contourWidthPx": 1,
-        "contourColor": [
-          0,
-          0,
-          0,
-          1
-        ]
+        "fillIn2D": false,
+        "contoursIn2D": false,
+        "showColorbar": true
       },
       "type": "set"
     },
     {
-      "layout": "2x2",
       "cursor": [
-        -38.0,
-        8.0,
-        2.0
+        -20.0,
+        40.0,
+        20.0
       ],
       "type": "set"
     },
     {
       "view": "axial",
-      "mmPerPx": 0.3,
-      "type": "set"
+      "mmPerPx": 0.46,
+      "type": "set",
+      "center": [
+        -3.3,
+        -6.0
+      ]
     },
     {
       "view": "coronal",
-      "mmPerPx": 0.3,
-      "type": "set"
+      "mmPerPx": 0.46,
+      "type": "set",
+      "center": [
+        -3.3,
+        -3.0
+      ]
     },
     {
       "view": "sagittal",
-      "mmPerPx": 0.3,
-      "type": "set"
+      "mmPerPx": 0.46,
+      "type": "set",
+      "center": [
+        6.0,
+        -3.0
+      ]
     },
     {
       "view": "view3d",
-      "camera": "L",
-      "distance": 360,
+      "camera": "A",
+      "distance": 280,
       "type": "set"
     },
     {
       "type": "tween",
-      "out": "_camera-oblique",
+      "out": "_camera",
       "frames": 1,
       "view": "view3d",
       "width": 64,
       "height": 64,
       "gif": false,
       "orbit": {
-        "degrees": -15,
-        "axis": "y"
+        "degrees": 20,
+        "axis": "x"
       },
       "to": {
-        "distance": 360
+        "distance": 280,
+        "target": [
+          0,
+          10,
+          18
+        ]
       }
     },
     {
       "type": "tween",
-      "out": "_camera-oblique",
+      "out": "_camera",
       "frames": 1,
       "view": "view3d",
       "width": 64,
       "height": 64,
       "gif": false,
       "orbit": {
-        "degrees": -25,
+        "degrees": 20,
         "axis": "z"
       },
       "to": {
-        "distance": 360
+        "distance": 280,
+        "target": [
+          0,
+          10,
+          18
+        ]
       }
     },
     {
       "view": "grid",
-      "width": 2344,
-      "height": 1904,
+      "width": 1600,
+      "height": 1300,
       "background": "black",
       "include": {
-        "crosshair": true,
-        "colorbar": true,
-        "cornerInfo": true,
-        "orientationLabels": true
+        "orientationLabels": true,
+        "cornerInfo": false,
+        "crosshair": false,
+        "colorbar": true
       },
       "type": "screenshot",
       "out": "brain-mesh-tdcs-magne-2x2"

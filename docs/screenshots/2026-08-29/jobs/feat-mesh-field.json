@@ -7,32 +7,55 @@
     "preset": "plain"
   },
   "window": {
-    "width": 1400,
-    "height": 1140
+    "width": 350,
+    "height": 350
   },
   "actions": [
     {
+      "layout": "3d-only",
+      "type": "set"
+    },
+    {
       "layer": "ernie_TDCS_1_scalar.msh",
       "patch": {
+        "colorMode": "tag",
         "field": {
           "source": "elm",
-          "name": "E",
+          "name": "magnE",
           "component": "mag"
         },
-        "colormap": "hot",
+        "colormap": "plasma",
         "scale": {
           "kind": "linear",
           "lo": 0.0,
-          "hi": 0.27
+          "hi": 0.272
         },
         "threshold": {
-          "lo": 0,
-          "hi": 0,
+          "lo": -1000000000.0,
+          "hi": 1000000000.0,
           "symmetric": false,
           "mode": "clamp",
           "softEdge": 0
         },
-        "showColorbar": true,
+        "fields": {
+          "magnE": {
+            "units": "V/m",
+            "colormap": "plasma",
+            "scale": {
+              "kind": "linear",
+              "lo": 0.0,
+              "hi": 0.272
+            },
+            "threshold": {
+              "lo": -1000000000.0,
+              "hi": 1000000000.0,
+              "symmetric": false,
+              "mode": "clamp",
+              "softEdge": 0
+            },
+            "label": "|E|"
+          }
+        },
         "isolate": {
           "tags": [
             1,
@@ -40,17 +63,221 @@
           ],
           "combine": "all"
         },
-        "colorMode": "tag",
         "tagStyle": {
+          "1": {
+            "visible": true,
+            "opacity": 1.0,
+            "colorMode": "color",
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "1001": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
           "2": {
             "visible": true,
             "opacity": 1.0,
             "colorMode": "field"
           },
-          "1": {
+          "1002": {
             "visible": true,
             "opacity": 1.0,
-            "colorMode": "color"
+            "colorMode": "field"
+          },
+          "3": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "1003": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "5": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "1005": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "6": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "1006": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "7": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "1007": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "8": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "1008": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "9": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "1009": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "10": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1010": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1099": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2102": {
+            "visible": false,
+            "opacity": 1.0
           }
         },
         "clip": {
@@ -58,38 +285,80 @@
             {
               "plane": {
                 "normal": [
-                  -1,
+                  1,
                   0,
                   0
                 ],
-                "offset": 0
+                "offset": 20
               },
               "enabled": true
             }
           ],
           "caps": true,
           "capColorMode": "inherit"
-        }
+        },
+        "showColorbar": true
       },
       "type": "set"
     },
     {
-      "layout": "3d-only",
+      "view": "view3d",
+      "camera": "A",
+      "distance": 390,
       "type": "set"
     },
     {
+      "type": "tween",
+      "out": "_camera",
+      "frames": 1,
       "view": "view3d",
-      "camera": "R",
-      "distance": 400,
-      "type": "set"
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 14,
+        "axis": "x"
+      },
+      "to": {
+        "distance": 390,
+        "target": [
+          0,
+          12,
+          -5
+        ]
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 58,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 390,
+        "target": [
+          0,
+          12,
+          -5
+        ]
+      }
     },
     {
       "view": "view3d",
-      "width": 900,
-      "height": 900,
+      "width": 1400,
+      "height": 1400,
+      "background": "transparent",
       "include": {
-        "colorbar": true,
-        "crosshair": false
+        "orientationLabels": false,
+        "cornerInfo": false,
+        "crosshair": false,
+        "colorbar": true
       },
       "type": "screenshot",
       "out": "feat-mesh-per-tissue-paint"

@@ -2,68 +2,59 @@
   "version": 1,
   "scene": {
     "files": [
-      "${TETRAVOX_DATA}/m2m_ernie/T1.nii.gz",
-      "${TETRAVOX_DATA}/Simulations/Thalamus/TI/niftis/grey_Thalamus_TI_subject_TI_max.nii.gz",
-      "${TETRAVOX_DATA}/Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"
+      "${TETRAVOX_TESTDATA}/Simulations/L_Insula/TI/mesh/surfaces/L_Insula_TI_central.msh",
+      "${TETRAVOX_TESTDATA}/Simulations/L_Insula/TI/mesh/surfaces/L_Insula_TI_central.msh"
     ],
-    "preset": "ti-field-on-t1"
+    "preset": "plain"
   },
   "window": {
-    "width": 560,
-    "height": 560
+    "width": 400,
+    "height": 400
   },
   "actions": [
     {
       "type": "set",
-      "layer": "T1.nii.gz",
-      "patch": {
-        "showColorbar": false,
-        "showIn3D": false
-      }
-    },
-    {
-      "type": "set",
-      "layer": "grey_Thalamus_TI.msh",
+      "layer": 0,
       "patch": {
         "colorMode": "solid",
         "solidColor": [
-          0.72,
-          0.72,
+          0.8,
+          0.78,
           0.75,
           1
         ],
-        "fillIn2D": false,
-        "contoursIn2D": false,
-        "showColorbar": false,
-        "opacity": 1.0
+        "showColorbar": false
       }
     },
     {
       "type": "set",
-      "layer": "grey_Thalamus_TI_subject_TI_max.nii.gz",
+      "layer": 1,
       "patch": {
         "name": "TI_max (V/m)",
-        "showColorbar": true,
+        "colorMode": "overlay",
+        "overlay": {
+          "name": "TI_max",
+          "component": "mag"
+        },
+        "colormap": "magma",
         "scale": {
-          "kind": "heat",
-          "min": 0.081,
-          "mid": 0.1325,
-          "max": 0.1903,
-          "truncate": false,
-          "inverse": false,
-          "negative": "hide"
-        }
+          "kind": "linear",
+          "lo": 0.04,
+          "hi": 0.12
+        },
+        "threshold": {
+          "lo": 0.035,
+          "hi": 1000000000.0,
+          "symmetric": false,
+          "mode": "hide",
+          "softEdge": 0
+        },
+        "showColorbar": true
       }
     },
     {
       "type": "set",
-      "cursor": [
-        0.0,
-        9.0,
-        18.0
-      ],
-      "layout": "2x2",
-      "radiological": false
+      "layout": "3d-only"
     },
     {
       "type": "set",
@@ -75,47 +66,37 @@
     },
     {
       "type": "set",
-      "view": "axial",
-      "mmPerPx": 0.66,
-      "center": [
-        -1.5,
-        -15.5
-      ]
-    },
-    {
-      "type": "set",
-      "view": "coronal",
-      "mmPerPx": 0.66,
-      "center": [
-        -1.5,
-        32.0
-      ]
-    },
-    {
-      "type": "set",
-      "view": "sagittal",
-      "mmPerPx": 0.66,
-      "center": [
-        15.5,
-        32.0
-      ]
-    },
-    {
-      "type": "set",
-      "camera": "L",
+      "camera": "A",
       "view": "view3d"
     },
     {
       "type": "tween",
-      "out": "_aim",
+      "out": "_turn",
+      "frames": 1,
+      "orbit": {
+        "degrees": 14,
+        "axis": "x"
+      },
+      "view": "view3d",
+      "gif": false,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "type": "tween",
+      "out": "_turnb",
       "frames": 1,
       "to": {
         "target": [
-          2.3,
-          11.2,
-          15.9
+          0.0,
+          6.0,
+          18.0
         ],
-        "distance": 300
+        "distance": 385
+      },
+      "orbit": {
+        "degrees": 58,
+        "axis": "z"
       },
       "view": "view3d",
       "gif": false,
@@ -129,10 +110,10 @@
       "from": {
         "layers": [
           {
-            "layer": "grey_Thalamus_TI_subject_TI_max.nii.gz",
+            "layer": 1,
             "patch": {
               "threshold": {
-                "lo": 0.081
+                "lo": 0.035
               }
             }
           }
@@ -141,22 +122,22 @@
       "to": {
         "layers": [
           {
-            "layer": "grey_Thalamus_TI_subject_TI_max.nii.gz",
+            "layer": 1,
             "patch": {
               "threshold": {
-                "lo": 0.1325
+                "lo": 0.076
               }
             }
           }
         ]
       },
-      "view": "grid",
-      "fps": 12,
-      "format": "mp4",
-      "colors": 32,
+      "view": "view3d",
+      "fps": 8,
       "sequence": "start",
-      "width": 560,
-      "height": 560,
+      "gif": false,
+      "width": 800,
+      "height": 800,
+      "background": "transparent",
       "include": {
         "colorbar": true
       }
@@ -168,10 +149,10 @@
       "from": {
         "layers": [
           {
-            "layer": "grey_Thalamus_TI_subject_TI_max.nii.gz",
+            "layer": 1,
             "patch": {
               "threshold": {
-                "lo": 0.1306607142857143
+                "lo": 0.07453571428571429
               }
             }
           }
@@ -180,22 +161,22 @@
       "to": {
         "layers": [
           {
-            "layer": "grey_Thalamus_TI_subject_TI_max.nii.gz",
+            "layer": 1,
             "patch": {
               "threshold": {
-                "lo": 0.08283928571428571
+                "lo": 0.03646428571428572
               }
             }
           }
         ]
       },
-      "view": "grid",
-      "fps": 12,
-      "format": "mp4",
-      "colors": 32,
+      "view": "view3d",
+      "fps": 8,
       "sequence": "end",
-      "width": 560,
-      "height": 560,
+      "gif": false,
+      "width": 800,
+      "height": 800,
+      "background": "transparent",
       "include": {
         "colorbar": true
       }

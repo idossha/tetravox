@@ -4,8 +4,8 @@
     "path": "feat-annotations.tetravox.json"
   },
   "window": {
-    "width": 900,
-    "height": 900
+    "width": 600,
+    "height": 582
   },
   "actions": [
     {
@@ -15,27 +15,30 @@
         "scale": {
           "kind": "linear",
           "lo": 1500,
-          "hi": 24000
+          "hi": 24800
         }
       }
     },
     {
       "type": "set",
       "view": "axial",
-      "mmPerPx": 0.13,
+      "mmPerPx": 0.072,
       "center": [
-        0,
-        -12
+        -1.0,
+        -1.0
       ]
     },
     {
       "type": "screenshot",
       "out": "feat-annotations",
       "view": "axial",
+      "width": 1600,
+      "height": 1552,
       "background": "black",
       "include": {
         "crosshair": false,
-        "colorbar": false
+        "colorbar": false,
+        "cornerInfo": false
       }
     }
   ]

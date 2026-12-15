@@ -33,7 +33,10 @@ packages/engine/test/fixtures/
 # theme/ and scripts/ are hand-written and stay linted.
 website/src/
 website/.vitepress/cache/
+website/.vitepress/.temp/
 website/.vitepress/dist/
+# Written by website/scripts/demo/build.py.
+website/public/demo/
 
 # Brand assets. The SVGs and the generated icons are output of brand/generate.py —
 # reformatting them would put the file and its generator permanently out of sync.

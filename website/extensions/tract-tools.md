@@ -4,12 +4,17 @@ title: Tract tools
 
 # Tract tools
 
+Choose the connections between atlas regions in a tractogram, see just those streamlines, and export the
+connectivity matrix, lengths, statistics and tables as plain files. Pick the regions a connection starts
+**From** and goes **To**; every number uses every streamline in the file, not just the ones on screen, and
+agrees with MRtrix 3.0.8.
+
 <img src="/tract-tools-network.webp" alt="The Tract tools panel: Left-Thalamus chosen as From, both cerebral cortices as To, and the region-by-region connectivity matrix with the chosen cells outlined" width="396">
 
-`tetravox.tract-tools` chooses, shows and exports a network from an open tractogram. Pick an atlas, choose the
-regions a connection starts **From** and goes **To**, and the views draw just those streamlines; the matrix,
-lengths, statistics and tables export as plain files. Every number uses every streamline in the file, not
-just the ones on screen, and agrees with MRtrix 3.0.8.
+## Get it
+
+In Tetravox (0.8.1 or later) choose **File ▸ Extensions…**, press **Download & enable** on the _Tract
+tools_ card, and accept its permissions.
 
 ## The workflow
 
@@ -29,14 +34,9 @@ just the ones on screen, and agrees with MRtrix 3.0.8.
 
 A saved scene keeps the recipe and recomputes it when reopened.
 
-## Install
-
-**File ▸ Extensions…** → _Tract tools_ → **Download & enable**, then accept its permissions. Needs Tetravox
-0.8.1 or later.
-
 ## Links
 
-- [Tractograms](/guide/tractograms) — opening, colouring and filtering streamlines in Tetravox itself
-- [Source repository](https://github.com/idossha/tetravox-tract-tools) ·
-  [latest release](https://github.com/idossha/tetravox-tract-tools/releases/latest) — how it is checked
+- [Tractograms](/guide/tractograms): opening, colouring and filtering streamlines in Tetravox itself
+- [Source repository](https://github.com/idossha/tetravox-tract-tools) and its
+  [latest release](https://github.com/idossha/tetravox-tract-tools/releases/latest): how it is checked
   against MRtrix, job operations and development

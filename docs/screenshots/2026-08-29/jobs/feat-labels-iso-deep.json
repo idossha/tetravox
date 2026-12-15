@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "scene": {
+    "files": [
+      "${TETRAVOX_DATA}/m2m_ernie/segmentation/labeling.nii.gz",
+      "${TETRAVOX_TESTDATA}/m2m_ernie/surfaces/lh.central.gii",
+      "${TETRAVOX_TESTDATA}/m2m_ernie/surfaces/rh.central.gii"
+    ],
+    "preset": "plain"
+  },
+  "window": {
+    "width": 350,
+    "height": 350
+  },
+  "actions": [
+    {
+      "layout": "3d-only",
+      "type": "set"
+    },
+    {
+      "layer": "labeling.nii.gz",
+      "patch": {
+        "visibleLabels": [
+          4,
+          43,
+          10,
+          49,
+          11,
+          50,
+          12,
+          51,
+          13,
+          52,
+          17,
+          53,
+          18,
+          54,
+          16
+        ],
+        "showIn3D": false,
+        "iso3d": {
+          "enabled": true,
+          "iso": 0,
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "opacity": 1.0,
+          "smooth": true,
+          "faceMode": "both"
+        }
+      },
+      "type": "set"
+    },
+    {
+      "layer": "lh.central.gii",
+      "patch": {
+        "colorMode": "solid",
+        "solidColor": [
+          0.8,
+          0.79,
+          0.77,
+          1
+        ],
+        "opacity": 0.15,
+        "contoursIn2D": false,
+        "showColorbar": false
+      },
+      "type": "set"
+    },
+    {
+      "layer": "rh.central.gii",
+      "patch": {
+        "colorMode": "solid",
+        "solidColor": [
+          0.8,
+          0.79,
+          0.77,
+          1
+        ],
+        "opacity": 0.15,
+        "contoursIn2D": false,
+        "showColorbar": false
+      },
+      "type": "set"
+    },
+    {
+      "view": "view3d",
+      "camera": "A",
+      "distance": 305,
+      "type": "set"
+    },
+    {
+      "type": "tween",
+      "out": "_camera",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 20,
+        "axis": "x"
+      },
+      "to": {
+        "distance": 305,
+        "target": [
+          0,
+          10,
+          16
+        ]
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 35,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 305,
+        "target": [
+          0,
+          10,
+          16
+        ]
+      }
+    },
+    {
+      "view": "view3d",
+      "width": 1400,
+      "height": 1400,
+      "background": "transparent",
+      "include": {
+        "orientationLabels": false,
+        "cornerInfo": false,
+        "crosshair": false,
+        "colorbar": false
+      },
+      "type": "screenshot",
+      "out": "feat-labels-iso-deep"
+    }
+  ]
+}

@@ -51,7 +51,8 @@ region and browsing a connectome are extensions on `scene.tracts`, §13.1, and s
 **Native-only integration (2026-09-13).** The browser embed and postMessage contract are retired.
 External applications open local `.tetravox.json` files through the native executable; batch rendering
 uses `--job`. External applications may also use the native scene API below. Workers retain HTTP loading for engine tests and existing dataset sources. Remote browsing
-and Range requests remain outside scope. Native and test hosts share the WebGL2 engine.
+and Range requests remain outside scope. Native and test hosts share the WebGL2 engine, and so do the
+documentation site's own scenes, over the same HTTP loading; the site is not an integration surface.
 
 ---
 

@@ -1,0 +1,6 @@
+{
+  // Holds the site to the engine's interface. Scripts inside `.vue` files are not covered.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "allowJs": true, "noUncheckedIndexedAccess": false },
+  "include": [".vitepress/*.ts", ".vitepress/theme/*/*.ts", "tests", "playwright.config.ts"]
+}

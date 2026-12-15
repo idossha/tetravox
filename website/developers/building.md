@@ -1,64 +1,82 @@
 ---
-title: Building from source
+title: Build from source
 ---
 
-# Building from source
+# Build from source
 
-Users don't need any of this — the [Install](/install) page has the official builds. This page is
-for working on Tetravox itself: Rust + WebGL2 engine, Electron shell, pnpm workspace.
+From a clone to a running app and a passing test. To use Tetravox you do not need any of this:
+[Install](/install) has the builds. When it runs, [Contributing](/developers/contributing) says how a
+change gets in.
 
-## Toolchain
+## What you need
 
-- **Rust**, pinned by `rust-toolchain.toml` (rustup picks it up), with the `wasm32-unknown-unknown`
-  target and `wasm-pack`.
-- **Node ≥ 22** and **pnpm** (the exact version is `packageManager` in `package.json`; `corepack
-enable` is enough).
-- macOS or Linux. Windows builds are produced by CI; developing on Windows is untested.
+- **Rust** through `rustup`. `rust-toolchain.toml` pins the version and brings the
+  `wasm32-unknown-unknown` target, `rustfmt` and `clippy` with it.
+- **wasm-pack** 0.15.0: `cargo install wasm-pack --version 0.15.0 --locked`. `scripts/build-wasm.sh`
+  stops with that same line if it is missing.
+- **Node 22 or later** and **pnpm**. The pnpm version is `packageManager` in `package.json`;
+  `corepack enable` picks it up.
+- macOS or Linux. Windows builds come from CI; developing on Windows is untested.
 
-## Dev build
+## Get it running
 
 ```sh
 git clone git@github.com:idossha/tetravox.git
 cd tetravox
 pnpm install
-pnpm exec electron --version   # warms the ~100 MB Electron binary on a cold machine
-pnpm wasm                      # crates/tvx-wasm -> packages/wasm/pkg
-pnpm dev                       # the app, with hot reload, against the dev server
+pnpm exec electron --version   # downloads Electron's ~100 MB binary on a cold machine
+pnpm wasm                      # builds crates/tvx-wasm into packages/wasm/pkg
+pnpm dev                       # the app, with hot reload
 ```
 
-`pnpm wasm` is a prerequisite of `build`, `test` and `typecheck` — the TypeScript packages import the
-generated bindings.
+`pnpm wasm` comes before everything else that touches TypeScript: the packages import the bindings it
+generates, and `tsc` against a missing `packages/wasm/pkg` fails with errors that do not say why. Run
+it again after changing anything under `crates/`.
 
-## Everything else
+On Linux, add `--no-sandbox` to the `electron --version` line: the sandbox helper in the npm package is
+not installed setuid root, and Chromium refuses to start without it.
+
+## Run the tests
 
 ```sh
-pnpm build      # wasm + every package
-pnpm package    # this platform's artefacts only (unsigned unless CSC_LINK is set)
-pnpm test       # cargo test --workspace + wasm + vitest
-pnpm e2e        # Playwright, in Chromium and in Electron
-pnpm typecheck
-pnpm lint       # eslint + prettier (Prettier deliberately leaves docs/ alone)
-cargo clippy --workspace --all-targets -- -D warnings
+pnpm test                       # cargo test --workspace, then pnpm wasm, then every vitest project
+pnpm exec vitest run --project engine        # one package: protocol, wasm, engine or app
+pnpm exec vitest run packages/engine/src/color/colormaps.test.ts   # one file
+cargo test -p tvx-nifti         # one crate
 ```
 
-Real-data tests skip, never fail, when `TETRAVOX_TESTDATA` is unset; `scripts/fetch-data.sh` and
-`scripts/fetch-public-samples.sh` pull the sample datasets the screenshots and examples use.
-[Testing](/developers/testing) is the operator's manual for the suites and the golden policy.
+The end-to-end suites drive a hidden browser and a hidden Electron; neither puts a window on your
+screen. They need one more download first:
 
-## Packaging
+```sh
+pnpm exec playwright install chromium   # the Chromium version Playwright pins
+pnpm --filter @tetravox/engine run e2e  # pixel assertions and goldens
+pnpm --filter @tetravox/app run e2e     # the app itself, in Electron
+```
 
-`pnpm package` writes this platform's artefacts to `packages/app/release/`. Without a signing
-certificate it is an ordinary unsigned build: on macOS, Gatekeeper will then refuse the first launch
-until `xattr -dr com.apple.quarantine /Applications/Tetravox.app` — that is the one case the command
-is for. Linux artefacts can be built from a macOS host with `scripts/package-linux.sh` (Docker), and
-`node scripts/smoke-artefact.mjs` launches a packaged binary with `--job` and asserts it rendered.
-How a version becomes a signed, notarised, cross-platform release is on the
-[Releasing](/developers/releasing) page.
+Tests that read real datasets skip, and say so, unless an environment variable points at the data;
+everything else runs on the small synthetic files in `testdata/`. [Testing](/developers/testing) is the
+full manual: every suite, the variables, and how golden images are made.
 
-## Where to read next
+## Check before you push
 
-- [Contributing](/developers/contributing) — the working manual: commands, test data, and the rules
-  every change follows.
-- [Architecture](/developers/architecture) — the engineering contract, cited by section number from
-  code and tests.
-- [Decisions](/developers/decisions) — the append-only record of why things are the way they are.
+```sh
+pnpm lint          # eslint and prettier
+pnpm typecheck
+pnpm test
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+Prettier does not format `docs/`, on purpose: a reflowed contract would make every diff unreadable.
+
+## Build an installer
+
+```sh
+pnpm package
+```
+
+This builds this platform's artefacts into `packages/app/release/`, unsigned unless a signing
+certificate is configured. Linux artefacts can be built on any machine with Docker through
+`scripts/package-linux.sh`. [Releasing](/developers/releasing) covers signing, the other platforms and
+how a version is published.
