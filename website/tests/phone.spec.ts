@@ -28,6 +28,20 @@ async function open(page: Page) {
   return { problems, log, close: () => server.close() };
 }
 
+/** A finger's own events. Chromium's `Input.synthesizeScrollGesture` scrolls nothing on Linux, not even a blank page. */
+async function swipeUp(page: Page, x: number, y: number) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: y - 16 * i }],
+    });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 test('the scene waits for a press that costs what it says, and a tap then names a region', async ({
   page,
 }) => {
@@ -75,14 +89,7 @@ test('the scene waits for a press that costs what it says, and a tap then names 
     // A finger that starts on the scene scrolls the page and leaves the answer alone.
     const said2 = await answer(page).innerText();
     const y0 = await page.evaluate(() => scrollY);
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.synthesizeScrollGesture', {
-      x: Math.round(box.x + box.width * 0.7),
-      y: Math.round(box.y + box.height * 0.6),
-      yDistance: -160,
-      gestureSourceType: 'touch',
-      speed: 900,
-    });
+    await swipeUp(page, box.x + box.width * 0.7, box.y + box.height * 0.6);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y0 + 50);
     await expect(answer(page)).toHaveText(said2);
     expect(problems).toEqual([]);
