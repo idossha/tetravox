@@ -8,7 +8,12 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **Meshes open faster.** Tetravox no longer builds the index that finds the element under the cursor while a mesh
+  loads. It builds it the first time you hover over or click on the mesh, which saves about 160 ms on every
+  ernie-sized mesh you open. That first hover takes about as long once before its readout appears; every
+  hover after it is as fast as before, and the readout itself is unchanged.
 
 ## [0.9.0] - 2026-12-13
 
