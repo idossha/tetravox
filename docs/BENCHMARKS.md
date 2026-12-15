@@ -170,3 +170,50 @@ plus a 1-pixel `readPixels` so the GPU's work is inside the number.
 | 2880 × 1620, DPR 2 | 0.7 ms | **2.3 ms** | 2.8 ms |
 
 The same bench with the cap at 128: 3.3 ms median at 2880 × 1620. Reference machine `B` was not measured.
+
+## Synthetic suite
+
+`pnpm bench` (`scripts/bench.mjs`) needs no dataset. Its inputs come from `crates/tvx-mesh-io/benches/synth/`,
+generated in memory: a 6-tets-per-cube head of tissue shells (tags 1, 2, 3, 5, 6, 7, 8 — no 4, as in ernie;
+interface triangles tagged 1000 + the inner tissue) at 1 M and 5 M tets, as Gmsh 2.2 and 4.1 binary, with or
+without a TDCS result's `v` / `E` (vec3) / `magnE`; a T1-shaped float32 256×256×208 with one voxel at 65535.0;
+and a uint16 512×512×416 label volume with 41 ids plus background. SimNIBS 4.6's Gmsh reads both mesh encodings (`-check`, no warning); nibabel
+reads both volumes. The 5 M mesh is 865,160 nodes, 650,544 tris, 4,995,576 tets — ernie's size, half its
+triangles. Rows are criterion medians (native) and medians of three fresh V8 processes on
+`packages/wasm/pkg` (wasm). `pnpm bench --check` compares against `docs/benchmarks/synthetic-baseline.json`;
+`docs/TESTING.md` says how to use it.
+
+Measured 2026-12-15, M2 Max, `[native]` / `[wasm, V8]`, with `crates/tvx-wasm`'s lazy point locator in the
+build (so `load_mesh` no longer builds one):
+
+| Native, 5 M tets unless named | ms |
+|---|---|
+| `read_msh` 2.2, geometry only (179.7 MB) | 69 |
+| `read_msh` 2.2 with fields (415.9 MB) · 4.1 with fields · 2.2 1 M with fields | 198 · 206 · 41 |
+| `orient_surface` · `morton_reorder` · `build_tet_blocks` | 32 · 79 · 58 |
+| `build_point_locator` · `locate_point` × 1000 | 172 · 2.9 |
+| `tag_surfaces` · `extract_boundary` · `build_topology` | 17 · 304 · 245 |
+| `plane_cut` axial / oblique, indexed (no index) | 16.3 (31.0) / 29.5 (45.5) |
+| `marching_cubes` T1 at 300 | 202 |
+| T1 `read_nifti` `.nii` · `.nii.gz` · `stats` · `gpu_payload` R16 | 8 · 203 · 51 · 43 |
+| labels `read_nifti` `.nii` · `.nii.gz` · `stats` · `gpu_payload` · `label_index` | 355 · 397 · 421 · 449 · 307 |
+
+**The streaming decision.** `load_mesh` in wasm, split by its own progress callbacks:
+
+| | 5 M, geometry only | 5 M, with fields |
+|---|---|---|
+| File | 179,713,785 B | 415,940,676 B |
+| `readFileSync`, warm page cache | 40 ms | 95 ms |
+| Pre-parse: copy into linear memory + its growth + fingerprint | 26 ms | 51 ms |
+| … of which the copy alone, into already-grown memory | 3.8 ms | 8.2 ms |
+| Parse (`read_msh`) | 144 ms | 382 ms |
+| Prep after the parse (orient, Morton, blocks, tags, handle) | 432 ms | 512 ms |
+| `load_mesh` total | 603 ms | 949 ms |
+| `wasm_heap_bytes()` after load (= peak; surface and cuts add nothing) | 351.3 MB, **1.96 ×** file | 667.5 MB, **1.60 ×** file |
+| `mesh_surface` · `mesh_cut` axial / oblique | 36 · 16.9 / 29.9 ms | 37 · 17.2 / 30.1 ms |
+
+What streaming could hide is the read plus the pre-parse: 66 ms of ~640 ms (10 %) and 146 ms of ~1,040 ms
+(14 %) with a warm cache. Prep — which no streamed parse can start early — is 72 % and 54 % of `load_mesh`. The
+input bytes are 51 % and 62 % of the heap peak; a streaming parser would not need them resident, which bounds
+what it could save in memory, not what it would. Not measured: a cold-cache read (needs `sudo purge`) and the
+app's fetch → worker transfer, which is what a streaming loader would actually overlap.

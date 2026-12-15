@@ -32,7 +32,7 @@ the number is the reason for a rule.
 | Shell / packaging | **Electron ≥ 42** (electron-vite, electron-builder → `.dmg`, `.AppImage`, `.deb`) | One Chromium build ⇒ identical WebGL2/ESSL **semantics** on macOS and Linux. *Not* identical GPU availability: Chromium M137 removed the automatic SwiftShader WebGL fallback, so a blocklisted driver yields `getContext('webgl2') === null`. The floor is 42 because Electron supports only the latest three majors, and because 42 is where the `electron` package stops shipping a `postinstall` (§12.2). Tauri's WebKitGTK WebGL2 is inconsistent — rejected. |
 | Rendering | **Custom WebGL2 engine in TypeScript** (`packages/engine`), no three.js, no NiiVue | Small specialised primitive set (3D-texture slices with N composited layers, tet clip + exact caps, ID picking). One context / one depth buffer for volumes *and* meshes. WebGPU is a later backend behind the `GpuBackend` boundary. |
 | Heavy compute | **Rust → WASM** (`crates/`), **one worker + one wasm instance per dataset** | Parsing 184–497 MB `.msh`, face extraction over 4.7–13.2 M tets, plane cuts, marching cubes, isolation masks. The pure-Rust crates carry no wasm-specific code, so the same code builds native/CLI. |
-| WASM threading | **Single-threaded, permanently** | wasm threads need `SharedArrayBuffer` ⇒ `crossOriginIsolated` ⇒ COOP/COEP, plus `-Zbuild-std` on nightly, and nightly is forbidden (§10). Parallelism is worker-per-dataset. `rayon` is not a dependency and must not become one. |
+| WASM threading | **Single-threaded, permanently** | wasm threads need `SharedArrayBuffer` ⇒ `crossOriginIsolated` ⇒ COOP/COEP, plus `-Zbuild-std` on nightly, and nightly is forbidden (§10). Parallelism is worker-per-dataset. `rayon` is not a dependency and must not become one. Reopened only by a file over §9.2's budgets or a routine wait over ≈ 5 s, and then as native Rust, not wasm threads (`docs/DECISIONS.md` 2026-12-15). |
 | Cross-origin isolation | **Not enabled.** `tetravox://` is served **without** COOP/COEP | Follows from single-threaded WASM. The consequence is load-bearing and stated once here: **`SharedArrayBuffer` is `undefined` in the workers.** A synchronous wasm call therefore cannot be signalled from another thread, so cancelling an in-flight call is `worker.terminate()`, never a polled abort flag (§5 rule 6). |
 | UI | **React 19 + TypeScript + Tailwind**; small Zustand store | UI is chrome only — all rendering is imperative in the engine. |
 | Math | `gl-matrix` | Column-major `mat4` as `Float32Array(16)`. |
@@ -2167,7 +2167,7 @@ pub struct Centroids { pub positions: Vec<f32>,   // 3 per origin
 // --- load-time (called inside loadMesh, not exported individually — see §6.4)
 pub fn morton_reorder(mesh: &mut Mesh) -> Vec<u32>;                   // returns tet_perm
 pub fn build_tet_blocks(mesh: &Mesh, blk: usize /* default 64 */) -> TetBlocks;
-pub fn build_point_locator(mesh: &Mesh) -> PointLocator;
+pub fn build_point_locator(mesh: &Mesh) -> PointLocator;            // lazily, by the first locate
 pub fn orient_surface(nodes: &[[f32; 3]], tris: &mut Vec<[u32; 3]>) -> OrientReport;
 pub fn vertex_normals(nodes: &[[f32; 3]], tris: &[[u32; 3]]) -> Vec<f32>;
 pub fn face_normals(nodes: &[[f32; 3]], tris: &[[u32; 3]]) -> Vec<f32>;
@@ -2567,7 +2567,7 @@ pub struct CutOut {
 
 | Rust fn | Reason |
 |---|---|
-| `morton_reorder`, `build_tet_blocks`, `build_point_locator`, `orient_surface`, `vertex_normals`, `face_normals` | Run inside `load_mesh` / `mesh_surface`; load-time invariants, not client-callable state |
+| `morton_reorder`, `build_tet_blocks`, `build_point_locator`, `orient_surface`, `vertex_normals`, `face_normals` | Run inside `load_mesh` / `mesh_surface`; load-time invariants, not client-callable state. `build_point_locator` is the exception in timing only: the first `mesh_locate` builds it on the (already Morton-ordered) mesh and caches it on the handle, so a load that never probes never pays for it (2026-12-15) |
 | `read_msh_opt` | Run inside `load_mesh` from the optional sibling bytes; result appears as `MeshMeta.opt` |
 | `read_msh` / `read_gifti` / `read_fs_*` / `read_stl` / `read_ply` / `read_obj` / `read_vtk` / `read_vtk_xml` / `read_off` / `read_medit` / `sniff` | Dispatched by `load_mesh(format)` |
 | `read_volume` (→ `read_nifti` / `read_mgh` / `read_nrrd` / `read_metaimage`, `sniff_volume`) | Run inside `load_volume`, sniffed by content |
@@ -2744,7 +2744,7 @@ Every op runs on its dataset's worker. `handle` is that worker's single dataset 
 | op | args | result | notes |
 |---|---|---|---|
 | `loadVolume` | `{ source: LoadSource; caps; wantLinear }` | `{ meta: VolumeMeta; data; gpuBytes: ArrayBuffer; labelIds?; denseIndexOf? }` | `data` = raw samples for probes; `gpuBytes` = the `gpu_payload` texture bytes |
-| `loadMesh` | `{ source: LoadSource; format: 'auto'\|'msh'\|'gii'\|'fs'\|'stl'\|'ply'\|'obj'\|'geo'\|'vtk'\|'vtu'\|'vtp'\|'off'\|'medit' }` | `{ meta: MeshMeta; geo?: GeoPayloadT }` | no bulk arrays; Morton reorder + `TetBlocks` + `PointLocator` built here. `geo` present **only** for `'geo'` |
+| `loadMesh` | `{ source: LoadSource; format: 'auto'\|'msh'\|'gii'\|'fs'\|'stl'\|'ply'\|'obj'\|'geo'\|'vtk'\|'vtu'\|'vtp'\|'off'\|'medit' }` | `{ meta: MeshMeta; geo?: GeoPayloadT }` | no bulk arrays; Morton reorder + `TetBlocks` built here (the `PointLocator` by the first `locate`). `geo` present **only** for `'geo'` |
 | `volumeTensor` | `{ handle; order: "fsl" \| "nifti"; basis: "fsl" \| "voxel" \| "world"; stride; max3d }` | `{ dims: [number,number,number]; gpuBytes: ArrayBuffer }` | `volume_tensor`; opt-in tensor glyph texture, computed in the dataset worker |
 | `volumeFrame` | `{ handle; volumeIndex; caps; wantLinear }` | `VolumeFrameT` | the **only** way to display a 4D index ≠ 0 |
 | `surface` | `{ handle; variant; maskId? }` | `SurfacePayload` | `tag_surfaces` when `hasTris`, else `extract_boundary` |
@@ -3840,7 +3840,8 @@ goldens — and the app turns both on for its own scene at attach, exactly as it
 `Mouse` (live, blank when the pointer leaves a view). Rows carry per-layer voxel index / value / label name /
 element id / tag name / field values. Volume values resolve on the UI thread from the retained typed array
 (zero latency); mesh element probes go through the `locate` op as latest-wins on its own key so a hover never
-queues behind a cut. Targets: **volume hover ≤ 16 ms, mesh hover ≤ 50 ms.**
+queues behind a cut. Targets: **volume hover ≤ 16 ms, mesh hover ≤ 50 ms.** The first mesh probe after a
+load is exempt: it builds the `PointLocator` (§6.4; 159 ms native on ernie `[M2Max]`).
 **Every value carries its space.** The world triple beside each block heading is labelled `RAS`;
 `tkr-RAS · <volume>`, `MNI (affine)` and `MNI (nonlinear)` get their own labelled lines. A mesh row adds
 `vertex <index> · RAS <x y z>` — the nearest node's index and **its own** coordinate, not the probe point —

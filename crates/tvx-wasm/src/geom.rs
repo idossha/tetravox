@@ -40,27 +40,27 @@ fn unavailable(what: &str) -> Error {
     ))
 }
 
-/// §6.4: "Morton reorder, `build_tet_blocks` and `build_point_locator` are built here", plus the
-/// `OrientReport` `load_mesh`'s meta carries. Tet-side work is skipped for a mesh with no tets —
-/// there is nothing to order, block or locate, and `tet_perm` is empty by construction.
-pub fn load_time(mesh: &mut Mesh) -> (Option<TetBlocks>, Option<PointLocator>, OrientReport) {
+/// §6.4: "Morton reorder and `build_tet_blocks` are built here", plus the `OrientReport`
+/// `load_mesh`'s meta carries. Tet-side work is skipped for a mesh with no tets — there is nothing
+/// to order or block, and `tet_perm` is empty by construction. The `PointLocator` is not built
+/// here: [`locate_point`] builds it on first use.
+pub fn load_time(mesh: &mut Mesh) -> (Option<TetBlocks>, OrientReport) {
     #[cfg(feature = "geom")]
     {
         let orient = tvx_geom::orient_surface(&mesh.nodes, &mut mesh.tris);
         if mesh.tets.is_empty() {
-            return (None, None, orient);
+            return (None, orient);
         }
         mesh.tet_perm = tvx_geom::morton_reorder(mesh);
         let blocks = tvx_geom::build_tet_blocks(mesh, 64);
-        let locator = tvx_geom::build_point_locator(mesh);
-        (Some(blocks), Some(locator), orient)
+        (Some(blocks), orient)
     }
     #[cfg(not(feature = "geom"))]
     {
         // `read_msh` already emits the identity `tet_perm` (§6.2), so the Gmsh element numbers
         // reconstructed from it are the file's own — correct, merely without spatial locality.
         let _ = mesh;
-        (None, None, OrientReport::default())
+        (None, OrientReport::default())
     }
 }
 
@@ -279,18 +279,21 @@ pub fn tet_centroids(
     }
 }
 
+/// Builds the handle's `PointLocator` on the first call and reuses it after: the mesh it indexes
+/// is the Morton-ordered one `load_time` left, and no later op moves a node or a tet.
 pub fn locate_point(
     mesh: &Mesh,
-    grid: Option<&PointLocator>,
+    grid: &mut Option<PointLocator>,
     p: [f32; 3],
 ) -> Result<Option<ProbeHit>> {
     #[cfg(feature = "geom")]
     {
-        let Some(grid) = grid else {
+        if mesh.tets.is_empty() {
             return Err(Error::Parse(
                 "this mesh has no point locator (no tets)".into(),
             ));
-        };
+        }
+        let grid = grid.get_or_insert_with(|| tvx_geom::build_point_locator(mesh));
         Ok(tvx_geom::locate_point(mesh, grid, p))
     }
     #[cfg(not(feature = "geom"))]
@@ -369,5 +372,68 @@ pub fn labeled_surface_contours(
     {
         let _ = (mesh, plane, mask, labels);
         Err(unavailable("labeled_surface_contours"))
+    }
+}
+
+/// The lazy `PointLocator` (§6.4) answers exactly what the eagerly built one did, on the
+/// Morton-ordered mesh `load_time` leaves, and is built once. Native: `mesh::load` returns a
+/// `JsValue`, so this drives its two steps (`load_time`, `MeshState::new`) directly.
+#[cfg(all(test, feature = "geom"))]
+mod tests {
+    use super::*;
+    use crate::handles::MeshState;
+    use tvx_core::NoProgress;
+
+    #[test]
+    fn locator_is_built_on_first_locate_and_matches_the_eager_one() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/mesh_multifield.msh"
+        );
+        let mut mesh =
+            tvx_mesh_io::read_msh(std::fs::read(path).unwrap(), &mut NoProgress).unwrap();
+        let (blocks, _) = load_time(&mut mesh);
+        let eager = tvx_geom::build_point_locator(&mesh);
+        let mut st = MeshState::new(mesh);
+        st.blocks = blocks;
+        assert!(st.locator.is_none(), "load must not build the locator");
+
+        // Every tet's centroid, plus a point outside the ±10 mm box (manifest bbox).
+        let mut probes: Vec<[f32; 3]> = st
+            .mesh
+            .tets
+            .iter()
+            .map(|t| {
+                std::array::from_fn(|k| {
+                    t.iter().map(|&n| st.mesh.nodes[n as usize][k]).sum::<f32>() / 4.0
+                })
+            })
+            .collect();
+        assert!(!probes.is_empty(), "fixture has tets to probe");
+        probes.push([50.0, 50.0, 50.0]);
+
+        let tets = st.mesh.tets.len();
+        let (mut hits, mut built_at) = (0, None);
+        for p in probes {
+            let lazy = locate_point(&st.mesh, &mut st.locator, p).unwrap();
+            let want = tvx_geom::locate_point(&st.mesh, &eager, p);
+            let addr = st.locator.as_ref().map(|l| l as *const _);
+            assert_eq!(*built_at.get_or_insert(addr), addr, "locator rebuilt");
+            match (lazy, want) {
+                (None, None) => {}
+                (Some(a), Some(b)) => {
+                    hits += 1;
+                    assert_eq!(
+                        (a.gmsh_elm, a.tet_index, a.tag),
+                        (b.gmsh_elm, b.tet_index, b.tag)
+                    );
+                    assert_eq!(a.node_values, b.node_values);
+                    assert_eq!(a.elm_values, b.elm_values);
+                }
+                (a, b) => panic!("lazy {a:?} vs eager {b:?} at {p:?}"),
+            }
+        }
+        assert_eq!(hits, tets, "a tet's centroid lies inside it");
+        assert!(st.locator.is_some());
     }
 }

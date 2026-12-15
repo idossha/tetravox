@@ -33,8 +33,9 @@ pub struct MaskEntry {
 /// Everything a mesh handle owns.
 pub struct MeshState {
     pub mesh: Mesh,
-    /// §6.3 load-time invariants. Built inside `load_mesh` when the `geom` feature is on.
+    /// §6.3 load-time invariant. Built inside `load_mesh` when the `geom` feature is on.
     pub blocks: Option<TetBlocks>,
+    /// Built by the first `mesh_locate`, never by a load that does not probe (§6.4).
     pub locator: Option<PointLocator>,
     /// Set by the `buildTopology` op; `extract_boundary` uses it when present.
     pub topo: Option<TetTopology>,
