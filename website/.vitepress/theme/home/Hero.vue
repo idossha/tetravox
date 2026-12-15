@@ -58,9 +58,10 @@ const answer = computed(() => clicked.value?.values.map((v) => v.value).join(', 
 const platform = ref<Platform>();
 const NAMES = { mac: 'macOS', win: 'Windows', linux: 'Linux' } as const;
 const primary = computed(() => primaryFor(platform.value));
+const LONGEST = 'Intel Macs, Windows and Linux';
 const others = computed(() => {
   const p = platform.value;
-  if (p === 'mac') return 'Intel Macs, Windows and Linux';
+  if (p === 'mac') return LONGEST;
   if (!p) return 'macOS, Windows and Linux';
   return (['mac', 'win', 'linux'] as const)
     .filter((o) => o !== p)
@@ -85,9 +86,12 @@ onMounted(() => {
         each.
       </p>
       <a class="get" :href="primary.href">{{ primary.label }}</a>
-      <p class="note">
-        Free and open source. Also for <a href="#get">{{ others }}</a
-        >.
+      <!-- The longest text keeps the room, so naming the visitor's system never moves the page. -->
+      <p class="note" :data-room="`Free and open source. Also for ${LONGEST}.`">
+        <span
+          >Free and open source. Also for <a href="#get">{{ others }}</a
+          >.</span
+        >
       </p>
     </div>
 
@@ -186,9 +190,18 @@ h1 {
   background: var(--t-accent-strong);
 }
 .note {
+  display: grid;
   margin: 0.9rem 0 0;
   font-size: var(--t-size-note);
   color: var(--t-text-muted);
+}
+.note > span,
+.note::after {
+  grid-area: 1 / 1;
+}
+.note::after {
+  content: attr(data-room);
+  visibility: hidden;
 }
 .note a {
   color: inherit;
