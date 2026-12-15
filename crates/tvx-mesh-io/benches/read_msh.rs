@@ -4,12 +4,18 @@
 //! nodes, 1,177,213 tris, 4,722,625 tets) in **< 1.5 s native** and **< 3 s WASM**.
 //! `real/*` routines need `TETRAVOX_TESTDATA` and are skipped without it.
 //!
+//! `synth_read_msh/*` parse the synthetic head of `benches/synth` (no data needed); they are the
+//! rows `scripts/bench.mjs` regresses against `docs/benchmarks/synthetic-baseline.json`.
+//!
 //! Run with `cargo bench -p tvx-mesh-io`. Under `cargo test` criterion runs each routine
 //! once in test mode, which is why every body has to be a real, cheap-enough call.
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
+
+#[path = "synth/mod.rs"]
+mod synth;
 
 fn testdata() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -126,5 +132,34 @@ fn bench_other_readers(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_read_msh, bench_other_readers);
+fn bench_synth(c: &mut Criterion) {
+    let mut group = c.benchmark_group("synth_read_msh");
+    group.sample_size(10);
+    let m1 = synth::tet_mesh(1_000_000);
+    let m5 = synth::tet_mesh(5_000_000);
+    // `5m` is ernie.msh's shape (geometry only, 2.2); `_fields` adds a TDCS result's v / E / magnE.
+    let cases: [(&str, &synth::TetMesh, bool, bool); 4] = [
+        ("v22_1m_fields", &m1, true, true),
+        ("v22_5m", &m5, true, false),
+        ("v22_5m_fields", &m5, true, true),
+        ("v41_5m_fields", &m5, false, true),
+    ];
+    for (label, m, v22, fields) in cases {
+        let bytes = if v22 {
+            synth::msh22(m, fields)
+        } else {
+            synth::msh41(m, fields)
+        };
+        group.bench_function(label, |b| {
+            b.iter_batched(
+                || bytes.clone(),
+                |raw| black_box(tvx_mesh_io::read_msh(raw, &mut tvx_core::NoProgress).unwrap()),
+                BatchSize::LargeInput,
+            )
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, bench_read_msh, bench_other_readers, bench_synth);
 criterion_main!(benches);

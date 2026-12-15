@@ -12,7 +12,9 @@
 //! cargo bench -p tvx-nifti
 //! ```
 //!
-//! The real-data groups are skipped, never failed, when the variable is unset (§2).
+//! The real-data groups are skipped, never failed, when the variable is unset (§2). `synth_nifti/*`
+//! needs no data: a T1-shaped float32 256×256×208 and a uint16 512×512×416 label volume from
+//! `tvx-mesh-io/benches/synth`, raw and gzipped — the rows `scripts/bench.mjs` regresses.
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use std::hint::black_box;
@@ -20,6 +22,9 @@ use std::path::{Path, PathBuf};
 
 use tvx_core::NoProgress;
 use tvx_nifti::{read_nifti, GpuCaps, Volume};
+
+#[path = "../../tvx-mesh-io/benches/synth/mod.rs"]
+mod synth;
 
 const CAPS: GpuCaps = GpuCaps {
     float_linear: true,
@@ -118,5 +123,46 @@ fn bench_stats_and_payload(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_read_nifti, bench_stats_and_payload);
+fn gzip(raw: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(raw).unwrap();
+    e.finish().unwrap()
+}
+
+fn bench_synth(c: &mut Criterion) {
+    let mut group = c.benchmark_group("synth_nifti");
+    group.sample_size(10);
+    for (label, raw, linear) in [
+        ("t1", synth::nifti_t1(), true),
+        ("labels", synth::nifti_labels(), false),
+    ] {
+        let gz = gzip(&raw);
+        for (suffix, bytes) in [("nii", &raw), ("nii_gz", &gz)] {
+            group.bench_function(format!("read_{label}_{suffix}"), |b| {
+                b.iter(|| black_box(read_nifti(bytes.clone(), &mut NoProgress).unwrap()))
+            });
+        }
+        let v = parse(&raw);
+        group.bench_function(format!("stats_{label}"), |b| {
+            b.iter(|| black_box(v.stats(0)))
+        });
+        group.bench_function(format!("gpu_payload_{label}"), |b| {
+            b.iter(|| black_box(v.gpu_payload(0, &CAPS, linear).unwrap()))
+        });
+        if !linear {
+            group.bench_function(format!("label_index_{label}"), |b| {
+                b.iter(|| black_box(v.label_index(0).unwrap()))
+            });
+        }
+    }
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_read_nifti,
+    bench_stats_and_payload,
+    bench_synth
+);
 criterion_main!(benches);

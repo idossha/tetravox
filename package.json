@@ -18,6 +18,7 @@
     "package": "pnpm run build && bash scripts/ensure-icons.sh && pnpm --filter @tetravox/app run package",
     "package:linux": "bash scripts/package-linux.sh",
     "smoke": "node scripts/smoke-artefact.mjs",
+    "bench": "node scripts/bench.mjs",
     "typecheck": "pnpm run wasm && pnpm -r --if-present run typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write ."

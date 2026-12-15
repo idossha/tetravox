@@ -31,6 +31,8 @@ golden PNG for regression. Never "verify" a rendering change by looking at a pic
 | `scripts/e2e-quiet-check.sh` | runs `pnpm e2e` and proves it took neither the screen nor the focus (§2.2) |
 | `node --test scripts/sync-module-docs.test.mjs` · `node scripts/sync-module-docs.mjs --check` | the module-docs generator's own fixtures, then the check that `docs/AUTOMATION.md` §2.7 still matches the manifests (the `docs-guard` job) |
 | `python -m unittest discover -s python/tests` | the Python client's document tests — standard library only, no install (the `python` job) |
+| `pnpm bench` · `pnpm bench --check` · `pnpm bench --update` | the synthetic benchmark suite (`docs/BENCHMARKS.md` "Synthetic suite"); `--check` fails on a regression against this machine's baseline, `--update` records it. Needs `pnpm wasm`; ~10 min; **not in CI** |
+| `node --test scripts/bench.test.mjs` | the regression check's own rules, driven red with planted slowdowns |
 
 Prettier does **not** format `docs/` — keep it that way; a reflowed contract makes every diff unreadable.
 
@@ -77,6 +79,19 @@ python3 scripts/reference/tract_reference.py --data <Dataset 000> --out <scratch
 TETRAVOX_TRACT_DATA=<Dataset 000> TETRAVOX_TRACT_SCREENS=<dir> \
   pnpm --filter @tetravox/app exec playwright test --project=dev tracts-screens           # captures, timings-*.json
 ```
+
+### Benchmarks
+
+`pnpm bench` needs no dataset: the inputs — a 1 M and a 5 M-tet head mesh (Gmsh 2.2 and 4.1 binary, with and
+without SimNIBS-style fields), a T1-shaped float32 volume and a 512×512×416 uint16 label volume — are generated
+in memory by `crates/tvx-mesh-io/benches/synth/` (a mesh for the wasm half goes to the OS temp dir and is
+deleted). It writes `<cargo target>/tetravox-bench.json`. Run `pnpm bench --check` before merging anything that
+touches a parser, `tvx-geom` or the load path, on an idle, plugged-in machine; a red row names the metric and
+its change. A deliberate speed-up or slow-down is recorded with `pnpm bench --update`, which rewrites only this
+machine's entry in `docs/benchmarks/synthetic-baseline.json` — commit it with the change that moved it. A
+machine with no entry exits 2 and asks for `--update`. The tolerance and why it is what it is are in
+`scripts/bench.mjs` (`TOLERANCE`). CI does not run it: a hosted runner's absolute times are not comparable to
+any baseline.
 
 ### Where each kind of test lives
 
