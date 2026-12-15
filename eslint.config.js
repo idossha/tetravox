@@ -25,6 +25,7 @@ export default tseslint.config(
       // output. website/scripts/*.mjs, .vitepress/config.ts and theme/ stay linted.
       'website/src/**',
       'website/.vitepress/cache/**',
+      'website/.vitepress/.temp/**',
       'website/.vitepress/dist/**',
     ],
   },

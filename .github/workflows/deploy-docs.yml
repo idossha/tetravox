@@ -1,14 +1,14 @@
 name: Docs site
 
-# Builds website/ on every push that touches it, and publishes it to GitHub
-# Pages once you switch publishing on.
+# Builds website/ on every push that touches what it is built from, checks the built site the way a
+# visitor would get it, and publishes it to GitHub Pages once you switch publishing on.
 #
-# The build job is useful on its own: VitePress fails on a dead internal link,
-# so this is the site's link checker and it runs whether or not Pages is set
-# up. Publishing is gated behind a repository variable rather than attempted
-# unconditionally, because Pages cannot be enabled on a private repository on
-# most plans, and a workflow that goes red on every push until some unrelated
-# setting changes just teaches everyone to ignore the red.
+# The build job is useful on its own: VitePress fails on a dead internal link, and `check` (website/
+# tests, docs/TESTING.md "The website's checks") loads every built page at the published base path,
+# runs the home page's live scenes, and weighs the first view. It runs whether or not Pages is set up.
+# Publishing is gated behind a repository variable rather than attempted unconditionally, because
+# Pages cannot be enabled on a private repository on most plans, and a workflow that goes red on every
+# push until some unrelated setting changes just teaches everyone to ignore the red.
 #
 # To publish, once the repository is public:
 #   1. Settings -> Pages -> Source: GitHub Actions
@@ -19,17 +19,35 @@ name: Docs site
 on:
   push:
     branches: [main]
-    paths:
+    # Everything the site is built from, first the pages and the prose sync.mjs pulls in.
+    paths: &sources
       - 'website/**'
       - 'docs/**'
-      - 'AGENTS.md'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      # The extension SDK page: its README, and the script that fills its placeholders from package.json.
+      - 'scripts/module-sdk/README.md'
+      - 'scripts/emit-module-sdk.mjs'
+      - 'package.json'
+      # The live scenes run the app's engine, built from these.
+      - 'packages/engine/**'
+      - 'packages/protocol/**'
+      - 'packages/wasm/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'rust-toolchain.toml'
+      - 'scripts/build-wasm.sh'
+      - 'Cargo.lock'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      # The Sample data and Extensions pages are generated from the app's own catalogues.
+      - 'packages/app/src/shared/sample-catalog.json'
+      - 'packages/app/src/shared/extensions-index.json'
+      - 'packages/app/src/renderer/src/assets/samples/**'
+      - '.github/actions/setup/**'
       - '.github/workflows/deploy-docs.yml'
   pull_request:
-    paths:
-      - 'website/**'
-      - 'docs/**'
-      - 'AGENTS.md'
-      - '.github/workflows/deploy-docs.yml'
+    paths: *sources
   workflow_dispatch:
 
 permissions:
@@ -42,33 +60,58 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  # scripts/build-wasm.sh pins this; ci.yml carries the same line, and the setup action's cache keys
+  # are shared with it on purpose.
+  WASM_PACK_VERSION: '0.15.0'
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # Green is about 4 min on a warm cache (Rust for the WebAssembly, a 15 s site build, 2 to 3 min of
+    # checks), and the cold first run of a new cache key adds wasm-pack's install. The cap bounds the
+    # site checks' failure mode: a live scene that never reaches `live` times out once per test.
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
+      # The site imports @tetravox/engine from the workspace, and the engine loads the WebAssembly
+      # package, so it needs the same toolchains as CI: Rust, wasm-pack, the whole workspace install
+      # and Playwright's pinned Chromium for the checks.
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: pnpm
+          os: ubuntu-24.04
+          wasm-pack-version: ${{ env.WASM_PACK_VERSION }}
+          playwright: 'true'
 
-      # The website has no workspace dependencies, so it installs on its own
-      # and never drags in electron or the desktop app's toolchain.
-      - name: Install
-        run: pnpm install --filter @tetravox/website --frozen-lockfile
+      - name: pnpm wasm
+        run: pnpm wasm
 
       - name: Build
-        # Project pages live under /<repo>/, so the site is built with that
-        # base. Building at the deploy base on every run means a base-path
-        # mistake fails here rather than after publishing. scripts/sync.mjs
-        # and scripts/gallery.mjs (run by the build script) also fail the
-        # build if a source doc under docs/ is missing.
+        # Project pages live under /<repo>/, so the site is built with that base. Building at the
+        # deploy base on every run means a base-path mistake fails here rather than after publishing.
+        # The build script runs the generators first (sync.mjs, gallery.mjs, sample-data.mjs,
+        # extensions.mjs), which also fail the build if a source they read is missing.
         run: pnpm --filter @tetravox/website build
         env:
           TETRAVOX_DOCS_BASE: /${{ github.event.repository.name }}/
+
+      # Served at the same base, on the same layout as Pages, before anything is uploaded.
+      - name: The built site works as published
+        run: pnpm --filter @tetravox/website check
+        env:
+          TETRAVOX_DOCS_BASE: /${{ github.event.repository.name }}/
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-website
+          path: |
+            website/playwright-report
+            website/test-results
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request' && vars.DOCS_PAGES_ENABLED == 'true'
@@ -79,7 +122,9 @@ jobs:
   deploy:
     needs: build
     if: github.event_name != 'pull_request' && vars.DOCS_PAGES_ENABLED == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # Hand-off to the Pages service only; it takes under a minute when Pages answers.
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

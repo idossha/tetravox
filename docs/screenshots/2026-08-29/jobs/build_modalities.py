@@ -39,6 +39,7 @@ output is a single pane of the shape the shot wants.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,13 +54,17 @@ from tetravox import Job  # noqa: E402
 # that names one machine's home directory is a job nobody else can run.
 PUB = os.environ.get("TETRAVOX_PUBLIC") or os.path.join(ROOT, "data", "public")
 PUB_VAR = "${TETRAVOX_PUBLIC}"
-HERO = os.path.join(SET_DIR, "hero")
-MOD = os.path.join(SET_DIR, "modalities")
-FEAT = os.path.join(SET_DIR, "features")
+# `TETRAVOX_SHOT_OUT=<dir>` renders into `<dir>/<group>/` instead of the set, so a shot is judged
+# before it replaces anything (as `build_brain.py`).
+OUT_ROOT = os.environ.get("TETRAVOX_SHOT_OUT") or SET_DIR
+HERO = os.path.join(OUT_ROOT, "hero")
+MOD = os.path.join(OUT_ROOT, "modalities")
+PAGE = "#16181c"  # the website's dark page
+FEAT = os.path.join(OUT_ROOT, "features")
 
 # ------------------------------------------------------------------------------------------------
 # Hounsfield windows, as `scale` on the CT layer. W/L in the radiologist's units.
-BONE = {"kind": "linear", "lo": -450, "hi": 1050}  # W1500 / L300
+BONE = {"kind": "linear", "lo": -500, "hi": 1300}  # W1800 / L400
 SOFT = {"kind": "linear", "lo": -160, "hi": 240}  # W400  / L40
 LUNG = {"kind": "linear", "lo": -1350, "hi": 150}  # W1500 / L-600
 
@@ -180,6 +185,68 @@ def aim(job, target, distance):
     return job
 
 
+# Anatomical colours instead of the LUT's: organ tissue in muted reds and browns, the vessels in the
+# red and blue every atlas uses, a left/right pair in one colour. Keyed by AMOS22 label id.
+AMOS_COLORS = {
+    1: (0.56, 0.27, 0.36),  # spleen
+    2: (0.70, 0.36, 0.30),  # right kidney
+    3: (0.70, 0.36, 0.30),  # left kidney
+    4: (0.42, 0.58, 0.30),  # gallbladder
+    5: (0.80, 0.56, 0.50),  # oesophagus
+    6: (0.55, 0.22, 0.18),  # liver
+    7: (0.86, 0.64, 0.58),  # stomach
+    8: (0.80, 0.16, 0.16),  # aorta
+    9: (0.24, 0.36, 0.72),  # inferior vena cava
+    10: (0.90, 0.76, 0.46),  # pancreas
+    11: (0.92, 0.62, 0.28),  # right adrenal
+    12: (0.92, 0.62, 0.28),  # left adrenal
+    13: (0.84, 0.66, 0.54),  # duodenum
+    14: (0.86, 0.80, 0.42),  # bladder
+    15: (0.70, 0.46, 0.52),  # prostate / uterus
+}
+
+
+BONE_COLOR = (0.90, 0.87, 0.80)
+# The same colours for TotalSegmentator-MR ids, plus the skeleton in bone white.
+TS_COLORS = {
+    1: AMOS_COLORS[1], 2: AMOS_COLORS[2], 3: AMOS_COLORS[3], 4: AMOS_COLORS[4], 5: AMOS_COLORS[6],
+    6: AMOS_COLORS[7], 7: AMOS_COLORS[10], 8: AMOS_COLORS[11], 9: AMOS_COLORS[12],
+    10: (0.82, 0.70, 0.72), 11: (0.82, 0.70, 0.72),  # lungs
+    12: AMOS_COLORS[5], 13: (0.86, 0.68, 0.60), 14: AMOS_COLORS[13], 15: (0.80, 0.62, 0.52),
+    16: AMOS_COLORS[14], 17: AMOS_COLORS[15],
+    18: BONE_COLOR, 19: BONE_COLOR, 20: (0.66, 0.74, 0.78), 21: (0.95, 0.88, 0.55),  # cord
+    22: (0.66, 0.20, 0.20),  # heart
+    23: AMOS_COLORS[8], 24: AMOS_COLORS[9], 25: (0.36, 0.44, 0.76),
+    26: AMOS_COLORS[8], 27: AMOS_COLORS[8], 28: AMOS_COLORS[9], 29: AMOS_COLORS[9],
+    30: BONE_COLOR, 31: BONE_COLOR, 32: BONE_COLOR, 33: BONE_COLOR, 34: BONE_COLOR, 35: BONE_COLOR,
+    36: BONE_COLOR, 37: BONE_COLOR, 38: BONE_COLOR, 39: BONE_COLOR,
+    **{i: (0.62, 0.30, 0.28) for i in range(40, 50)},  # muscles
+    50: (0.85, 0.78, 0.74),  # brain
+}
+
+
+def colors(table):
+    return {str(k): [*v, 1.0] for k, v in table.items()}
+
+
+TURN = "_turn"
+
+
+def turn(job, az, el, target, distance):
+    """A three-quarter 3D camera: from the front (`A`), `el` degrees up, `az` degrees round to the
+    patient's left. Presets are only the six axis views and `set` cannot rotate; two one-frame
+    orbit tweens can (about x for the tilt, then about z, which keeps the tilt)."""
+    job.set(view="view3d", camera="A")
+    tw = dict(frames=1, gif=False, view="view3d", width=64, height=64)
+    if el:
+        job.tween(TURN, orbit={"degrees": el, "axis": "x"}, **tw)
+    job.tween(
+        TURN + "b", to={"target": list(target), "distance": distance},
+        **({"orbit": {"degrees": az, "axis": "z"}} if az else {}), **tw,
+    )
+    return job
+
+
 def write_job(name, job):
     """The document as committed: real paths swapped back for `${TETRAVOX_PUBLIC}`."""
     text = job.to_json()
@@ -192,14 +259,49 @@ def run(name, job, out_dir):
     write_job(name, job)
     os.makedirs(out_dir, exist_ok=True)
     r = job.run(out_dir)
-    for stray in (f"{AIM}-0000.png",):
+    for stray in (f"{AIM}-0000.png", f"{TURN}-0000.png", f"{TURN}b-0000.png", "job-result.json"):
         path = os.path.join(out_dir, stray)
         if os.path.exists(path):
             os.remove(path)
     for w in r.warnings:
         print("   warn:", w)
     r.raise_for_status()
+    # A 3D-only plate is rendered on `transparent` and laid on the website's page colour, so the
+    # anatomy sits on the page with no box around it (the app has no job key for its 3D background).
+    for f in r.files:
+        base = os.path.basename(f)
+        if os.path.exists(f) and base.endswith(".png") and ("-3d" in base or "isosurface" in base):
+            subprocess.run(["magick", f, "-background", PAGE, "-alpha", "remove", "-alpha", "off", f], check=True)
     print(f"[ok] {name}: {len(r.files)} files -> {os.path.relpath(out_dir, ROOT)}")
+
+
+# ================================================================================================
+# Sizes. A shot is rendered from a window half its output size (`HALF`), because the panes' text —
+# corner info, orientation letters, the RAD / NEU badge — is drawn at the window's scale: a 1400 px
+# plate from a 700 px window carries text twice the size, which is what survives the website's
+# 760 px column. `mm_per_px` is per output pixel, so it does not change with the window.
+# ================================================================================================
+
+GRID = (700, 450)  # 2x2 plates, output 1400 x 900
+GRID_OUT = dict(width=1400, height=900)
+
+
+def vertebra_colors(ids):
+    """Bone tones by region (cervical grey-blue, thoracic sand, lumbar sage), neighbours alternating
+    light and dark so each vertebra reads on its own without turning the column into a rainbow."""
+    tones = {
+        "C": ((0.74, 0.79, 0.86), (0.52, 0.58, 0.70)),
+        "T": ((0.93, 0.85, 0.68), (0.70, 0.58, 0.40)),
+        "L": ((0.78, 0.85, 0.72), (0.54, 0.64, 0.48)),
+    }
+    out = {}
+    for i in ids:
+        region = "C" if i <= 7 else "T" if i <= 19 else "L"
+        out[i] = tones[region][i % 2]
+    return out
+
+
+SPINE_COLORS = vertebra_colors(range(1, 26))
 
 
 # ================================================================================================
@@ -208,14 +310,21 @@ def run(name, job, out_dir):
 #
 # 15 organs, 5 mm slices. The 2x2 is framed on the organ block rather than on the volume: the CT's
 # field of view is 400 mm of scanner bore around a 330 mm patient, and half of `reset` is table.
+# 5 mm slices make the organ surfaces terraced, so the 3D pane looks from a little way off and only a
+# little above; the near, isotropic organ surfaces come from TotalSegmentator-MR (section 6).
 
 
 def abdomen_ct():
-    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=(1400, 900))
+    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=GRID)
     j.set(layer="amos_0004_ct.nii.gz", patch={"scale": SOFT, "showIn3D": False})
     j.set(
         layer="amos_0004_seg.nii.gz",
-        patch={"labelMode": "fill", "opacity": 0.55, "interpolation": "nearest"},
+        patch={
+            "labelMode": "fill",
+            "opacity": 0.5,
+            "interpolation": "nearest",
+            "labelColors": colors(AMOS_COLORS),
+        },
     )
     j.set(layout="2x2", cursor=AMOS_CT_ORGANS, radiological=False)
     j.set(annotations={"crosshair": True, "colorbar": False, "scaleBar": False})
@@ -223,15 +332,13 @@ def abdomen_ct():
         j,
         AMOS_CT_C,
         {
-            "axial": (0.46, (7.6, -5.0, 1420.3)),
-            "coronal": (0.54, (7.6, -4.7, 1380.0)),
+            "axial": (0.50, (7.6, 5.0, 1420.3)),
+            "coronal": (0.60, (7.6, -4.7, 1380.0)),
             # Sagittal is narrowed and moved anteriorly to keep the scanner table (y ~ -155, the
             # white arc under the patient in the axial pane) out of the frame.
-            "sagittal": (0.42, (7.6, 20.0, 1400.0)),
+            "sagittal": (0.48, (7.6, 30.0, 1400.0)),
         },
     )
-    # The organs as surfaces, with the CT's own planes out of the 3D pane so the anatomy is the
-    # segmentation rather than three grey squares.
     j.set(
         layer="amos_0004_seg.nii.gz",
         patch={
@@ -240,82 +347,50 @@ def abdomen_ct():
             # shots show, so narrowing costs nothing on screen.
             "visibleLabels": ABDOMEN_ORGANS_3D,
             "showIn3D": True,
-            "iso3d": solid(0.55),
+            "iso3d": solid(0.5),
         },
     )
-    j.set(view="view3d", camera="A")
-    aim(j, AMOS_CT_ORGAN_MASS, 340)
-    j.screenshot("hero-abdomen-ct-2x2", view="grid", width=1400, height=900, crosshair=True, colorbar=False)
+    turn(j, 30, 8, AMOS_CT_ORGAN_MASS, 380)
+    j.screenshot("hero-abdomen-ct-2x2", view="grid", **GRID_OUT, crosshair=True, colorbar=False)
     run("hero-abdomen-ct", j, HERO)
 
 
 def abdomen_ct_panes():
-    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=(1000, 700))
+    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=(500, 350))
     j.set(layer="amos_0004_ct.nii.gz", patch={"scale": SOFT, "showIn3D": False})
     j.set(layer="amos_0004_seg.nii.gz", patch={"visible": False})
     j.set(layout="1x3", cursor=AMOS_CT_ORGANS, radiological=True)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
-    # 900 x 630 px at 0.30 mm/px is 270 x 189 mm around a 252 x 154 mm patient — and it leaves the
-    # scanner table (the white arc at y = -155) outside the frame.
-    j.set(view="axial", mm_per_px=0.30, center=rad(pan_axial(AMOS_CT_C, (7.6, -8.0, 1420.3))))
-    j.screenshot(
-        "mod-abdomen-ct-soft-axial", view="axial", width=900, height=630, colorbar=False
-    )
+    # 270 x 189 mm around a 252 x 154 mm patient, the scanner table (y = -155) outside the frame.
+    j.set(view="axial", mm_per_px=0.40, center=rad(pan_axial(AMOS_CT_C, (7.6, -8.0, 1420.3))))
+    j.screenshot("mod-abdomen-ct-soft-axial", view="axial", width=900, height=630, colorbar=False)
     j.set(
         layer="amos_0004_seg.nii.gz",
         patch={
             "visible": True,
             "labelMode": "outline",
-            "outlineWidthPx": 2,
+            "outlineWidthPx": 3,
             "opacity": 1.0,
             "interpolation": "nearest",
+            "labelColors": colors(AMOS_COLORS),
         },
     )
-    j.screenshot(
-        "mod-abdomen-ct-labels-axial", view="axial", width=900, height=630, colorbar=False
-    )
-    # `feat-isosurface-organs-abdomen` and `mod-abdomen-ct-labels-3d` are the same idea from two
-    # cameras: the label volume's per-region marching cubes, no brain in sight.
+    j.screenshot("mod-abdomen-ct-labels-axial", view="axial", width=900, height=630, colorbar=False)
     j.set(
         layer="amos_0004_seg.nii.gz",
         patch={
-            # Bladder and prostate (14, 15) sit 240 mm below the rest of the set, so a 3D pane that
-            # frames all fifteen frames mostly empty pelvis. They are absent from the slices these
-            # shots show, so narrowing costs nothing on screen.
             "visibleLabels": ABDOMEN_ORGANS_3D,
             "showIn3D": True,
             "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
         },
     )
-    j.set(layout="3d-only")
-    j.set(view="view3d", camera="A")
-    aim(j, AMOS_CT_ORGAN_MASS, 400)
+    j.set(layout="3d-only", radiological=False)
+    turn(j, 30, 6, AMOS_CT_ORGAN_MASS, 420)
     j.screenshot(
-        "mod-abdomen-ct-labels-3d", view="view3d", width=900, height=760, colorbar=False
+        "mod-abdomen-ct-labels-3d", view="view3d", width=900, height=760, colorbar=False,
+        background="transparent",
     )
     run("mod-abdomen-ct", j, MOD)
-
-
-def abdomen_organs_iso():
-    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=(1000, 900))
-    j.set(layer="amos_0004_ct.nii.gz", patch={"scale": SOFT, "showIn3D": False, "visible": False})
-    j.set(
-        layer="amos_0004_seg.nii.gz",
-        patch={
-            "visibleLabels": ABDOMEN_ORGANS_3D,
-            "showIn3D": True,
-            "interpolation": "nearest",
-            "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
-        },
-    )
-    j.set(layout="3d-only", cursor=AMOS_CT_ORGANS)
-    j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
-    j.set(view="view3d", camera="1")
-    aim(j, AMOS_CT_ORGAN_MASS, 430)
-    j.screenshot(
-        "feat-isosurface-organs-abdomen", view="view3d", width=900, height=900, colorbar=False
-    )
-    run("feat-isosurface-organs-abdomen", j, FEAT)
 
 
 # ================================================================================================
@@ -324,11 +399,16 @@ def abdomen_organs_iso():
 
 
 def spine_ct():
-    j = Job(files=[SPINE_CT, SPINE_CT_SEG], window=(1400, 900))
+    j = Job(files=[SPINE_CT, SPINE_CT_SEG], window=GRID)
     j.set(layer="volume-covid19-A-0377_ct.nii.gz", patch={"scale": BONE, "showIn3D": False})
     j.set(
         layer="volume-covid19-A-0377_ct_seg.nii.gz",
-        patch={"labelMode": "fill", "opacity": 0.7, "interpolation": "nearest"},
+        patch={
+            "labelMode": "fill",
+            "opacity": 0.6,
+            "interpolation": "nearest",
+            "labelColors": colors(SPINE_COLORS),
+        },
     )
     j.set(layout="2x2", cursor=SPINE_COLUMN, radiological=False)
     j.set(annotations={"crosshair": True, "colorbar": False, "scaleBar": False})
@@ -336,27 +416,27 @@ def spine_ct():
         j,
         SPINE_CT_C,
         {
-            "axial": (0.48, SPINE_COLUMN),
-            "coronal": (0.48, (1.6, -35.2, -70.0)),
-            "sagittal": (0.34, (1.6, -20.0, -70.0)),
+            "axial": (0.60, (1.6, -10.0, -74.4)),
+            "coronal": (0.60, (1.6, -35.2, -70.0)),
+            "sagittal": (0.45, (1.6, -15.0, -70.0)),
         },
     )
     j.set(
         layer="volume-covid19-A-0377_ct_seg.nii.gz",
-        patch={"showIn3D": True, "iso3d": solid(0.7)},
+        patch={"showIn3D": True, "iso3d": solid(0.6)},
     )
-    j.set(view="view3d", camera="A", distance=460)
-    j.screenshot("hero-spine-ct-2x2", view="grid", width=1400, height=900, crosshair=True, colorbar=False)
+    turn(j, 40, 8, SPINE_COLUMN, 400)
+    j.screenshot("hero-spine-ct-2x2", view="grid", **GRID_OUT, crosshair=True, colorbar=False)
     run("hero-spine-ct", j, HERO)
 
 
 def spine_ct_panes():
-    j = Job(files=[SPINE_CT, SPINE_CT_SEG], window=(760, 900))
+    j = Job(files=[SPINE_CT, SPINE_CT_SEG], window=(380, 450))
     j.set(layer="volume-covid19-A-0377_ct.nii.gz", patch={"scale": BONE, "showIn3D": False})
     j.set(layer="volume-covid19-A-0377_ct_seg.nii.gz", patch={"visible": False})
     j.set(layout="1x3", cursor=SPINE_COLUMN, radiological=False)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": True})
-    j.set(view="sagittal", mm_per_px=0.30, center=pan_sagittal(SPINE_CT_C, (1.6, -25.0, -70.0)))
+    j.set(view="sagittal", mm_per_px=0.38, center=pan_sagittal(SPINE_CT_C, (1.6, -28.0, -70.0)))
     j.screenshot("mod-spine-ct-sagittal", view="sagittal", width=760, height=900, scale_bar=True, colorbar=False)
     j.set(
         layer="volume-covid19-A-0377_ct_seg.nii.gz",
@@ -364,18 +444,22 @@ def spine_ct_panes():
             "visible": True,
             "labelMode": "both",
             "outlineWidthPx": 2,
-            "opacity": 0.75,
+            "opacity": 0.6,
             "interpolation": "nearest",
+            "labelColors": colors(SPINE_COLORS),
         },
     )
     j.screenshot("mod-spine-ct-labels-sagittal", view="sagittal", width=760, height=900, scale_bar=True, colorbar=False)
     j.set(
         layer="volume-covid19-A-0377_ct_seg.nii.gz",
-        patch={"showIn3D": True, "iso3d": solid(0.75)},
+        patch={"showIn3D": True, "iso3d": solid(0.6)},
     )
     j.set(layout="3d-only")
-    j.set(view="view3d", camera="L", distance=470)
-    j.screenshot("mod-spine-ct-labels-3d", view="view3d", width=760, height=900, colorbar=False)
+    turn(j, 55, 10, SPINE_COLUMN, 470)
+    j.screenshot(
+        "mod-spine-ct-labels-3d", view="view3d", width=760, height=900, colorbar=False,
+        background="transparent",
+    )
     run("mod-spine-ct", j, MOD)
 
 
@@ -385,7 +469,7 @@ def spine_ct_panes():
 
 
 def chest_ct():
-    j = Job(files=[CHEST_CT], window=(1400, 900))
+    j = Job(files=[CHEST_CT], window=GRID)
     # The 3D pane is the body surface, not the three slice planes: a plane seen face-on in the 3D
     # pane only repeats the 2D one next to it. -300 HU is the fat/air boundary, so the surface is
     # the skin — `iso3d` on a scalar volume is a level, not a region.
@@ -411,16 +495,14 @@ def chest_ct():
         j,
         CHEST_CT_C,
         {
-            "axial": (0.55, (-36.7, -10.0, 30.0)),
-            "coronal": (0.55, (-36.7, -10.0, 30.0)),
-            "sagittal": (0.40, (-36.7, -10.0, 30.0)),
+            "axial": (0.62, (-36.7, -10.0, 30.0)),
+            "coronal": (0.62, (-36.7, -10.0, 30.0)),
+            "sagittal": (0.52, (-36.7, -10.0, 30.0)),
         },
     )
-    j.set(view="view3d", camera="A", distance=600)
-    j.screenshot("mod-chest-ct-lung-2x2", view="grid", width=1400, height=900, crosshair=True, colorbar=False)
+    turn(j, 30, 10, (-36.7, -10.0, 30.0), 950)
+    j.screenshot("mod-chest-ct-lung-2x2", view="grid", **GRID_OUT, crosshair=True, colorbar=False)
     run("mod-chest-ct-lung", j, MOD)
-
-
 
 
 # ================================================================================================
@@ -428,15 +510,18 @@ def chest_ct():
 # ================================================================================================
 
 
-
-
 def abdomen_mri_labels():
     lo, hi = MR_SCALE["amos"]
-    j = Job(files=[AMOS_MR, AMOS_MR_SEG], window=(1400, 900))
+    j = Job(files=[AMOS_MR, AMOS_MR_SEG], window=GRID)
     j.set(layer="amos_0555_mri.nii.gz", patch={"scale": lin(lo, hi), "showIn3D": False})
     j.set(
         layer="amos_0555_seg.nii.gz",
-        patch={"labelMode": "fill", "opacity": 0.55, "interpolation": "nearest"},
+        patch={
+            "labelMode": "fill",
+            "opacity": 0.5,
+            "interpolation": "nearest",
+            "labelColors": colors(AMOS_COLORS),
+        },
     )
     j.set(layout="2x2", cursor=AMOS_MR_ORGANS, radiological=False)
     j.set(annotations={"crosshair": True, "colorbar": False, "scaleBar": False})
@@ -444,17 +529,14 @@ def abdomen_mri_labels():
         j,
         AMOS_MR_C,
         {
-            "axial": (0.50, AMOS_MR_ORGANS),
-            "coronal": (0.50, AMOS_MR_ORGANS),
-            "sagittal": (0.44, (31.9, 0.0, 80.0)),
+            "axial": (0.65, AMOS_MR_ORGANS),
+            "coronal": (0.65, AMOS_MR_ORGANS),
+            "sagittal": (0.45, (31.9, 0.0, 80.0)),
         },
     )
-    j.set(
-        layer="amos_0555_seg.nii.gz",
-        patch={"showIn3D": True, "iso3d": solid(0.55)},
-    )
-    j.set(view="view3d", camera="A", distance=380)
-    j.screenshot("mod-abdomen-mri-labels-2x2", view="grid", width=1400, height=900, crosshair=True, colorbar=False)
+    j.set(layer="amos_0555_seg.nii.gz", patch={"showIn3D": True, "iso3d": solid(0.5)})
+    turn(j, 30, 8, AMOS_MR_ORGANS, 420)
+    j.screenshot("mod-abdomen-mri-labels-2x2", view="grid", **GRID_OUT, crosshair=True, colorbar=False)
     run("mod-abdomen-mri-labels", j, MOD)
 
 
@@ -465,7 +547,7 @@ def abdomen_mri_labels():
 
 def spine_mri():
     lo, hi = MR_SCALE["s0375"]
-    j = Job(files=[SPINE_MR, SPINE_MR_SEG], window=(760, 880))
+    j = Job(files=[SPINE_MR, SPINE_MR_SEG], window=(380, 440))
     j.set(layer="s0375/mri.nii.gz", patch={"scale": lin(lo, hi), "showIn3D": False})
     j.set(layer="s0375/seg.nii.gz", patch={"visible": False})
     j.set(layout="1x3", cursor=SPINE_MR_COLUMN, radiological=False)
@@ -479,6 +561,7 @@ def spine_mri():
             "labelMode": "fill",
             "opacity": 0.5,
             "interpolation": "nearest",
+            "labelColors": colors(TS_COLORS),
         },
     )
     j.screenshot("mod-spine-mri-labels-sagittal", view="sagittal", width=760, height=900, scale_bar=True, colorbar=False)
@@ -487,12 +570,13 @@ def spine_mri():
 
 # The pelvis shot is the hips, the sacrum and the gluteal/iliopsoas muscles — the whole 26-structure
 # set at once is a ball of colour, so the surfaces are narrowed with `visibleLabels` (which is what
-# `iso3dLabels` reads).
-PELVIS_LABELS = [16, 18, 19, 20, 26, 27, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 48, 49]
+# `iso3dLabels` reads). The gluteal muscles wrap and hide the rest, so of the muscles only iliopsoas
+# stays; muscle is one colour and bone another, so it reads as anatomy.
+PELVIS_LABELS = [16, 18, 19, 20, 26, 27, 28, 29, 36, 37, 38, 39, 48, 49]
 
 
 def pelvis_mri():
-    j = Job(files=[PELVIS_MR, PELVIS_MR_SEG], window=(1000, 900))
+    j = Job(files=[PELVIS_MR, PELVIS_MR_SEG], window=(450, 405))
     j.set(layer="s0132/mri.nii.gz", patch={"visible": False, "showIn3D": False})
     j.set(
         layer="s0132/seg.nii.gz",
@@ -500,29 +584,75 @@ def pelvis_mri():
             "visibleLabels": PELVIS_LABELS,
             "showIn3D": True,
             "interpolation": "nearest",
+            "labelColors": colors(TS_COLORS),
             "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
         },
     )
-    j.set(layout="3d-only", cursor=(-22.5, -50.9, -127.6))
+    j.set(layout="3d-only", cursor=PELVIS_MR_C)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
-    j.set(view="view3d", camera="1", distance=480)
-    j.screenshot("mod-pelvis-mri-labels-3d", view="view3d", width=900, height=810, colorbar=False)
+    turn(j, 30, 12, (-22.5, -50.9, -120.0), 520)
+    j.screenshot(
+        "mod-pelvis-mri-labels-3d", view="view3d", width=900, height=810, colorbar=False,
+        background="transparent",
+    )
     run("mod-pelvis-mri", j, MOD)
 
 
 def wholebody_mri():
     lo, hi = MR_SCALE["s0175"]
-    j = Job(files=[BODY_MR, BODY_MR_SEG], window=(620, 1400))
+    j = Job(files=[BODY_MR, BODY_MR_SEG], window=(310, 700))
     j.set(layer="s0175/mri.nii.gz", patch={"scale": lin(lo, hi), "showIn3D": False})
     j.set(
         layer="s0175/seg.nii.gz",
-        patch={"labelMode": "fill", "opacity": 0.45, "interpolation": "nearest"},
+        patch={
+            "labelMode": "fill",
+            "opacity": 0.45,
+            "interpolation": "nearest",
+            "labelColors": colors(TS_COLORS),
+        },
     )
     j.set(layout="1x3", cursor=(0.0, -15.0, -330.0), radiological=True)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": True})
     j.set(view="coronal", mm_per_px=0.76, center=rad(pan_coronal(BODY_MR_C, (0.0, 0.0, -337.0))))
     j.screenshot("mod-wholebody-mri-coronal", view="coronal", width=620, height=1400, scale_bar=True, colorbar=False)
     run("mod-wholebody-mri", j, MOD)
+
+
+# ================================================================================================
+# 6. TotalSegmentator-MR s0187 — the torso's organs as surfaces, at 1.4 mm in every direction.
+# ================================================================================================
+#
+# The guide's isosurface figure. AMOS22's 5 mm slices terrace every organ; this subject is close to
+# isotropic, so the same marching cubes give organs that look like organs. The skeleton and the
+# vessels are kept as landmarks; the bowel, lungs and muscles are left out because they cover the rest.
+
+TORSO_MR = f"{PUB}/totalsegmentator-mr/s0187/mri.nii.gz"
+TORSO_MR_SEG = f"{PUB}/totalsegmentator-mr/s0187/seg.nii.gz"
+TORSO_LABELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 38, 39]
+TORSO_C = (0.0, 0.0, -20.0)  # between the heart and the hips, read off the label box
+
+
+def abdomen_organs_iso():
+    j = Job(files=[TORSO_MR, TORSO_MR_SEG], window=(450, 450))
+    j.set(layer="s0187/mri.nii.gz", patch={"visible": False, "showIn3D": False})
+    j.set(
+        layer="s0187/seg.nii.gz",
+        patch={
+            "visibleLabels": TORSO_LABELS,
+            "showIn3D": True,
+            "interpolation": "nearest",
+            "labelColors": colors(TS_COLORS),
+            "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
+        },
+    )
+    j.set(layout="3d-only", cursor=TORSO_C)
+    j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
+    turn(j, 30, 12, TORSO_C, 720)
+    j.screenshot(
+        "feat-isosurface-organs-abdomen", view="view3d", width=900, height=900, colorbar=False,
+        background="transparent",
+    )
+    run("feat-isosurface-organs-abdomen", j, FEAT)
 
 
 SHOTS = {

@@ -6,10 +6,11 @@
  * (packages/app/src/renderer/src/assets/samples/), re-encoded to WebP into
  * public/samples/ — see images.mjs; the app keeps the JPEGs it bundles.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encode } from './images.mjs';
+import { writeIfChanged } from './write.mjs';
 
 const WEBSITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = resolve(WEBSITE, '..');
@@ -26,10 +27,16 @@ function mb(n) {
     : `${(n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 
-// Cleared, not merged into: a thumbnail that leaves the catalogue (or an older encode of one)
-// would otherwise sit in public/ for ever and ship with every build.
-rmSync(PUBLIC_OUT, { recursive: true, force: true });
+// Encoded in place and pruned afterwards, never cleared first: this runs on every docs change, and a
+// cleared folder left the Sample data page with broken thumbnails for the seconds the encode took.
 mkdirSync(PUBLIC_OUT, { recursive: true });
+const thumbs = new Set();
+async function thumbnail(key) {
+  const src = join(THUMBS, `${key}.jpg`);
+  const out = join(PUBLIC_OUT, `${key}.webp`);
+  thumbs.add(`${key}.webp`);
+  if (!existsSync(out) || statSync(out).mtimeMs < statSync(src).mtimeMs) await encode(src, out);
+}
 
 const groups = [];
 for (const s of catalog.samples) if (!groups.includes(s.group)) groups.push(s.group);
@@ -52,18 +59,21 @@ files, for scripts or a machine without the app. Each sample keeps the licence o
 `;
 
 for (const group of groups) {
-  out += `## ${group}\n\n<div class="shot-pair">\n`;
+  out += `## ${group}\n\n<div class="shot-pair samples">\n`;
   for (const s of catalog.samples.filter((x) => x.group === group)) {
-    await encode(join(THUMBS, `${s.thumbnail}.jpg`), join(PUBLIC_OUT, `${s.thumbnail}.webp`));
+    await thumbnail(s.thumbnail);
     const total = s.files.reduce((n, f) => n + f.bytes, 0);
     const files = s.files
       .map((f) => `<a href="${f.url}"><code>${f.name}</code></a> (${mb(f.bytes)})`)
       .join(', ');
     out += `  <figure id="${s.id}">
     <img src="/samples/${s.thumbnail}.webp" alt="${s.title}" loading="lazy">
-    <figcaption><strong>${s.title}</strong> — ${s.description}<br>
-    ${mb(total)} · <a href="${s.sourceUrl}">${s.source}</a> · ${s.licence}<br>
-    Files: ${files}</figcaption>
+    <figcaption>
+      <strong>${s.title}</strong>
+      <p>${s.description}</p>
+      <p>${files}${s.files.length > 1 ? `. ${mb(total)} in all.` : ''}</p>
+      <p><a href="${s.sourceUrl}">${s.source}</a>, ${s.licence}</p>
+    </figcaption>
   </figure>
 `;
   }
@@ -72,10 +82,15 @@ for (const group of groups) {
 
 out += `## Where the app puts them
 
-Downloads are cached in \`~/Library/Application Support/Tetravox/sample-data/\` (macOS),
-\`~/.config/Tetravox/sample-data/\` (Linux) or \`%APPDATA%\\Tetravox\\sample-data\\\` (Windows). **Show cache**
-in the dialog opens the folder; **Remove** deletes a sample.
+Downloads are cached in \`~/Library/Application Support/@tetravox/app/sample-data/\` (macOS),
+\`~/.config/@tetravox/app/sample-data/\` (Linux) or \`%APPDATA%\\@tetravox\\app\\sample-data\\\`
+(Windows). **Show cache** in the dialog opens the folder; **Remove** deletes a sample.
 `;
 
-writeFileSync(PAGE, out);
+// A thumbnail that left the catalogue would otherwise ship with every build.
+for (const name of readdirSync(PUBLIC_OUT)) {
+  if (!thumbs.has(name)) rmSync(join(PUBLIC_OUT, name), { force: true });
+}
+
+writeIfChanged(PAGE, out);
 console.log(`sample-data: ${catalog.samples.length} samples → ${PAGE}`);

@@ -1,0 +1,9 @@
+{
+  "scene": { "files": ["${TETRAVOX_TRACT_DATA}/derivatives/ti-toolbox/tract_validation/mrtrix_ref/tracks_ifod2_200k.tck"], "preset": "plain" },
+  "actions": [
+    { "type": "set", "patch": { "colorMode": "direction" } },
+    { "type": "set", "layout": "3d-only", "camera": "L", "distance": 300 },
+    { "type": "orbit", "out": "orbit", "frames": 72, "fps": 12, "format": "mp4",
+      "width": 560, "height": 560 }
+  ]
+}

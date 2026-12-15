@@ -235,6 +235,45 @@ open http://127.0.0.1:5199/test/pages/triangle.html
 `--filter @tetravox/app` is not a typo: `vite` is a devDependency of `packages/app` only and the lockfile is
 frozen, so the engine harness borrows that binary rather than adding an importer edge.
 
+### The website's checks
+
+The site runs the app's engine in the page, so it can break in ways VitePress's dead-link check never
+sees: a style that hides everything with no console error, a picture path without the base that works
+in dev and 404s once published, a large clip downloaded on first view. `website/tests/` checks the
+**built** site, served under the published base by `website/tests/serve.mjs`, which answers like
+GitHub Pages (404 outside the base, `x` → `x.html`, Range requests, the host's MIME types and caching time).
+
+```sh
+pnpm wasm
+TETRAVOX_DOCS_BASE=/tetravox/ pnpm --filter @tetravox/website build   # the generators too, not vitepress alone
+pnpm --filter @tetravox/website check
+```
+
+It is not called `e2e` on purpose: `pnpm e2e` runs every package's `e2e`, and the app's contributors
+should not need a built site. `TETRAVOX_SITE_DIST` points the checks at another build (a scratch copy you
+broke on purpose, say); `TETRAVOX_SITE_PORT` moves the server off 4176.
+
+| File | What it proves |
+|---|---|
+| `pages.spec.ts` | every built page (enumerated from the build, and none of them test output), dark and light: loads with no uncaught error, console error, hydration warning or failed request; a visible, uncovered `h1` and its text; no sideways scroll at 1440, 768 and 390 px; every picture in or near the view decodes, has alt text and a width and height |
+| `layout-shift.spec.ts` | a first visit to every page shifts less than 0.1 at 390 and 1280 px |
+| `links.spec.ts` | neither sidebar links the other audience's pages; every sidebar link is a page; every link inside the site, also one written with the published address, lands on a page and a heading that exist; the forwarders, and old anchors into the contract and the scripting page, land on the section that now holds them |
+| `live.spec.ts` | the home page's live scenes, by numbers read from the drawing buffer: the hero draws a framed brain on the page colour; raising the threshold by keyboard only hides field and the cm² falls; the colour bar is the engine's `sampleColormap` from `lo` to `hi`; every scene draws by mouse and keyboard and leaving the page frees its WebGL contexts; the first click in the atlas and field scenes names what is under it; a click in a slice moves the crosshair there, and the mouse passing over it changes nothing; the linked views draw atlas, field and tracts at one point, with the region, the V/m and the fibre count that `build.py` read there, and a switch neither covers the slices nor moves the page; after a drag that outruns the worker the fibres drawn are those where it ended; every slice carries its NEU/RAD mark |
+| `fallbacks.spec.ts` | without WebGL2 the posters and text stay, the linked views say why, and their switch still changes the picture; with reduced motion nothing moves and the clip is never asked to play; without JavaScript the text, links and downloads are in the HTML; every root-relative `src`, `href` and `poster` in the HTML is under the base and names a built file |
+| `phone.spec.ts` | at 390 x 844 with touch: the scene waits for its button, whose MB figure is within 10 % of the bytes the server then sends; a first tap names a region; a finger scroll that starts on the scene moves the page and not the answer; the slider over the still picture starts the scene at its value, and the linked views start in the layer chosen over theirs, at the cost their button says; the answer and the "Turn the model" button do not overlap |
+| `downloads.spec.ts` | the download button keeps the Releases page when GitHub's API refuses (403) or cannot be reached |
+| `weight.spec.ts` | first view, counted by the server so workers count too: nothing beyond Chromium's lazy-loading reach is fetched, no clip; the home page under 4.0 MB with its scene running (3.55 MB measured) and under 1.0 MB, without the engine, where the scene waits for a press (0.75 MB); a guide page under 1.6 MB without the engine (0.86 to 1.40 MB); all measured 2026-12-15. A layer of the linked views is fetched when its button is pressed, once |
+| `private.spec.ts` | no home-folder path, account name or machine name in the built HTML, JS, CSS or JSON |
+
+Two legs, both headless: `software` forces SwiftShader (what CI has) and runs everything; `gpu` runs
+`live`, `phone`, `fallbacks` and `weight` on this machine's graphics card and fails if it lands on a software
+renderer. Like the engine's `chromium-angle` it is not registered on Linux (`TETRAVOX_ANGLE_LEG=1` turns
+it on). On a software renderer a scene waits for its "Turn it in 3D" button, so CI checks that path and
+only the `gpu` leg sees a scene start by itself, and the entrance that reduced motion must stop. Nothing
+waits on a frame rate: a reading is taken when two in a row agree. Measured on an M2 Max, 2026-12-15: 1 min 50 s for
+`software`, 13 s for `gpu`, 1 min 40 s together. CI runs it in `.github/workflows/deploy-docs.yml` between the build and the upload, so a site that
+fails it is never published; the Playwright report is uploaded when it fails.
+
 ## 2. Headless Chromium, SwiftShader, and the two renderer legs
 
 §11 requires goldens to be captured under headless Chromium/SwiftShader with `@playwright/test` pinned to an
@@ -414,8 +453,9 @@ Two different things, and they never share a directory:
   directory**, and do not point a spec at `docs/`.
 * **Documentation** — the committed capture set, `docs/screenshots/2026-08-29/`
   (catalogued by its `manifest.json`). Its engine stills come from `--job` capture
-  jobs; the UI states a job cannot reach come from `e2e/ui-tour-gallery.spec.ts`. The motion clips
-  are in `docs/media/`; see `docs/AUTOMATION.md` §5 for the showcase generator.
+  jobs, and so do its clips (`motion/`); the UI states a job cannot reach come from
+  `e2e/ui-tour-gallery.spec.ts`. The showcase clip is in `docs/media/`; see `docs/AUTOMATION.md` §5
+  for its generator.
 
 `e2e/catalogue.spec.ts` is the one deliberate exception: it *is* the report it writes, into
 `docs/reports/2026-08-28-visualization-scenarios/`, which `scripts/build-plates-report.py` then
@@ -460,6 +500,17 @@ publication figures. Use color bars only for scalar fields. Include overview/det
 matters. Inspect orientation and clipping after the analytic checks; a screenshot alone is not proof.
 Build the website with dead-link checking after changing gallery references. Historical gallery plates
 may show older controls; regenerate affected plates when they are used to document current UI.
+
+The scripts that write the jobs and render them are beside them, in `docs/screenshots/2026-08-29/jobs/`,
+and each names the data it needs: `build_brain.py` (`brain/`, `hero/`, `features/`), `build_home.py` (the
+home page's scan-to-field series), `build_modalities.py` (the other body regions) and `build_motion.py`
+(the clips); `shotlib.py` holds the shared look. After a re-shoot `lint_plates.py` measures framing,
+margins, centring and burnt-out white in the brain plates, and `optimize_pngs.sh` shrinks what changed
+without altering a pixel.
+
+The home page's live scenes have two scripts of their own in `website/scripts/demo/`: `build.py` makes the
+files they load, and `posters.mjs` draws the still pictures that stand in for them. Run the second after
+changing a scene's look, camera or data.
 
 ### Public gallery dataset provenance
 

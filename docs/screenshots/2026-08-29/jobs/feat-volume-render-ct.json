@@ -16,9 +16,9 @@
       "type": "set",
       "layout": "1+3",
       "cursor": [
-        6,
+        2,
         -10,
-        10
+        18
       ]
     },
     {
@@ -42,8 +42,36 @@
             "hi": 1000,
             "max": 0.2
           }
-        }
+        },
+        "showColorbar": false
       }
+    },
+    {
+      "type": "set",
+      "view": "axial",
+      "mmPerPx": 0.42,
+      "center": [
+        2,
+        -12
+      ]
+    },
+    {
+      "type": "set",
+      "view": "coronal",
+      "mmPerPx": 0.42,
+      "center": [
+        2,
+        0
+      ]
+    },
+    {
+      "type": "set",
+      "view": "sagittal",
+      "mmPerPx": 0.42,
+      "center": [
+        12,
+        0
+      ]
     },
     {
       "type": "set",

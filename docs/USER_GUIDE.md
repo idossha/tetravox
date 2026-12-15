@@ -7,213 +7,309 @@ nav_order: 3
 
 # Tetravox — user guide
 
-A viewer for voxel volumes (MRI, CT, label maps), finite-element and surface meshes, and tractograms, with a
-3D view and sagittal / axial / coronal slices that all follow one crosshair. It is built for the brain: head
-models, atlases, cortical surfaces, tractography and simulated stimulation fields. Other body regions are
-covered in [Beyond the brain]({{ site.baseurl }}/guide/beyond-the-brain.html). To install the app see the
-website's [Install](https://idossha.github.io/tetravox/install) and [Get
-started](https://idossha.github.io/tetravox/get-started) pages.
+Tetravox shows MRI and CT scans, label maps and atlases, head meshes, cortical surfaces, tractograms and
+simulated stimulation fields together: three slices and a 3D view, all following one crosshair. This guide
+is organised by task. To install the app see [Install](https://idossha.github.io/tetravox/install); for a
+first walk-through on sample data see [First steps](https://idossha.github.io/tetravox/get-started); to
+find which of your own files to open see [Start from what you have](https://idossha.github.io/tetravox/your-data).
+Other body regions are covered in [Beyond the brain]({{ site.baseurl }}/guide/beyond-the-brain.html).
 
-Reading a scan: [Compare]({{ site.baseurl }}/guide/compare.html) shows two scans, or one scan in two windows,
-side by side; a volume's [editor]({{ site.baseurl }}/guide/volume-layers.html) has the CT window presets, slab
-MIP and the 3D volume render; [Measurements & annotations]({{ site.baseurl }}/guide/measurements.html) covers
-distances, arrows with labels, the pen and the lasso.
-
-![The 2×2 layout: three linked T1 slices and the 3D pane](screenshots/2026-08-29/brain/brain-t1-2x2.png)
+![The 2×2 layout: three linked T1 slices and the head's surface in 3D](screenshots/2026-08-29/brain/brain-t1-2x2.png)
 
 ## Opening data & formats
 
-Drag files onto the window, press **⌘O / Ctrl+O** (File ▸ Open…), or name them on the command line
-(`Tetravox T1.nii.gz ernie.msh`). Opening data **adds** to what is on screen; opening a scene **replaces** it.
+This page says how to open files, which formats Tetravox reads, and which files beside them it picks up on
+its own.
 
-**No data to hand?** File ▸ **Sample Data…** lists public datasets — a SimNIBS head with tissues, pial
-surfaces, an EEG net and a TI field, plus scans of other body regions — each with its source and licence. One click downloads it (once, into the app's cache) and opens a ready-made scene,
-replacing what is on screen. File ▸ Save Scene As… keeps your changes to it.
+**To open files**, do any of these:
+
+- drag them onto the window;
+- choose **File ▸ Open…** (**⌘O** / **Ctrl+O**);
+- name them on the command line: `Tetravox T1.nii.gz ernie.msh`.
+
+Opening data **adds** it to what is on screen, so open the scan first and the rest lands on top of it.
+Opening a scene, or a sample, **replaces** what is on screen.
+
+**No data to hand?** **File ▸ Sample Data…** lists public datasets: a SimNIBS head with tissues, pial
+surfaces, an EEG net and a TI field, plus scans of other body regions, each with its source and licence. The
+first click on **Download & open** downloads one into the app's cache; after that the button reads **Open**.
+A sample opens as a ready-made scene; **File ▸ Save Scene As…** keeps your changes to it.
+
+### Formats
 
 | Kind | Formats |
 |---|---|
 | Volumes | NIfTI-1/2 (`.nii`, `.nii.gz`, including 4D), FreeSurfer `.mgh` / `.mgz`, NRRD (`.nrrd`), MetaImage (`.mha`) |
-| Meshes | Gmsh `.msh` (v2.2, v4.1), VTK (`.vtk`, `.vtu`, `.vtp`), MEDIT `.mesh`, STL, PLY, OBJ, OFF |
-| Surfaces | GIfTI (`.gii`, `.func.gii`, `.shape.gii`, `.label.gii`), FreeSurfer surfaces, `curv`, `.annot` |
-| Points | Gmsh parsed views (`.geo` / `.pos` — SimNIBS electrode nets), CSV positions |
-| Tractograms | `.trx`, `.tck`, `.trk` — see [Tractograms]({{ site.baseurl }}/guide/tractograms.html) |
+| Meshes and surfaces | Gmsh `.msh` (v2.2, v4.1), VTK (`.vtk`, `.vtu`, `.vtp`), MEDIT `.mesh`, GIfTI `.gii`, FreeSurfer surfaces (`lh.pial`, `lh.white`, …), STL, PLY, OBJ, OFF |
+| Data for an open surface | FreeSurfer `.annot`, `curv`, `sulc`, `thickness`, `area`, `volume`; GIfTI `.func.gii`, `.shape.gii`, `.label.gii` |
+| Points | Gmsh parsed views (`.geo` / `.pos`), such as SimNIBS electrode nets |
+| Tractograms | `.trx`, `.tck`, `.trk` (also gzipped); MRtrix `.tsf` attaches to an open tractogram. See [Tractograms]({{ site.baseurl }}/guide/tractograms.html) |
+| Scenes | `*.tetravox.json`. See [Scenes]({{ site.baseurl }}/guide/scenes.html) |
 
-NRRD and MetaImage must carry their data in the same file (a detached `.nhdr` / `.mhd` is reported, not read).
-DICOM is not read: convert with `dcm2niix` first.
+### Files picked up beside your data
 
-Sidecars beside a file are picked up automatically:
-
-| Sidecar | Gives you |
+| Beside the file | Gives you |
 |---|---|
 | `<mesh>.msh.opt` | tissue names (WM, GM, CSF …), their colours, and the field range to open at |
-| `<volume>_LUT.txt` | region names and colours for an atlas or a tissue map |
+| `<volume>_LUT.txt` (or `<volume>.txt`) | region names and colours for an atlas or a tissue map |
 
-Without a `.msh.opt`, a mesh with no named tissues (SimNIBS's `ernie.msh`, for one) lists `tag 1`, `tag 2`, …
-in a fallback palette.
+### Good to know
+
+- **Data for a surface needs its surface open first.** A `.annot`, a morph file or a `.func.gii` opened on
+  its own is refused with "open the surface it belongs to first". It attaches to the open surface of the same
+  hemisphere (`lh.` or `rh.` in the name).
+- **FreeSurfer surface files have no extension.** Drag them onto the window, or choose **All files** in the
+  Open dialog.
+- **A mesh without a `.msh.opt`** lists its tissues as `tag 1`, `tag 2`, … in a fallback palette.
+- **NRRD and MetaImage** must carry their data in the same file; a detached `.nhdr` / `.mhd` is reported,
+  not read.
+- **DICOM is not read.** Convert the series to NIfTI with `dcm2niix` first.
+- **A CSV of point positions is not read as points.** Use the Gmsh `.geo` / `.pos` view of the same net.
+  Electrode tables (`.tsv`, `.csv`, `.fcsv`) are opened by the [sEEG contacts]({{ site.baseurl }}/guide/seeg-contacts.html)
+  extension when it is installed.
 
 ## The panes
 
-**The crosshair is one point in space** and every pane shows it. Move it and all the panes follow.
+This page covers moving through your data: the crosshair, the layouts, zoom and pan, and the info panel's
+account of what is under the pointer.
 
-| | |
+![The window: the toolbar above, the layers on the left, the panes in the middle, the info panel on the right and the status bar below](screenshots/2026-08-29/ui/ui-window-areas.png)
+
+**The crosshair is one point in space, and every pane shows it.** Click in any slice and the other slices
+re-cut through that point.
+
+### Move around
+
+| In a 2D pane | Does |
 |---|---|
-| **Left-click / drag** in a 2D pane | move the crosshair. It never pans the image |
-| **Wheel** | step one slice |
-| **⌘/Ctrl + wheel**, or a trackpad pinch | zoom about the pointer |
+| **Left-click** or **drag** | move the crosshair; left-drag never pans |
+| **Wheel**, or `PgUp` / `PgDn` | step one slice |
+| **Arrow keys** | nudge the crosshair within the slice |
+| **⌘/Ctrl + wheel**, a trackpad pinch, or `+` / `-` | zoom about the pointer |
 | **Middle-drag**, **Space + drag**, or a two-finger trackpad drag | pan |
-| **Right-drag** | window / level on the active layer |
-| **Shift + drag** | the active layer's opacity |
-| **Arrows** | nudge the crosshair in the plane · **PgUp / PgDn** step slices |
+| **Right-drag** | contrast of the active layer: sideways for width, up and down for level |
+| **Shift + drag** | opacity of the active layer |
+| **Alt + double-click** | reset that pane |
 
-In the **3D pane** left-drag orbits, right-drag pans and the wheel dollies. A **click** (without dragging)
-puts the crosshair on what you clicked — a surface, a volume render, a slice plane or a streamline — and every
-slice pane re-cuts through it, panning if the point would be out of view. A click on empty space does nothing.
-The 3D pane draws the crosshair as two amber lines on top, so you can find it inside a surface.
+| In the 3D pane | Does |
+|---|---|
+| **Left-drag** | orbit |
+| **Right-drag** (or middle-drag) | pan |
+| **Wheel** | move closer or further |
+| **Click** | put the crosshair on what you clicked: a surface, a volume render, a slice plane or a streamline |
+
+A click in 3D re-cuts every slice through the point, panning a slice if the point is out of its view. A
+click on empty space does nothing. The 3D pane draws the crosshair as two amber lines on top, so you can
+find it inside a surface.
+
+### Layouts and the toolbar
 
 | Control | Does |
 |---|---|
-| Toolbar layout, or `x` | **2×2**, **1+3**, **3D**, **Compare**, or one slice pane |
-| `r` / `Home` | reset the active view / reset every pane and send the crosshair to world origin |
-| `c` | hide or show the crosshair |
-| `o` | orthographic or perspective in the 3D pane |
-| **RAD** / **NEU** toggle | radiological or neurological convention; the badge is always shown on each 2D pane |
-| **Scale** | a millimetre scale bar |
-| **Cube** | an orientation cube in the 3D pane; click a face, or press `1`–`6` for A/P/L/R/S/I |
+| **2×2**, **1+3**, **3D**, **Compare** | the layouts; `x` cycles 2×2, 1+3 and 3D. See [Compare]({{ site.baseurl }}/guide/compare.html) |
+| **Sagittal**, **Coronal**, **Axial** | one slice pane filling the grid |
+| **NEU** / **RAD** | neurological or radiological convention; the badge is always shown on each 2D pane |
+| **Reset** (or `Home`) | refit every pane and send the crosshair to world (0, 0, 0); layers are untouched |
+| **Crosshair** (or `c`) | hide or show the crosshair |
+| **Bars** | colour bars on or off |
+| **Scale** | a millimetre scale bar in each 2D pane |
+| **Cube** | an orientation cube in the 3D pane; click a face for that view |
+
+`r` refits the active pane; `o` switches the 3D pane between perspective and orthographic; keys `1` to `6`
+show the head from the front, back, left, right, above and below.
 
 Each 2D pane shows orientation letters on all four edges and a corner block (view, slice index, world RAS).
 Zoom is per pane. The background is black in both themes, as on a reading workstation.
 
+### What is under the pointer
+
+![The coordinate bar: the crosshair in World RAS, with its tkr-RAS position for each open volume](screenshots/2026-08-29/features/feat-coordinates.png)
+
+The **info panel** is the column on the right (`⌃]` hides and shows it; with an extension open, the
+**Inspect** button in the toolbar brings it back). It starts with the coordinate bar (see
+[Coordinates]({{ site.baseurl }}/guide/coordinates.html)). Below that are two blocks: **Cursor** (the last click) and **Mouse** (live). Each names its
+layer and gives the voxel index and value, the region name, or the element id, tissue tag and every field
+value at that point; a surface adds its vertex. The **Header** block below shows the file header of the
+active layer.
+
 ### Unlinking a pane
 
-To hold one slice still while you move through the others — the CT slice that shows a contact, say, while you
-hunt for it in the MRI — unlink that pane: click the chain-link button in its top-left corner (in Compare,
-beside the orientation picker), or press `k` for the active pane. Its button turns amber and reads
-**Unlinked**; clicks, the wheel, the arrows and a typed coordinate in that pane move only it, and moving the
-crosshair elsewhere leaves it alone. Click again or press `k` to relink (it snaps back to the shared
-crosshair); `Shift+K` relinks every pane. The 3D pane always shows the shared crosshair. The link state is
-saved with the scene.
+To hold one slice still while you move through the others (the CT slice that shows a contact, say, while
+you hunt for it in the MRI):
 
-![Coordinate read-out in four spaces at once](screenshots/2026-08-29/features/feat-coordinates.png)
+1. Click the chain-link button in the pane's top-left corner (in Compare, beside the orientation picker), or
+   press `k` with the pane active.
+2. The button turns amber and reads **Unlinked**. Clicks, the wheel, the arrows and a typed coordinate in
+   that pane move only it, and moving the crosshair elsewhere leaves it alone.
+3. Click again or press `k` to relink; it snaps back to the shared crosshair. `Shift+K` relinks every pane.
 
-The **info panel** near the coordinate bar has two blocks: `Cursor` (the last click) and `Mouse` (live). Each
-names its layer and gives the voxel index and value, the region name, or the element id, tissue tag and every
-field value at that point.
+The 3D pane always shows the shared crosshair. The link state is saved with the scene.
 
 ## Compare
 
-**Compare** (toolbar) puts two slice panes side by side, each with its own orientation, layers and look: a
-sagittal CT beside a coronal MRI, or the same CT in a brain window and a bone window.
+Compare puts two slice panes side by side, each with its own orientation, layers and look: one slice under
+two stimulation montages, a scan beside its segmentation, or the same CT in a brain window and a bone window.
 
-![The same head CT in the Brain and Bone looks](screenshots/2026-08-29/features/feat-compare-ct-looks.png)
+![One slice under two temporal-interference montages, on one colour scale (0.04 to 0.16 V/m, hidden below 0.07). At the crosshair, in the left thalamus, the insula montage gives 0.05 V/m and the thalamus montage 0.13 V/m.](screenshots/2026-08-29/features/feat-compare-montages.png)
 
-**Putting a layer in a pane.** The strip above the panes holds a picture of every open layer. Drag a picture
-onto a pane to show that layer there **instead of** what it showed; hold **Shift** while dropping to **add**
-it on top (electrodes over a CT, say) — an added scan gets an opacity slider in the pane's header. From the
-keyboard, focus a picture (Tab) and press **1** / **2**, or **Shift+1** / **Shift+2** to add. A layer you open
-later stays out of both panes until you put it there.
+### Put a layer in a pane
 
-**Which pane is which.** Pane **1** is left, **2** right. The active pane has a thicker outline and a filled
-number, and each picture in the strip shows the numbers of the panes that use it. Pick a pane's orientation in
-its header. Zoom and pan are per pane; the crosshair is shared unless you
-[unlink]({{ site.baseurl }}/guide/panes.html#unlinking-a-pane) a pane.
+1. Press **Compare** in the toolbar. A strip above the panes shows a picture of every open layer.
+2. Drag a picture onto a pane. That pane now shows that layer **instead of** what it showed.
+3. To **add** a layer on top (a field over the T1, say), hold **Shift** while you drop. An added scan gets
+   an opacity slider in the pane's header.
+4. Pick each pane's orientation in its header.
 
-**Looks.** Hover a scan's picture, or click its **Looks ▾** (Enter), to see its ready-made looks:
+From the keyboard: focus a picture with Tab and press **1** or **2** (or **Shift+1** / **Shift+2** to add).
+
+### Show a scan in a ready-made look
+
+Hover a scan's picture, or click its **Looks ▾** (Enter), to see its looks:
 
 | Row | Looks |
 |---|---|
-| **CT windows** | **Brain**, **Soft tissue**, **Bone**, and **Bone MIP** — the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines |
-| **Auto windows** | **Contrast** (the upper half of the intensities) and **Hot spots** (the brightest 5 % in colour) |
+| **CT windows** | **Brain**, **Soft tissue**, **Bone**, and **Bone MIP**: the bone window with the brightest voxel over 6 mm, so electrode shafts read as lines |
+| **Auto windows** | **Contrast** (the upper half of the intensities) and **Hot spots** (the brightest 5% in colour) |
 
-Drag a look onto a pane (or focus it and press **1** / **2**) to show the scan in that look **in that pane
-only**; the layer and the other pane are unchanged. `Esc` closes the looks.
+Drag a look onto a pane (or focus it and press **1** / **2**). The scan takes that look **in that pane
+only**; the layer itself and the other pane are unchanged. `Esc` closes the looks.
 
-Each pane also has a numbered **Look** menu in its top-right corner. In Compare, **1**–**6** pick from the
-active pane's menu and **0** returns to the scan's own look; so does the **×** in the pane header. Right-drag
-in a pane fine-tunes that pane's look only. A scene saved in Compare reopens in Compare, with each pane's
-layers and looks.
+Each pane also has a numbered **Look** menu in its top-right corner. With Compare on, keys `1` to `6` pick
+from the active pane's menu, and `0` (or the **×** in the pane header) returns to the scan's own look.
+Right-drag in a pane fine-tunes that pane's look only.
+
+### Good to know
+
+- To compare two fields, give both layers the same **Low** and **High**
+  ([Fix the contrast]({{ site.baseurl }}/guide/volume-layers.html#fix-the-contrast)). A colour then means the same
+  value in both panes.
+- Pane **1** is left, **2** right. The active pane has a thicker outline and a filled number, and each
+  picture in the strip shows the numbers of the panes that use it.
+- A layer you open later stays out of both panes until you put it there.
+- Zoom and pan are per pane; the crosshair is shared unless you
+  [unlink]({{ site.baseurl }}/guide/panes.html#unlinking-a-pane) a pane.
+- A scene saved in Compare reopens in Compare, with each pane's layers and looks.
 
 ## Volume layers
 
-One row per volume layer, bottom to top, each with an eye, an opacity slider and a triangle that opens its
-editor. **Settings ▸ Appearance ▸ Show one layer at a time** keeps only one editor open. The active layer has
-an accent border and is what right-drag, `Shift+drag` and the keys act on: `[` / `]` change the active layer,
-`v` toggles its visibility, `Ctrl+↑/↓` reorders it.
+This page covers how a scan or a label map looks: contrast and colour, slabs, thresholds, and the surface
+and volume render it can add to the 3D pane.
 
-A scan's editor has a **2D** part (how it looks in the slice panes) and a **3D** part (what it adds to the 3D
-pane). Rarely needed settings sit behind each part's **Advanced**.
+![A left-insula TI field in V/m, shown above 0.065 V/m: over the T1 in the three slices, cut through the hot spot, and on the left cortical surface in 3D, seen from the front left](screenshots/2026-08-29/hero/hero-field-on-mesh.png)
 
-### The 2D part — window, presets and slab
+### The layer list
 
-**Colormap**, the **histogram** with draggable window and threshold handles, and a **Presets** menu:
+The left panel has one row per layer, bottom to top, each with an eye, an opacity slider, buttons to move
+it up or down or close it, and a triangle that opens its editor. Click a row to make that layer **active**:
+right-drag, `Shift+drag` and the layer keys act on it.
 
-| Group | Presets |
+| Key | Does |
 |---|---|
-| **CT (HU)** | **Brain** (W 80 L 40), **Subdural** (W 200 L 75), **Stroke** (W 40 L 40), **Soft tissue** (W 400 L 40), **Bone** (W 2800 L 600) |
-| **Percentiles** | **1–99%**, **50–99.9%**, **95–99.9%** — from the volume's own distribution |
+| `[` / `]` | make the previous / next layer active |
+| `v` | hide or show the active layer |
+| `Ctrl+↑` / `Ctrl+↓` (or `⌘↑` / `⌘↓`) | move the active layer up or down |
+| `,` / `.` | step through the frames of a 4D volume |
 
-Nothing is applied on its own when a file opens. The window reads `W <width> L <level>`; you can also type
-**Low** and **High**.
+**Settings ▸ Appearance ▸ Show one layer at a time** keeps only one editor open.
+
+A scan's editor has a **2D** part (how it looks in the slice panes) and a **3D** part (what it adds to the
+3D pane). Rarely needed settings sit behind each part's **Advanced**.
+
+### Fix the contrast
+
+- **Right-drag** in a slice pane, or
+- choose from **Presets…** above the histogram, or
+- drag the window handles on the histogram, or type **Low** and **High**.
+
+| Presets | |
+|---|---|
+| **Percentiles** | **1–99%**, **50–99.9%**, **95–99.9%**, from the volume's own distribution |
+| **CT (HU)** | **Brain** (W 80 L 40), **Subdural** (W 200 L 75), **Stroke** (W 40 L 40), **Soft tissue** (W 400 L 40), **Bone** (W 2800 L 600) |
+
+The window reads `W <width> L <level>`. Nothing is applied on its own when a file opens. **Colormap** is
+above the histogram.
+
+### Show only part of the range
+
+**Threshold** hides values outside a range. Type **Low** and **High** as values or, with the units menu set
+to **Percentiles (%)**, as percentiles: `95` in **Low** keeps the strongest 5% of all voxels.
+
+Percentiles count every voxel of the volume, the empty background included, so on a field that fills only
+the brain they sit lower than you might expect. They are exact at 0.1, 1, 2, 5, 50, 95, 98, 99 and 99.9;
+any other number is estimated between its two neighbours, so `90` does not keep exactly the top tenth.
+
+A **simulated field** (tES `TI_max`, a tDCS or tACS magnitude, a TMS E-field) is an ordinary volume layer
+with a colour bar: threshold it this way and pick an even colormap such as **inferno**.
+
+### Look through a slab
 
 **Thickness** turns the slice into a slab, centred on the slice, in every slice pane:
 
 | | Use it for |
 |---|---|
 | **Off** | the plain slice |
-| **MIP** | the brightest voxel through the slab — vessels, contrast, electrode shafts crossing the plane |
-| **MinIP** | the darkest voxel — airways, dark veins |
-| **Mean** | the average — quieter noise |
+| **MIP** | the brightest voxel through the slab: vessels, contrast, electrode shafts crossing the plane |
+| **MinIP** | the darkest voxel: airways, dark veins |
+| **Mean** | the average: quieter noise |
 
-Set the thickness in millimetres (one voxel up to the maximum the field shows). The info panel still reads the
-single voxel under the crosshair and notes that a slab is on.
+Set the thickness in millimetres, from one voxel up to the maximum the field shows. The info panel still
+reads the single voxel under the crosshair and notes that a slab is on.
 
-Under **Advanced**: **Clear background** hides every voxel at or below a value, so the padding around a scan
-drops away (on by default when a volume has a padded background; raise it to hide low noise too). **Sampling**
-is **Smooth** or **Voxels** (hard edges). **Threshold** hides values outside a range.
+### 2D Advanced
 
-A **simulated field** — tES (`TI_max`, a tDCS or tACS magnitude) or a TMS E-field — is an ordinary volume
-layer on a `hot` scale, thresholded from its own percentiles, with a colour bar.
+- **Clear background** hides every voxel at or below a value, so the padding around a scan drops away. It
+  is on by default when a volume has a padded background; raise it to hide low noise too.
+- **Sampling** is **Smooth** or **Voxels** (hard edges).
 
-![A field thresholded over a T1, and on the grey-matter mesh](screenshots/2026-08-29/hero/hero-field-on-mesh.png)
+A label volume gets **Labels** (**Fill**, **Outline** or **Both**) and an outline width instead of a window;
+see [Atlases & regions]({{ site.baseurl }}/guide/atlases-regions.html). A 4D volume gets a frame stepper.
 
-A label volume gets **Labels** — **Fill**, **Outline** or **Both** — and an outline width instead of a window;
-see [Atlases & regions]({{ site.baseurl }}/guide/atlases-regions.html). A 4D volume gets a frame stepper; `,`
-/ `.` step it too.
+### Add a surface or a volume render in 3D
 
-### The 3D part — slice planes, surface and volume render
-
-Three switches, each with its settings underneath while it is on.
+The **3D** part has three switches, each with its settings underneath while it is on.
 
 **Slice planes** shows the three slice planes through the crosshair in the 3D pane.
 
-**Surface** builds a solid surface at one **Level** of the scan, with its own **Colour** and **Opacity**. It
-starts at the outer boundary — skin against air on a head MRI or CT. Move **Level** for another boundary: on a
-CT, bone from about 300 HU, metal from about 2000 HU. A level that would be too detailed to draw is built
-coarser, and a line under the controls says **Simplified 2×** (or 3×, …); if it cannot be built at all, **Use
-suggested level** goes back to the boundary. A label volume gives one surface per visible region in its own
-colour. Click the surface to bring the slices there. For a surface of a field on a mesh, see
-[Isosurfaces]({{ site.baseurl }}/guide/isosurfaces.html).
+**Surface** builds a solid surface at one **Level** of the scan, with its own **Colour** and **Opacity**:
 
-**Volume render** draws the scan itself in the 3D pane, with its own window, so the slices can stay on a brain
-window while the 3D pane shows the skull.
+- It starts at the outer boundary: skin against air on a head MRI or CT.
+- Move **Level** for another boundary: on a CT, bone from about 300 HU, metal from about 2000 HU.
+- A label volume gives one surface per visible region, in its own colour.
+- Click the surface to bring the slices there.
 
-| Setting | What it does |
+**Volume render** draws the scan itself in the 3D pane, with its own window, so the slices can stay on a
+brain window while the 3D pane shows the skull.
+
+| Setting | Does |
 |---|---|
-| **Mode** | **MIP** shows the brightest voxel along each line of sight — vessels, bone, contrast, metal. **Translucent** builds the volume up like fog |
-| **Look** | **Bone (CT)**, **Skin (CT)** or **Metal (CT)** for a CT, **Auto** for anything else. **Slice window** colours it through the slices' window |
+| **Mode** | **MIP** shows the brightest voxel along each line of sight (vessels, bone, contrast, metal). **Translucent** builds the volume up like fog |
+| **Look** | **Bone (CT)**, **Skin (CT)**, **Metal (CT)** or **Auto**; **Slice window** colours it through the slices' window |
 | **Density** | Translucent only: how opaque one millimetre of the densest material is |
 
-The exact **Range** and **Ramp** are under **Advanced**. **Click the render to move the crosshair there** (in
-MIP to the brightest point, in Translucent to where it turns solid). A MIP render hides the scan's own
-Surface; **Show both** switches the render to Translucent so the surface shows inside it. Label volumes have
-no volume render.
+The exact **Range** and **Ramp** are under **Advanced**. **Click the render to move the crosshair there**:
+in MIP to the brightest point, in Translucent to where it turns solid.
 
 ![A head CT rendered Translucent in the Bone look](screenshots/2026-08-29/features/feat-volume-render-ct.png)
 
+### Isosurfaces
+
+![Fifteen deep regions of the atlas, each its own surface in its atlas colour, inside a faint cortex](screenshots/2026-08-29/features/feat-labels-iso-deep.png)
+
+To get a surface from a scan, use the **Surface** switch above: it is the volume's isosurface. A label volume
+gives one surface per visible region in its own colour, so solo a region in the region panel to get just
+that structure.
+
+A scene or a script can also carry a separate **isosurface layer** (of a volume, or of a scalar field on a
+mesh, where the surface is exact rather than resampled). Its editor has **Source**, the **Iso level** slider
+ranged to that source's data, **Colour** and opacity, smooth or flat **Shading**, and whether back faces are
+drawn. The app has no button to create one; it arrives with the scene that holds it.
+
 ### Diffusion tensors
 
-Open the T1 and the tensor NIfTI (six components, e.g. SimNIBS `DTI_coregT1_tensor.nii.gz` or FSL
-`dtifit --save_tensor`). In the tensor layer's properties choose **Display ▸ Tensor · FSL / SimNIBS**; NIfTI
-symmetric-matrix files use the other component-order option.
+1. Open the T1 and the tensor NIfTI (six components, such as SimNIBS `DTI_coregT1_tensor.nii.gz` or FSL
+   `dtifit --save_tensor`).
+2. In the tensor layer's editor choose **Display ▸ Tensor · FSL / SimNIBS**. NIfTI symmetric-matrix files use
+   the other component-order option.
 
 Ellipsoids appear on the slices, coloured by principal direction: red left/right, green anterior/posterior,
 blue superior/inferior. Zoom in to see their shapes; lengths show relative eigenvalues, not absolute
@@ -226,18 +322,29 @@ diffusivity.
 | **Axes** | the frame the producer stored components in: FSL (default for FSL data), voxel axes or world RAS |
 | **Show tensor slices in 3D** | the same glyph slices in the 3D pane |
 
-A sheared voxel-axis affine needs resampling first. **Display ▸ Scalar frames** goes back to the individual
-components. Tensor settings are saved with the scene.
+**Display ▸ Scalar frames** goes back to the individual components. Tensor settings are saved with the scene.
+
+### Good to know
+
+- A surface level too detailed to draw is built coarser, and a line under the controls says
+  **Simplified 2×** (or 3×, …). If it cannot be built at all, **Use suggested level** goes back to the
+  boundary.
+- A MIP render hides the scan's own surface; **Show both** switches the render to Translucent so the surface
+  shows inside it.
+- Label volumes have no volume render.
+- A sheared voxel-axis tensor affine needs resampling first.
+- For a surface of a field on a mesh, use the mesh's [Isolation]({{ site.baseurl }}/guide/meshes.html) with a
+  field range.
 
 ## Atlases & regions
 
-A label volume (an atlas such as FreeSurfer's aseg, or a tissue segmentation) loads like any other volume and reads names and colours from a `<volume>_LUT.txt` beside it. Its editor draws it as **fill**,
-**outline**, or both.
+This page shows how to put an atlas or a tissue map over a scan, find a structure in it and show only the
+regions you want.
 
 <div class="shot-pair">
   <figure>
-    <img src="screenshots/2026-08-29/brain/brain-t1-thalamus.png" alt="Two atlas regions soloed on the T1, and as a surface in 3D" loading="lazy">
-    <figcaption>Two atlas regions soloed on the T1</figcaption>
+    <img src="screenshots/2026-08-29/brain/brain-t1-thalamus.png" alt="Left and right thalamus soloed from the atlas: filled on the T1 slices, and as surfaces inside a faint cortex in 3D" loading="lazy">
+    <figcaption>Left and right thalamus soloed, in the slices and in 3D</figcaption>
   </figure>
   <figure>
     <img src="screenshots/2026-08-29/ui/ui-region-panel.png" alt="The region panel listing atlas regions" loading="lazy">
@@ -245,10 +352,18 @@ A label volume (an atlas such as FreeSurfer's aseg, or a tissue segmentation) lo
   </figure>
 </div>
 
-The **region panel** lists everything labelled — atlas and tissue-map regions, mesh tissue tags, surface
-annotations — with an eye, colour swatch, name, id and count. Search as you type.
+### Find a region
 
-| Action | Does |
+1. Open the scan, then the label volume (FreeSurfer's `aseg`, a SimNIBS `labeling.nii.gz`, any atlas). It
+   opens on top, coloured by region; names and colours come from a `<volume>_LUT.txt` beside it.
+2. Open the label layer's editor. Its **region panel** lists every labelled region with an eye, a colour
+   swatch, the name, the id and a voxel count.
+3. Type part of a name or an id in **Search name or id…**.
+4. **Alt-click** a row to solo it: every other region is hidden.
+5. **Double-click** a row: the crosshair moves to the region's centre. In version 0.9.1 and earlier this
+   jump lands in the wrong place; click the region in a slice instead.
+
+| In the region panel | Does |
 |---|---|
 | Click / ⇧- or ⌘-click | select and emphasise one / several |
 | **Alt-click** | solo: hide every other region |
@@ -256,26 +371,44 @@ annotations — with an eye, colour swatch, name, id and count. Search as you ty
 | **Show all** / **Hide all** / **Invert** | at the top of the panel |
 | Click a labelled voxel or tissue in a pane | selects its row |
 
-**Names by default.** A file with no lookup table but FreeSurfer's numbering (an aseg or aparc) gets
-FreeSurfer's names and colours, and the panel says *Names: FreeSurfer, assumed from label ids*. This only
-happens when the ids look like FreeSurfer's (left/right pairs, not simply 1 to N), so a tissue map or a mask
-keeps its numbers. **Use numbers** turns it off for this scene; **Load names…** takes your own table, which
-always wins.
+Under **Labels** in the 2D part, choose **Fill**, **Outline** or **Both**; outlines let the scan show
+through. To see regions as solid shapes in 3D, turn on the label volume's **Surface**
+([Volume layers]({{ site.baseurl }}/guide/volume-layers.html#add-a-surface-or-a-volume-render-in-3d)).
 
-![One region soloed, and the same region as a 3D surface](screenshots/2026-08-29/brain/brain-t1-thalamus.png)
+The same panel lists a mesh's tissues and a surface's annotation regions; see
+[Meshes]({{ site.baseurl }}/guide/meshes.html) and
+[Surfaces & annotations]({{ site.baseurl }}/guide/surfaces-annotations.html).
 
-Colours you override and regions you hide are saved with the scene. A per-row **Reset** restores the file's
-colour; **Save LUT…** writes the merged table out.
+### Names without a lookup table
+
+A file with no lookup table but FreeSurfer's numbering (an `aseg` or `aparc+aseg`) gets FreeSurfer's names and
+colours, and the panel says *Names: FreeSurfer, assumed from label ids*. This happens only when the ids look
+like FreeSurfer's (left/right pairs, not simply 1 to N), so a tissue map or a mask keeps its numbers.
+**Use numbers** turns it off for this scene; **Load names…** takes your own table, which always wins.
+
+### Good to know
+
+- Colours you change and regions you hide are saved with the scene. A **↺** on a row whose colour you
+  changed restores the file's colour.
 
 ## Meshes
 
-Each mesh has a tissue table (name, colour swatch, eye, opacity). Colour by tag, a solid colour, a node or
-element field (with a component selector), or a `.annot` label.
+This page covers head meshes and other finite-element meshes: showing tissues, colouring by a simulated
+field, thresholding it, cutting the mesh open and drawing field arrows.
 
-![A head mesh: tissue cross-sections in the slices, scalp in 3D](screenshots/2026-08-29/brain/brain-tissues-2x2.png)
+![The head mesh cut by each slice plane, every tissue filled and outlined, and the head cut open in 3D in the same tissue colours](screenshots/2026-08-29/brain/brain-tissues-2x2.png)
 
-Opacity is per tissue: one tissue can carry a field's colours while the others keep their own, and an outer
-surface can be made translucent without washing out what it covers.
+### Show and hide tissues
+
+Open the mesh (a SimNIBS `m2m_<id>/<id>.msh`, say) over its T1. In 3D you see the outermost tissue; in the
+slices, the filled cross-section of every tissue with its boundary drawn, sweeping with the slice.
+
+The mesh editor's region panel lists the tissues. Each row has an eye, a colour, a chip that decides whether
+that tissue takes the field's colours or keeps its own, the name, separate **Vol** and **Surf** switches
+(the tissue's volume elements and its surface), a count and an opacity slider. Opacity is per tissue, so
+an outer surface can be made translucent without washing out what it covers.
+
+![The head mesh in 3D with a translucent scalp over the skull](screenshots/2026-08-29/brain/brain-mesh-skull-3d.png)
 
 <div class="shot-pair">
   <figure>
@@ -283,179 +416,297 @@ surface can be made translucent without washing out what it covers.
     <figcaption>Scalp and skull translucent over the brain</figcaption>
   </figure>
   <figure>
-    <img src="screenshots/2026-08-29/features/feat-mesh-per-tissue-paint.png" alt="One tissue coloured by a field, the rest fixed" loading="lazy">
-    <figcaption>One tissue coloured by a field, the rest fixed</figcaption>
+    <img src="screenshots/2026-08-29/features/feat-mesh-per-tissue-paint.png" alt="The brain cut 20 mm left of the midline: grey matter coloured by |E|, white matter and brain stem in their tissue colours" loading="lazy">
+    <figcaption>Grey matter coloured by |E|, white matter and brain stem in their tissue colours</figcaption>
   </figure>
 </div>
 
-| Tool | Does |
-|---|---|
-| **Element edges** | draw the element boundaries, including on cut faces |
-| **Clip planes** | up to six, with a drag gizmo and a *follow cursor* option; cut faces are capped solid, not hollow |
-| **Isolation** | keep only elements matching tags, a field range, a sphere, a box, or the regions of a label volume |
+### Colour by a field and threshold it
 
-![The skull through a translucent scalp](screenshots/2026-08-29/brain/brain-mesh-skull-3d.png)
+A simulation mesh (`TI_max`, a tDCS `E` magnitude, a TMS E-field) colours the surface by its field at once,
+with a colour bar.
 
-A scalar field on the mesh — `TI_max`, a tDCS `E` magnitude, a TMS E-field — colours the surface directly,
-with a colour bar. A mesh with several fields (a TI-Toolbox `<montage>_TI.msh` carries `TI_max`, `hf_peak` and
-`hf_sar`) shows them as buttons under **Field** (a dropdown past six); `,` / `.` step through them. Each field
-keeps its own colormap, range and threshold. A `.msh` carries no units, so the colour bar shows units only
-when the app that opened the file supplied them.
+1. In the mesh editor, **Colour by** offers **Tissue**, **Field**, **Solid color**, and **label** once an
+   annotation is attached. Choose **Field**.
+2. A mesh with several fields (a SimNIBS `_scalar.msh` carries `E` and `magnE`; a TI-Toolbox
+   `<montage>_TI.msh` has just `TI_max`) shows one button per field (a dropdown past six); `,` / `.`
+   step through them. Pick the **Component** of a vector field.
+3. Set **Colormap** to an even map such as **inferno**.
+4. Tick **Threshold**, set the units to **Percentiles (%)** and type `95` in **Low**: in the 3D pane only
+   the elements with the strongest 5% of the values stay. Which percentiles are exact is explained in
+   [Volume layers]({{ site.baseurl }}/guide/volume-layers.html#show-only-part-of-the-range).
 
-![TI_max above its 90th percentile, over the T1 and on the cortex](screenshots/2026-08-29/brain/brain-mesh-ti-max-2x2.png)
+The threshold hides elements in the 3D pane only. The cross-section in the slice panes keeps the whole
+field, so you can still read every value there. To hide the weak part in the slices too, open the field as a
+volume over the T1 and threshold that layer as well: SimNIBS writes one into `subject_volumes/` with
+`map_to_vol`, and TI-Toolbox into `niftis/`.
 
-**In the 2D panes** a tet mesh shows its cross-section — filled tissue polygons and boundary contours — and
-sweeps with the slice, with or without a volume loaded. Surface meshes appear as outlines; see [Surfaces &
-annotations]({{ site.baseurl }}/guide/surfaces-annotations.html).
+On a grey-matter mesh a threshold leaves separate fragments floating in 3D; to see the strongest part on a
+smooth cortex, open the field's central-surface mesh (SimNIBS `*_central.msh`) and threshold that.
 
-![A mesh cross-section filled by its field, tissues outlined](screenshots/2026-08-29/brain/brain-mesh-tdcs-magne-2x2.png)
+Each field keeps its own colormap, range and threshold.
 
-## Tractograms
+![TI_max in V/m, hidden below 0.065 V/m (its 90th percentile): as a volume over the T1 in the slices, and on the smooth cortical surface in 3D](screenshots/2026-08-29/brain/brain-mesh-ti-max-2x2.png)
 
-Open a **TRX**, **MRtrix TCK** or **TrackVis TRK** file like any other. Streamlines are drawn in world
-millimetres, so they overlay any open volume or mesh. A TRK without a usable `vox_to_ras` is refused (its
-points have no known position). Tracking, editing streamlines and computing connectomes are out of scope.
+In the slice panes a tet mesh shows its cross-section filled by the field, with tissues outlined. The
+**2D cross-section** section sets **Fill**, **Outline**, the outline width and its colour. Surface meshes
+appear as outlines only; see [Surfaces & annotations]({{ site.baseurl }}/guide/surfaces-annotations.html).
 
-![A whole-brain tractogram coloured by direction, over FA](screenshots/2026-08-29/hero/hero-tracts.png)
+![|E| of a forehead tDCS montage in V/m, hidden below 0.073 V/m (its 90th percentile): as a volume over the T1 in the slices, and on the grey-matter mesh in 3D](screenshots/2026-08-29/brain/brain-mesh-tdcs-magne-2x2.png)
 
-**Large files** open as a uniform subset, labelled e.g. "displaying 48,300 of 200,000 streamlines"; the same
-scene reopens to the same subset. **Load full** reads as much as graphics memory allows (about 25 million
-points); a larger file stays a subset.
+### Cut it open
+
+**Clip planes (n/6)** holds up to six planes.
+
+1. Press **+ plane**: a plane through the crosshair, facing up.
+2. Choose its direction with **axi**, **cor** or **sag**, or set **Normal** yourself; slide it with
+   **Offset**.
+3. **Follow ▸ cursor** keeps the plane through the crosshair as it moves; **to cursor** moves it there once.
+
+Cut faces are capped solid, not hollow; turn on **Edges ▸ Show mesh edges** to see the elements on the cut,
+as in the picture. Each plane has its own on/off switch.
+
+![A head mesh cut open at a sagittal plane, seen from the front left: the cut faces are filled by tissue, with every element edge drawn](screenshots/2026-08-29/home/story-3-mesh.png)
+
+### Keep only part of the mesh
+
+**Isolation** keeps only the elements that match: **Tags**, a **Field range**, a **Sphere** or a **Box**
+(each can be centred **Around cursor**), or the regions of a **Label volume**. With several criteria,
+**Combine** takes **all (∩)** or **any (∪)**.
+
+### Vector fields
+
+A mesh field with three components (a SimNIBS `E` field, per node or element) can be drawn as arrows, called
+**glyphs**. Scalar fields are not offered.
+
+<div class="shot-pair">
+  <figure>
+    <img src="screenshots/2026-08-29/brain/brain-mesh-e-glyphs-2x2.png" alt="The E-field of a forehead tDCS montage as arrows in slices through the left frontal lobe and on the cortex in 3D, coloured by |E| in V/m, with log-scaled length" loading="lazy">
+    <figcaption>The E-field of a forehead tDCS montage as arrows, coloured by |E| in V/m, with log-scaled length; none below 0.035 V/m</figcaption>
+  </figure>
+  <figure>
+    <img src="screenshots/2026-08-29/brain/brain-mesh-e-glyphs-3d.png" alt="The same arrows on the cortex seen from the front, running from the left forehead electrode to the right one" loading="lazy">
+    <figcaption>The same field from the front, running from the left electrode to the right one (blue)</figcaption>
+  </figure>
+</div>
 
 | Control | Does |
 |---|---|
-| **Colour** | by direction (red left-right, green front-back, blue up-down) by default; or a solid colour, a per-vertex or per-streamline field, or a group. A field threshold hides parts of streamlines |
+| **Origins** | **surface** (one per surface triangle) or **volume** (one per tetrahedron) |
+| **Shape** | arrow or line |
+| **Stride** | every Nth element, or a maximum count |
+| **Scale** | length by `fixed`, `linear`, `sqrt` or `log10` of the magnitude, normalised to p99, the maximum, a value, or per unit, with a **Length** in mm |
+| **Colour** | by magnitude, or solid |
+| **Restrict to cut plane** | only the arrows on a clip plane |
+| **Slices** | draw the arrows in the 2D panes too |
+
+The line under the colour bar states the scaling in words.
+
+### Good to know
+
+- **Edges ▸ Show mesh edges** draws element boundaries, on the surface and on cut faces, with its own width
+  and colour.
+- A `.msh` carries no units, so the colour bar shows units only when the app that wrote the file supplied
+  them.
+- **More options ▸ Attach data…** adds a field from another file to an open mesh.
+- A mesh with no surface of its own, such as SimNIBS `grey_*.msh`, gets one extracted automatically.
+- Mesh tags are not always 1 to 10: SimNIBS simulation meshes add electrode and gel tags in the 101, 501,
+  1101 and 2101 ranges.
+
+## Tractograms
+
+This page covers streamlines from MRtrix, TrackVis or TRX files: colouring, filtering by length or bundle,
+and sampling a scan or a field along them.
+
+![A whole-brain tractogram of 200,000 streamlines coloured by direction (red left-right, green front-back, blue up-down), seen from the front left, with the streamlines near each slice drawn over FA](screenshots/2026-08-29/hero/hero-tracts.png)
+
+### Open and look
+
+Open a **TRX**, **MRtrix TCK** or **TrackVis TRK** file over the scan it was tracked on. Streamlines are drawn
+in world millimetres, so they overlay any open volume or mesh, coloured by direction (red left-right, green
+front-back, blue up-down).
+
+**Large files** open as a uniform subset, labelled for example "displaying 48,300 of 200,000 streamlines";
+the same scene reopens to the same subset. **Load full** reads up to 25 million points, whatever
+the graphics memory; a larger file stays a subset.
+
+### Colour, filter and group
+
+| Control | Does |
+|---|---|
+| **Colour** | **direction** (the default), **end to end** (a whole streamline by its overall direction), **solid**, a **per vertex** or **per streamline** field, or a **group**. A field threshold hides parts of streamlines |
 | **Filter streamlines** | hide whole streamlines by a per-streamline field, including `length_mm` |
-| **Groups** | from a TRX's `groups/` or any whole-number per-streamline field (a bundle id); each has a show box and *only* |
-| **Width** | in pixels; 1 px is by far the fastest |
-| **2D slab** | how far from a slice a streamline still draws |
+| **Groups** | from a TRX's `groups/`, or any whole-number per-streamline field (a bundle id); each has a show box and *only* |
+| **Width px** | line width; 1 px is by far the fastest |
+| **2D slab mm** | how far from a slice a streamline still draws |
 
 ![Only streamlines of 140 mm and over, coloured by length](screenshots/2026-08-29/brain/brain-tracts-2x2.png)
 
-**Coming from MRtrix3.** Open a `.tsf` from File ▸ Open, or use **Attach file…** for a `.txt` or `.csv` such
-as `tcksift2` weights or `tck2connectome -out_assignments`. Values line up even when only a subset is shown; a
-file from a different tractogram is refused. **End to end** colours a whole streamline by its overall
-direction. Selecting by region and connectome browsing are in the
-[Tract tools](https://idossha.github.io/tetravox/extensions/tract-tools) extension (File ▸ Extensions…).
+### Bring in MRtrix data
+
+- Open a `.tsf` with **File ▸ Open**: it attaches to the open tractogram.
+- **Attach file…** reads a `.txt` or `.csv`, such as `tcksift2` weights or `tck2connectome -out_assignments`.
+
+Values line up even when only a subset is shown; a file from a different tractogram is refused.
+
+### Sample a scan or a field along the streamlines
 
 **Sample onto tracts** makes a per-vertex field from anything open: a volume (nearest voxel for a label
-volume), a 3-frame volume as a vector, or a tet mesh's element or node field. For a vector choose magnitude,
-`v·t`, `|v·t|` or `|v×t|` (`t` is the streamline tangent); for the `t` choices **Stored in** must say how the
-vectors were saved — *world* for MRtrix `tensor2metric`, *FSL* for `dtifit`'s `V1` (wrong numbers under
-*world*), or *voxel axes*. Points outside the source draw grey and are left out of statistics; the panel says
-how many. A saved scene re-samples on open.
+volume), a 3-frame volume as a vector, or a tet mesh's element or node field.
 
-Click a streamline in 3D, or put the cursor on one in any pane, to read its index in the file, the nearest
-vertex, every per-vertex and per-streamline value, and its groups.
+For a vector choose magnitude, `v·t`, `|v·t|` or `|v×t|` (`t` is the streamline direction). For the `t`
+choices, **Stored in** must say how the vectors were saved: *world* for MRtrix `tensor2metric`, *FSL* for
+`dtifit`'s `V1` (wrong numbers under *world*), or *voxel axes*. Points outside the source draw grey and are
+left out of statistics; the panel says how many. A saved scene re-samples on open.
+
+### Good to know
+
+- Click a streamline in 3D, or put the crosshair on one in any pane, to read its index in the file, the
+  nearest vertex, every per-vertex and per-streamline value, and its groups.
+- A TRK without a usable `vox_to_ras` is refused, because its points have no known position.
+- Tracking, editing streamlines and computing connectomes are not part of Tetravox. Choosing streamlines
+  between atlas regions and browsing a connectome are in the
+  [Tract tools](https://idossha.github.io/tetravox/extensions/tract-tools) extension (**File ▸ Extensions…**).
 
 ## Surfaces & annotations
 
-A surface (GIfTI, FreeSurfer, STL/PLY/OBJ, OFF, `.vtp`) draws its intersection with each slice as a coloured
-outline that sweeps with the slice; clicking an outline selects that surface. In 3D it is a shaded surface.
-
-A FreeSurfer `.annot` colours a surface by its region labels: pick it from the same *colour by* control as
-mesh layers. Its regions appear in the [region panel]({{ site.baseurl }}/guide/atlases-regions.html).
+This page covers cortical and other surfaces (GIfTI, FreeSurfer, STL/PLY/OBJ, OFF, `.vtp`), and the
+annotations, curvature and overlays you put on them.
 
 <div class="shot-pair">
   <figure>
-    <img src="screenshots/2026-08-29/brain/brain-t1-pial-left.png" alt="Left pial surface as slice contours and shaded in 3D" loading="lazy">
-    <figcaption>Left pial surface as slice contours and shaded in 3D</figcaption>
+    <img src="screenshots/2026-08-29/brain/brain-t1-pial-left.png" alt="The left pial surface in gold, as an outline on each slice and shaded in 3D" loading="lazy">
+    <figcaption>The left pial surface, as an outline on each slice and in 3D</figcaption>
   </figure>
   <figure>
-    <img src="screenshots/2026-08-29/brain/brain-t1-cortex-both.png" alt="Both hemispheres' cortical surfaces, each in its own colour" loading="lazy">
-    <figcaption>Both hemispheres' cortical surfaces, each in its own colour</figcaption>
+    <img src="screenshots/2026-08-29/brain/brain-t1-cortex-both.png" alt="Both hemispheres' central surfaces, left in gold and right in blue, in the slices and in 3D" loading="lazy">
+    <figcaption>Both central (mid-cortex) surfaces, left gold and right blue</figcaption>
   </figure>
 </div>
 
-## Isosurfaces
+### Open a surface
 
-An isosurface layer extracts a level surface from a volume or a scalar field on a mesh, at a level set with a
-slider ranged to that source's data. On a mesh the surface is exact, not resampled. Controls: source, level,
-colour, opacity, smoothing, and flat or smooth shading. A label volume gives one isosurface per visible region
-in its own colour.
+Open it over the scan. In each slice the surface's intersection is drawn as a coloured outline that sweeps
+with the slice; click an outline to select that surface. In 3D it is shaded.
 
-![The brain stem from the atlas as an isosurface](screenshots/2026-08-29/features/feat-labels-iso-brainstem.png)
+### Colour it
 
-## Vector fields
+1. Open the annotation or overlay for the same hemisphere: a FreeSurfer `.annot`, `curv`, `sulc`,
+   `thickness`, or a `.func.gii` / `.shape.gii` / `.label.gii`. It attaches to the open surface. The
+   editor's **Attach file…** does the same.
+2. In the surface's editor, set **Colour ▸ Source** to **annotation** or **overlay** (or **solid colour**).
+3. For an annotation, **Draw** chooses **fill**, **outline** or **both**. Its regions appear in the
+   [region panel]({{ site.baseurl }}/guide/atlases-regions.html), where you can solo them.
 
-A mesh field with three components (a SimNIBS `E` field, per node or element) can be drawn as **glyphs** —
-arrows at vertices, element centroids or tetrahedron centroids — with `fixed`, `linear`, `sqrt` or `log`
-length scaling. The line under the colour bar states the scaling in words. Scalar fields are not offered.
+For an overlay, choose its **Colormap** and **Range**.
 
-<div class="shot-pair">
-  <figure>
-    <img src="screenshots/2026-08-29/brain/brain-mesh-e-glyphs-2x2.png" alt="E-field arrows on the cortex in the 3D pane of a 2×2" loading="lazy">
-    <figcaption>E-field arrows on the cortex in the 3D pane of a 2×2</figcaption>
-  </figure>
-  <figure>
-    <img src="screenshots/2026-08-29/brain/brain-mesh-e-glyphs-3d.png" alt="The same arrows filling a single 3D pane" loading="lazy">
-    <figcaption>The same arrows filling a single 3D pane</figcaption>
-  </figure>
-</div>
+### Good to know
+
+- A surface layer also has [clip planes]({{ site.baseurl }}/guide/meshes.html#cut-it-open), triangle
+  edges, flat shading and a back-faces switch (forced on for a surface with open edges).
+- An attachment must match the surface: `lh` and `rh` share a vertex count, so the hemisphere is checked by
+  the file name, and a mismatch is refused.
+- A FreeSurfer surface file leaves out the scan's offset, so it can sit away from the scan. Convert it
+  once with `mris_convert --to-scanner surf/lh.pial lh.pial.gii` and open the `.gii`: it worked when the
+  outline follows the edge of the cortex in every slice.
+- To colour a surface by a simulated field, open the field's surface mesh (SimNIBS `*_central.msh`); see
+  [Meshes]({{ site.baseurl }}/guide/meshes.html).
 
 ## Points & electrodes
 
-A points layer holds electrodes, ROI spheres or any labelled 3D locations, read from a Gmsh parsed view
-(`.geo` / `.pos`, e.g. a SimNIBS EEG net) or a CSV of positions such as `eeg_positions/*.csv`. Its editor sets
-shape (sphere or dot), radius in mm, colour, opacity and labels. A searchable list shows every point with a
-jump-to button and a per-point colour/radius override. Points with values can be coloured by value; a
-label-size control appears when the points have labels.
-
-A points layer owned by an [extension]({{ site.baseurl }}/guide/extensions.html) — such as [sEEG
-contacts]({{ site.baseurl }}/guide/seeg-contacts.html) — shows a read-only summary instead; edit it in the
-extension's panel. Visibility, opacity and stacking order stay on the row.
+This page covers electrodes and other labelled 3D points: an EEG net on the scalp, ROI centres, or contacts
+owned by an extension.
 
 <div class="shot-pair">
   <figure>
-    <img src="screenshots/2026-08-29/features/feat-points-eeg-3d.png" alt="An EEG net as labelled points in 3D" loading="lazy">
-    <figcaption>An EEG net as labelled points in 3D</figcaption>
+    <img src="screenshots/2026-08-29/features/feat-points-eeg-3d.png" alt="The 10-20 electrode positions with their names on the scalp of the head mesh, seen from above with the nose at the bottom" loading="lazy">
+    <figcaption>The 10-20 positions, named, on the scalp</figcaption>
   </figure>
   <figure>
-    <img src="screenshots/2026-08-29/brain/brain-t1-eeg.png" alt="The same net on the slices and over the head" loading="lazy">
-    <figcaption>The same net on the slices and over the head</figcaption>
+    <img src="screenshots/2026-08-29/brain/brain-t1-eeg.png" alt="A 185-channel HydroCel net: electrodes on the slices they touch, and the whole net on the scalp in 3D" loading="lazy">
+    <figcaption>A 185-channel HydroCel net, in the slices and on the scalp</figcaption>
   </figure>
 </div>
 
+### Show an EEG net
+
+Open the net as a Gmsh view (`.geo` or `.pos`, such as SimNIBS's `m2m_<id>/eeg_positions/*.geo`) over the
+T1. Each electrode appears as a labelled point, on the slices it crosses and over the head in 3D.
+
+In the points editor:
+
+| Control | Does |
+|---|---|
+| **Shape** | sphere or dot |
+| **Radius mm** | the size of every point |
+| **Colour by** | one **solid** colour, or by **value** when the points have values |
+| **Label size** | appears when the points have labels |
+| **Search points** | a list of every point, with a button that moves the crosshair to it, and a per-point colour and radius |
+
+### Good to know
+
+- A CSV of positions is not read as points; use the `.geo` view of the same net.
+- A points layer owned by an [extension]({{ site.baseurl }}/guide/extensions.html), such as
+  [sEEG contacts]({{ site.baseurl }}/guide/seeg-contacts.html), shows a read-only summary; edit it in the
+  extension's panel. Visibility, opacity and stacking order stay on the row.
+
 ## Measurements & annotations
 
-Everything you measure or draw is under the toolbar's **Annotate ▾** menu. While a tool is on, the button is
-filled and names it.
+This page covers measuring distances and angles, and marking a picture with arrows, labels, freehand
+strokes and outlined areas.
+
+![The callosal angle measured on the coronal slice and the width of the brain on the axial one, both listed on the right](screenshots/2026-08-29/features/feat-measure.png)
+
+### Measure a distance or an angle
+
+1. Press `m`, or choose **Annotate ▾ ▸ Distance / angle**. The button fills and names the tool.
+2. Click a point. In 2D it lands on that plane; in 3D, on the surface you clicked.
+3. Click a second point: the **distance** in mm.
+4. Click a third: it becomes an **angle** about the second point.
+
+A fourth click starts a new one; `Esc` drops a half-placed one. Lengths are world millimetres, the same at
+any zoom.
+
+### Mark the picture
 
 | Tool | Key | What you do |
 |---|---|---|
-| **Distance / angle** | `m` | click two points for a length, a third for an angle |
-| **Arrow + label** | `w` | drag from tail to head in a slice pane, then type the label |
+| **Arrow + label** | `w` | drag from tail to head in a slice pane, then type the label; Enter keeps it, `Esc` drops it |
 | **Pen** | `b` | drag to draw freehand in a slice pane |
 | **Lasso** | `l` | drag a closed outline in a slice pane; it shows the enclosed area in mm² |
 
-**Measuring.** Click a point (in 2D it lands on that plane; in 3D on the surface you clicked), click a second
-for a **distance** in mm, a third to turn it into an **angle** about the second point. A fourth click starts a
-new one; `Esc` drops a half-placed one. Lengths are world millimetres, the same at any zoom.
+A mark shows on the slice it was drawn on, always in the 3D pane, and in screenshots.
 
-![Distance and angle measurements across the panes](screenshots/2026-08-29/features/feat-measure.png)
+![The motor hand area: named by an arrow on the left, beside a pen line along the central sulcus, and outlined by a lasso on the right with its area](screenshots/2026-08-29/features/feat-annotations.png)
 
-**Drawing.** An arrow asks for its label when you let go: Enter keeps it, `Esc` drops it. A mark shows on the
-slice it was drawn on, always in the 3D pane, and in screenshots.
+### Manage marks and measurements
 
-![An arrow with label, a lasso with area, and a pen stroke](screenshots/2026-08-29/features/feat-annotations.png)
+The info panel lists measurements (each with a button that moves the crosshair to it, and a delete
+button) and marks (select and delete).
 
 | Key | Does |
 |---|---|
 | `e` | drawing on or off, with the last tool used |
 | `h` (or **Annotate ▸ Hide all**) | hide every mark and measurement, in panes and screenshots, without deleting |
-| `Delete` / `Backspace` | remove the selected mark (with no tool on, click it in a pane or its row in the right panel) |
+| `Delete` / `Backspace` | remove the selected mark (with no tool on, click it in a pane or its row in the info panel) |
 | `Shift+Delete` / `Shift+Backspace` | remove the newest mark, selected or not |
 | **Annotate ▸ Clear all…** | remove everything, after asking |
 
-The right panel lists every mark and measurement with jump-to and delete buttons. Marks, measurements and
-whether they are hidden are saved with the scene.
+Marks, measurements and whether they are hidden are saved with the scene.
 
 ## Beyond the brain
 
 Nothing in Tetravox is specific to the head. CT and MRI of the chest, abdomen, spine and pelvis open the same
 way, and their segmentations behave like any label volume: outlines or fill in the slices, one surface per
-label in 3D. The **Soft tissue** and **Bone** CT presets suit them, and File ▸ Sample Data… has abdominal,
-chest and spine scans to try.
+label in 3D.
+
+To try it:
+
+1. Choose **File ▸ Sample Data…** and open one of the body samples: abdominal CT and MRI with organ labels,
+   a contrast chest CT, or a chest CT with every vertebra labelled.
+2. Pick the **Soft tissue** or **Bone** preset in the CT's **Presets…**.
+3. Turn on the label volume's **Surface** for one surface per organ or vertebra in 3D
+   ([Volume layers]({{ site.baseurl }}/guide/volume-layers.html#add-a-surface-or-a-volume-render-in-3d)).
 
 <div class="shot-pair">
   <figure>
@@ -483,32 +734,16 @@ More in the [Gallery](https://idossha.github.io/tetravox/gallery#beyond-the-brai
 
 ## Extensions
 
-An **extension** is a first-party tool — an editor for one kind of data, with its own panel, keys and file
-formats — that you download and turn on yourself. None is built in; all arrive through **File ▸ Extensions…**.
+Extensions add a whole workflow to Tetravox, such as editing sEEG contacts, with their own panel, keys and
+files. None is built in: you download and turn each one on yourself.
 
-**Opening one.** The `▾` switcher in the toolbar's right cluster (beside `?` and `⚙`) lists the extensions on
-this machine; pick one to open its panel, pick it again to close it. With an extension open, its tabs run
-across the top of the right panel, and an **Inspect** button in the toolbar flips between the extension and
-the usual Inspect panel (coordinates, measurements, read-out, file header) without losing anything. Drag the
-panel's edge to resize it.
+### Install one
 
-**Its own window.** The `⧉` in the panel (or beside a row in the switcher) moves the extension to a window of
-its own — same editor, same undo history, same unsaved edits; closing the window brings it back to the panel.
-That is how several extensions are open at once: one in the panel, the rest in windows. Opening a second
-extension into the panel moves the first to a window.
-
-**Keys.** An active extension may bind a few letter keys (see [Keyboard
-shortcuts]({{ site.baseurl }}/guide/keyboard-shortcuts.html)); they never override a built-in key, and the `?`
-sheet lists them under **Extensions**.
-
-**Unsaved work.** The extension's status is the leftmost cell of the status bar. It saves its own files from
-its panel: while it has unsaved work the title shows `•`, and New, opening a scene or closing a dataset ask
-first. `⌘S` saves the scene, not the extension's files.
-
-**Scenes and layers.** A scene records what the extension needs to reopen, not the data. Layers an extension
-owns show a read-only summary in the layer panel.
-
-**Installing.** File ▸ Extensions… (or *Manage extensions…* in the switcher) shows one card per extension:
+1. Choose **File ▸ Extensions…** (or *Manage extensions…* in the extension switcher). Each extension has
+   a card.
+2. Press **Download & enable**.
+3. The first time, a sheet names the extension, its version and repository, and everything it will be able
+   to do. Accept it to turn the extension on.
 
 | The card says | What it means |
 |---|---|
@@ -518,8 +753,25 @@ owns show a read-only summary in the layer panel.
 | **Update to 1.1.0** | A newer version this build can run is available |
 | Greyed, *needs Tetravox host API 2* | Written for a newer Tetravox; update the app |
 
-**Downloading is not turning on.** Files land in `~/.tetravox/modules/` and do nothing until you enable them.
-The first time, a sheet names the extension, its version and repository, and everything it will be able to do:
+### Use one
+
+- **Open it.** The `▾` switcher in the toolbar's right cluster (beside `?` and `⚙`) lists the extensions on
+  this machine; pick one to open its panel, pick it again to close it. Opening one of its files also brings
+  it up.
+- **Switch back.** With an extension open, its tabs run across the top of the right-hand column, and an
+  **Inspect** button in the toolbar flips between the extension and the info panel without losing
+  anything. Drag the panel's edge to resize it.
+- **Give it its own window.** The `⧉` in the panel (or beside a row in the switcher) moves the extension to
+  a window of its own, with the same editor, undo history and unsaved edits; closing the window brings it
+  back. That is how several are open at once: one in the panel, the rest in windows. Opening a second
+  extension into the panel moves the first to a window.
+- **Save its work.** It saves its own files from its panel. While it has unsaved work the title shows `•`,
+  and New, opening a scene or closing a dataset ask first. `⌘S` saves the scene, not the extension's files.
+
+### What it is allowed to do
+
+Downloaded files land in `~/.tetravox/modules/` and do nothing until you enable them. An enabled extension
+may:
 
 - read the file types it declares, from files *you* choose;
 - write the file types it declares, to files *you* name, plus declared sidecars (a timestamped `.bak`, an edit
@@ -530,23 +782,28 @@ The first time, a sheet names the extension, its version and repository, and eve
 
 **Enable it only if you trust where it came from.** An enabled extension has the same access to your files as
 the app. Tetravox checks that the files are exactly the ones the catalogue lists, at download and every time
-the extension is enabled — that guards against tampering, not against a bad author. Catalogue extensions are
+the extension is enabled; that guards against tampering, not against a bad author. Catalogue extensions are
 reviewed before they are listed.
 
-**Disable** stops it at once and keeps its files; **Remove** deletes them; **Show folder** opens
-`~/.tetravox/modules/`. An **update** asks for consent again. The catalogue refreshes at launch (unless
-Settings ▸ Startup ▸ *Check for updates on launch* is off) and whenever the dialog opens. Offline, the dialog
-still lists what is installed and what the app shipped with.
+### Good to know
 
-A job file may use an enabled extension's operations; a job naming one that is installed but not enabled stops
-and says which to turn on. See [Automation & Python]({{ site.baseurl }}/AUTOMATION.html).
+- **Disable** stops it at once and keeps its files; **Remove** deletes them; **Show folder** opens
+  `~/.tetravox/modules/`. An **update** asks for consent again.
+- The catalogue refreshes at launch (unless **Settings ▸ Startup ▸ Check for updates on launch** is off) and
+  whenever the dialog opens. Offline, the dialog still lists what is installed and what the app shipped with.
+- An extension's keys never override a built-in key, and the `?` sheet lists them under **Extensions**.
+- Its status is the leftmost cell of the status bar.
+- A scene records what the extension needs to reopen, not the data. Layers an extension owns show a
+  read-only summary in the layer panel.
+- A job file may use an enabled extension's operations; a job naming one that is installed but not enabled
+  stops and says which to turn on. See [Automation & Python]({{ site.baseurl }}/AUTOMATION.html).
 
 ## sEEG contacts
 
-The **sEEG contacts** extension edits stereo-EEG depth-electrode contacts: open a registered CT and the BIDS
-`electrodes.tsv` localised on it, fix what the localiser got wrong, and write the table back with a backup and
-an edit log. It reads and writes the same files as the 3D Slicer *SEEG Contact Editor* (`seegprep`), so the
-two can be used on the same subject.
+The **sEEG contacts** extension lets you check and correct stereo-EEG depth-electrode contacts: open a
+registered CT and the BIDS `electrodes.tsv` localised on it, fix what the localiser got wrong, and write the
+table back with a backup and an edit log. It reads and writes the same files as the 3D Slicer *SEEG Contact
+Editor* (`seegprep`), so the two can be used on the same subject.
 
 Install it from **File ▸ Extensions…** (see [Extensions]({{ site.baseurl }}/guide/extensions.html)); opening
 one of its files then brings it up. Full reference:
@@ -564,18 +821,25 @@ Open either file and the extension finds the other beside it:
 It also picks up the `_coordsystem.json`, an existing `_editlog.json`, and the T1 at
 `derivatives/SimNIBS/sub-<id>/m2m_<id>/T1.nii.gz`. Opening the table first is fine; Snap needs the CT open.
 
-Delimited tables with the usual column names (`name`/`label`, `x`/`y`/`z` or `R`/`A`/`S`) and 3D Slicer
-`.fcsv` files are read; without an electrode column the electrode comes from the contact name (`LHIP8` →
-`LHIP`). A missing required column is refused with a message naming the columns found.
-
-On load the CT is shown grey with everything below **150 HU** hidden, leaving bone and metal; change that in
-the volume editor. If a T1 sits above the CT in the layer list, move the CT up. An existing `_editlog.json`
-shows a banner: the table was hand-edited before.
+You see the CT in grey with everything below **150 HU** hidden, leaving bone and metal (change that in the
+volume editor), and the contacts as one points layer, `Contacts · <table stem>`: a dot per contact, a line
+along each shaft, and each name, all in the electrode's own colour. Contacts off the current slice are
+drawn faintly (**ghosts**).
 
 ### Editing
 
-The contacts are one points layer, `Contacts · <table stem>`: a dot per contact, a line along each shaft, and
-each name — all in the electrode's own colour. Contacts off the current slice are drawn faintly (**ghosts**).
+| Do this | With |
+|---|---|
+| select a contact | click it in a pane (ghosts included) or click its row in the list |
+| move one | drag it in a 2D pane, once the slice is on it |
+| add contacts | **Add** (`a`), then every click in a pane drops a new contact on the chosen electrode |
+| walk the electrode | `n` / `p`, or the list; the crosshair follows, so every pane slices through the contact |
+| snap onto the shaft axis | `s` for the selected contact, `⇧S` for the whole electrode, **Snap all…** for every one |
+| fill in missing contacts | **Extend**, up to the electrode model's contact count |
+| renumber from the tip | **Renumber tip-first** |
+| flip which end is the tip | `t` |
+| delete | `Delete` or `⌫` (while a mark or measurement is selected, that is deleted first) |
+| undo / redo | `z` / `⇧Z` |
 
 | Switch | Does |
 |---|---|
@@ -583,35 +847,24 @@ each name — all in the electrode's own colour. Contacts off the current slice 
 | **Wire** (`d`) | draw the shaft lines |
 | **size − / +** | contact size, 2–12 px (also the click target) |
 
-| Do this | With |
-|---|---|
-| select a contact | click it in a pane — ghosts included — or click its row in the list |
-| move one | drag it in a 2D pane, once the slice is on it |
-| add contacts | **Add** (`a`) — then every click in a pane drops a new contact on the chosen electrode |
-| walk the electrode | `n` / `p`, or the list — the crosshair follows, so every pane slices through the contact |
-| snap to the metal | `s` for the selected contact, `⇧S` for the whole electrode, **Snap all…** for every one |
-| re-fit the shaft | `f` |
-| renumber from the tip | **Renumber tip-first** |
-| flip which end is the tip | `t` |
-| delete | `Delete` or `⌫` (while a mark or measurement is selected, that is deleted first) |
-| undo / redo | `z` / `⇧Z` |
-
 **Clicking a contact selects it**: the electrode dropdown follows, the crosshair moves onto it and a ring
 marks it. Clicking a **ghost** brings the slice to that contact; click again to drag it. A click off any
 contact moves the crosshair as usual; `Esc` returns to selecting.
 
-**Snap** moves a contact to the brightest metal within the panel's radius (0.5–5 mm, default 1.5 mm); a
-contact with nothing bright nearby stays put. *Snap all* asks first. Each snap is one undo step.
+**Snap** moves contacts onto their electrode's fitted shaft axis, at the peak of the CT along it, within the
+panel's radius (0.5–5 mm, default 1.5 mm); a contact with no metal nearby stays put. *Snap all* asks first.
+Each snap is one undo step.
 
-**Re-fit shaft** straightens the electrode, spaces its contacts evenly and relabels them from the tip; the
-reported RMS and spacing CV say how straight and even it was.
+**Extend** places the contacts an electrode is missing, beyond its entry end, at its model's spacing, until
+it has as many as the model says. It needs a model (from seegprep's sidecar, the table or **List…**) and
+asks first.
 
-**Numbering changes only when you ask.** Placing, dragging, snapping and deleting never renumber — a clinical
-table's numbering maps to the recording system. Only *Re-fit* and *Renumber tip-first* relabel; new names keep
-the file's zero-padding (`LINS01`).
+**Numbering changes only when you ask.** Placing, dragging, snapping and deleting never renumber, because a
+clinical table's numbering maps to the recording system. Only *Renumber tip-first* relabels; new names keep the
+file's zero-padding (`LINS01`).
 
-**The tip** is guessed as the end nearer the centre of the volume. That can be wrong (e.g. a shaft entering
-near the midline): the tip contact is marked in the list, and `t` flips it. Flips are saved with the scene.
+**The tip** is guessed as the end nearer the centre of the volume. That can be wrong (a shaft entering near
+the midline, say): the tip contact is marked in the list, and `t` flips it. Flips are saved with the scene.
 
 ### Saving
 
@@ -623,38 +876,67 @@ near the midline): the tip contact is marked in the list, and `t` flips it. Flip
    status, such as `located` or `gapfilled`);
 3. `<stem>_editlog.json` is written beside it, listing every contact added, moved, renamed or deleted.
 
-`seegprep` refuses to re-run over a subject with a `*_electrodes_editlog.json` in its `ieeg/` folder unless
-you pass `--force`. If you save under a name not ending in `_electrodes`, or outside `ieeg/`, the extension
-warns that this guard will not see it.
-
 **Revert to loaded positions** undoes everything in the session; the `.bak` is the on-disk undo. ⌘S saves the
 **scene**, not the table; with unsaved contacts the title shows `•` and closing asks first.
 
-### Scenes, and a build without the extension
+**QC export** writes figures to check the result with: a reslice along each electrode and a 3D view of the
+implant, each as PDF and PNG. **Export** asks for a folder once per table; **Export to…** asks again. In a
+[job]({{ site.baseurl }}/AUTOMATION.html) the same export is the `export-qc` operation.
 
-Contacts are ordinary scene layers, so a scene opens in a build without the extension and still shows every
-contact with its name and electrode. Re-opened here, such a scene has lost the link to its table: the
-extension says so, and Save becomes Save as….
+### Good to know
 
-Every panel action is also a job-file operation; see [Automation]({{ site.baseurl }}/AUTOMATION.html).
+- Delimited tables with the usual column names (`name`/`label`, `x`/`y`/`z` or `R`/`A`/`S`) and 3D Slicer
+  `.fcsv` files are read. Without an electrode column the electrode comes from the contact name (`LHIP8` →
+  `LHIP`). A missing required column is refused with a message naming the columns found.
+- If a T1 sits above the CT in the layer list, move the CT up.
+- An existing `_editlog.json` shows a banner: the table was hand-edited before.
+- `seegprep` refuses to re-run over a subject with a `*_electrodes_editlog.json` in its `ieeg/` folder unless
+  you pass `--force`. If you save under a name not ending in `_electrodes`, or outside `ieeg/`, the extension
+  warns that this guard will not see it.
+- Contacts are ordinary scene layers, so a scene opens in a build without the extension and still shows
+  every contact with its name and electrode. Re-opened there, such a scene has lost the link to its table:
+  the extension says so, and Save becomes Save as….
+- Every panel action is also a job-file operation; see [Automation]({{ site.baseurl }}/AUTOMATION.html).
 
 ## Coordinates
 
-The **coordinate bar** shows the crosshair and lets you type one in (Enter). Spaces: World RAS, per-volume
-voxel and tkr-RAS, and — with a SimNIBS `toMNI/` folder beside the subject — MNI152 **affine** and
-**nonlinear**, which give different numbers. A surface adds its vertex index; fsaverage vertex read-out needs
-a FreeSurfer subjects directory in [Settings]({{ site.baseurl }}/guide/themes-settings.html). An unavailable
-space is listed greyed out with the reason. Copy gives the triple in the selected space.
+This page covers reading and typing coordinates: where the crosshair is in scanner, voxel, FreeSurfer and
+MNI space, and how to go to a point.
+
+### Go to a point
+
+1. In the coordinate bar at the top of the info panel, choose the space.
+2. Type the three numbers and press Enter. The crosshair moves there and every pane follows.
+
+**Copy** gives the crosshair's triple in the selected space.
+
+### The spaces
+
+| Space | Available |
+|---|---|
+| **World RAS** | always: scanner millimetres, the space every layer is drawn in |
+| **Voxel** | per volume: the voxel index in that file |
+| **tkr-RAS** | per volume: FreeSurfer's surface space |
+| **MNI152 affine** and **nonlinear** | with a SimNIBS `toMNI/` folder beside the subject; the two give different numbers |
+
+A space that is not available is listed greyed out with the reason.
+
+### Good to know
+
+- On a surface the info panel also gives the vertex index, and with a FreeSurfer subjects directory set in
+  [Settings]({{ site.baseurl }}/guide/themes-settings.html) the matching **fsaverage** vertex and its
+  coordinate (quoted in fsaverage's own tkr-RAS, labelled with the surface it came from). SimNIBS
+  `surfaces/lh.central.gii` with its `lh.sphere.reg.gii` is the case this reads.
 
 ## Themes & settings
 
-`⚙` in the toolbar opens Settings. **System / Light / Dark** applies at once and is remembered; System follows
-the operating system. The view panes stay black in every theme, so a scan looks the same in each.
+`⚙` in the toolbar (or **⌘,** / **Ctrl+,**) opens Settings. Settings belong to this computer, not to a
+scene.
 
 <div class="shot-pair">
   <figure>
-    <img src="screenshots/2026-08-29/ui/ui-window-dark.png" alt="The window in the dark theme" loading="lazy">
-    <figcaption>The window in the dark theme</figcaption>
+    <img src="screenshots/2026-08-29/ui/ui-window-open-light.png" alt="The window in the light theme" loading="lazy">
+    <figcaption>The window in the light theme</figcaption>
   </figure>
   <figure>
     <img src="screenshots/2026-08-29/ui/ui-settings.png" alt="The Settings dialog" loading="lazy">
@@ -662,66 +944,120 @@ the operating system. The view panes stay black in every theme, so a scan looks 
   </figure>
 </div>
 
-Settings belong to the machine, not the scene: the **FreeSurfer subjects directory** (turns on fsaverage
-vertex read-out), **reopen last scene on launch**, **show one layer at a time**, and checking for extension
-updates on launch.
+| Tab | Settings |
+|---|---|
+| **Appearance** | **Theme**: **System**, **Light** or **Dark**, applied at once (System follows the operating system). **Show one layer at a time** keeps one layer editor open |
+| **Capture** | the screenshot defaults: **Background**, **DPI**, **Auto-trim** |
+| **Paths** | the **FreeSurfer subjects directory**, which adds the fsaverage vertex to the info panel |
+| **Startup** | **Reopen last scene on launch** (off by default); **Check for updates on launch**, which also refreshes the extension catalogue |
+
+The view panes stay black in every theme, so a scan looks the same in each.
 
 ## Scenes
 
-A **scene** (`something.tetravox.json`) remembers what you were looking at: the open files, every layer's
-settings, the crosshair, the layout, each camera, region edits, measurements and the theme. It is a small text
-file that points at your data on disk; it does **not** contain the data.
+A **scene** (`something.tetravox.json`) saves what you are looking at so you can come back to it, or send it
+to a colleague who has the same data: the open files, every layer's settings, the crosshair, the layout,
+each camera, region edits, measurements and the theme.
+
+### Save and open
 
 | | |
 |---|---|
-| **⌘S / Ctrl+S** | Save. A sheet the first time, then the same file with no dialog |
+| **⌘S / Ctrl+S** | Save. The first time you choose a file; after that it saves to the same file with no dialog |
 | **⇧⌘S / Ctrl+Shift+S** | Save As… |
-| **⌘O**, a drop, **File ▸ Open Recent**, or a double-click in the file manager | Open one |
+| **⇧⌘O / Ctrl+Shift+O**, **⌘O**, a drop, **File ▸ Open Recent**, or a double-click in the file manager | Open one |
+| **⌘N / Ctrl+N** | New Scene: close everything and start empty |
 
 The first Save offers `<first dataset's folder>/<its name>.tetravox.json`. The title bar shows the scene name
-and a `•` for unsaved changes — including a camera you moved and put back.
+and a `•` for unsaved changes, including a camera you moved and put back.
 
-Opening a scene **replaces** what is on screen. Do not drop a scene and other files together: the scene loads
-and the other files land on top of it.
+### When the data has moved
 
-**When the data has moved**, Tetravox looks relative to the scene file (so copying the whole folder works),
-then at the original absolute path, then for the file's name beside the scene. If a file is still missing, the
-**Locate** dialog lists it with the paths tried; point it at the file (a fingerprint confirms it is the same
-file — not a security check) or **Skip** it to open the rest without its layers.
+A scene is a small text file that points at your data; it does **not** contain the data. When a file is not
+where it was, Tetravox looks relative to the scene file (so copying the whole folder works), then at the
+original absolute path, then for the file's name beside the scene.
 
-**Reopen last scene on launch** (Settings ▸ Scenes) is off by default, because a scene can reload hundreds of
-megabytes. A file named on the command line always wins.
+If a file is still missing, the **Locate** dialog lists it with the paths it tried. For each file press
+**Locate…** and point at it, or **Skip** it; then **Open scene**, or **Open without them** to open the rest
+without their layers.
+
+### Good to know
+
+- Opening a scene **replaces** what is on screen. Do not drop a scene and other files together.
+- **Reopen last scene on launch** (**Settings ▸ Startup**) is off by default, because a scene can reload
+  hundreds of megabytes. A file named on the command line always wins.
 
 ## Screenshots & video
 
-The toolbar's screenshot button saves one pane or the whole grid as a PNG at a size or scale you choose, with
-the DPI written into the file. Choose which overlays to include — colour bar, orientation letters, crosshair,
-corner info, scale bar, cube — and a background (the scene's, white, black or transparent). The **figure**
-presets make a labelled multi-panel export on white, sized in millimetres at a journal's DPI.
+This page covers saving pictures of the panes, from a quick PNG to a labelled multi-panel figure sized for a
+journal.
 
-For batches of figures or a video, drive the app from a script: it runs without a window and never takes
-focus. See [Automation & Python]({{ site.baseurl }}/AUTOMATION.html).
+### Save a picture now
+
+Press **Screenshot** in the toolbar. A PNG is saved to your Downloads folder as `tetravox-<date and
+time>.png`, with the options the Screenshot dialog last used (its defaults are in **Settings ▸ Capture**).
+
+### Choose what goes in it
+
+Press the **▾** beside **Screenshot**.
+
+![The Screenshot dialog, with a preview of the whole grid](screenshots/2026-08-29/ui/ui-screenshot-dialog.png)
+
+The dialog offers:
+
+| Setting | Choices |
+|---|---|
+| **Target** | **Whole grid**, **One view** (then **View to capture**), or **Figure — panels with A/B/C labels** |
+| **Preset** | **Web · 144 dpi**, **Print · 300 dpi**, **Print · 600 dpi**, **Transparent · 300 dpi** |
+| Size | **Width (mm)** with column widths **1 col · 85 mm**, **1.5 col · 114 mm**, **2 col · 174 mm**; or **Width (px)** / **Height (px)**, **Scale (×)** and **DPI** (written into the PNG) |
+| **Background** | the scene's, white, black or transparent; **Auto-trim** crops the empty border |
+| **Include** | **Colour bars**, **Orientation letters**, **Crosshair**, **Corner info**, **Scale bar**, **Orientation cube** |
+
+The RAD/NEU badge is always included: a picture without it could be read the wrong way round.
+
+**Save PNG** writes the file; **Defaults…** opens the capture defaults.
+
+### A multi-panel figure
+
+Set **Target** to **Figure — panels with A/B/C labels**, then choose the **Panels**, the number of
+**Columns**, the **Labels** (A, B, C; a, b, c; or none), the **Gutter (mm)** and a white or transparent page.
+Each panel keeps its own colour bar, letters and scale bar. **Save figure PNG** writes it.
+
+### Batches and video
+
+For many figures, slice sweeps, turntables or a video, drive the app from a script: it runs without a window
+and never takes focus. See [Automation & Python]({{ site.baseurl }}/AUTOMATION.html).
 
 ## Keyboard shortcuts
 
-Shortcuts are ignored while a text field has focus. The toolbar's **?** button shows this list in the app,
-grouped in tabs.
+Every key and gesture, in one place. Shortcuts are ignored while a text field has focus. The toolbar's **?**
+button (or `?`, or `F1`) shows this list in the app.
 
 ![The key-map dialog, bindings grouped in tabs](screenshots/2026-08-29/ui/ui-keymap-tabs.png)
 
-**File**: `⌘O` / `Ctrl+O` open, `⌘S` / `Ctrl+S` save the scene, `⇧⌘S` / `Ctrl+Shift+S` save as.
+**File**
+
+| Key | Action |
+|---|---|
+| `⌘O` / `Ctrl+O` | Open… |
+| `⇧⌘O` / `Ctrl+Shift+O` | Open Scene… |
+| `⌘S` / `Ctrl+S` | Save the scene |
+| `⇧⌘S` / `Ctrl+Shift+S` | Save the scene as… |
+| `⌘N` / `Ctrl+N` | New Scene |
+| `⌘,` / `Ctrl+,` | Settings |
 
 **View**
 
 | Key | Action |
 |---|---|
 | `r` | Reset the active view to fit the scene |
-| `x` | Cycle the layout |
+| `x` | Cycle the layout (2×2, 1+3, 3D) |
 | `o` | Toggle the 3D camera between perspective and orthographic |
 | `c` | Toggle the crosshair |
-| `k` | Link or unlink the active slice pane from the shared cursor |
+| `k` | Link or unlink the active slice pane from the shared crosshair |
 | `⇧K` | Link every pane again |
-| `Home` | Reset: refit every view, send the cursor to world (0, 0, 0), cancel any measurement in progress — layers and loaded datasets are untouched |
+| `+` / `-` | Zoom the pane under the pointer |
+| `Home` | Reset: refit every view, send the crosshair to world (0, 0, 0), cancel any measurement in progress; layers and loaded datasets are untouched |
 
 **Measure** (and annotate)
 
@@ -759,12 +1095,12 @@ grouped in tabs.
 | `⌃↑` / `⌃↓` (or `⌘↑` / `⌘↓`) | Move the active layer up / down the stack |
 | `,` / `.` | Previous / next 4D volume, or previous / next field of the active mesh layer |
 
-**Cursor**
+**Crosshair**
 
 | Key | Action |
 |---|---|
 | `PgUp` / `PgDn` | Step one slice forward / back along the view normal |
-| `↑` `↓` `←` `→` | Nudge the cursor |
+| `↑` `↓` `←` `→` | Nudge the crosshair |
 
 **Panels**
 
@@ -772,7 +1108,7 @@ grouped in tabs.
 |---|---|
 | `⌃[` / `⌃]` (or `⌘[` / `⌘]`) | Collapse/expand the left layer panel / the right info panel (drag a sidebar's inner edge to resize it; double-click the edge to reset) |
 
-**Pointer gestures** (not keys, but part of the same sheet)
+**Pointer gestures** (not keys, but listed with them)
 
 | Where | Gesture | Action |
 |---|---|---|
@@ -790,13 +1126,10 @@ grouped in tabs.
 | | Alt-click | Solo: hide every other region |
 | | Double-click | Move the cursor to the region's centroid |
 
-**Oblique planes**
+In version 0.9.1 and earlier the regions-list double-click lands in the wrong place; click the region in
+a slice instead.
 
-Drag the gizmo's ring handles to rotate the plane and its stem to slide it along the normal.
-Plane-from-3-points takes the next three clicks in any 2D pane. A camera preset puts the pane back on axial /
-coronal / sagittal.
-
-**Extension keys** — `a s d f g n p t z Delete Backspace` — belong to whichever
+**Extension keys** (`a s d f g n p t z Delete Backspace`) belong to whichever
 [extension]({{ site.baseurl }}/guide/extensions.html) is open and do nothing otherwise (plain `Delete` /
 `Backspace` still delete a selected mark first). They never override a key above. The [sEEG
 contacts]({{ site.baseurl }}/guide/seeg-contacts.html) extension binds:
@@ -804,10 +1137,9 @@ contacts]({{ site.baseurl }}/guide/seeg-contacts.html) extension binds:
 | Key | Action |
 |---|---|
 | `a` | Add contacts (place mode) |
-| `s` | Snap the selected contact to the metal |
-| `⇧S` | Snap the whole electrode |
+| `s` | Snap the selected contact onto the shaft axis |
+| `⇧S` | Snap the whole electrode onto its shaft axis |
 | `n` / `p` | Next / previous contact |
-| `f` | Re-fit the shaft |
 | `t` | Flip which end is the tip |
 | `g` | Contacts visible through slices |
 | `d` | Shaft lines on or off |
@@ -816,19 +1148,17 @@ contacts]({{ site.baseurl }}/guide/seeg-contacts.html) extension binds:
 
 ## Troubleshooting
 
-* **"No WebGL2 context"** — the GPU or its driver was refused. Update your GPU drivers; `chrome://gpu` in any
-  Chromium browser says what was blocked.
-* **A slow, software renderer** — the status bar names the renderer; `chrome://gpu` says why the GPU was
-  refused.
-* **"Reduced precision" in the status bar** — your GPU cannot display 16-bit volumes at full precision, so the
-  picture is 8-bit. Probed values are unaffected.
-* **A black or empty 3D view with a mesh loaded** — check the tissue table for everything switched off.
-  (Meshes with no surface of their own, such as SimNIBS `grey_*.msh`, get one extracted automatically.)
-* **The window opens black on a light theme** — please report it.
-* **A large mesh is slow to load, or the app feels sluggish** — a head mesh can be over 100 MB. Keep *reopen
-  last scene on launch* off unless you want it, and open one heavy dataset at a time when memory is tight.
-* **macOS: "Tetravox is damaged and can't be opened"** — official releases are signed and open directly; this
-  message means an unsigned local build. Clear it once with `xattr -dr com.apple.quarantine
-  /Applications/Tetravox.app`.
-* **A "Locate" dialog when opening a scene** — some files were not found; see
-  [Scenes]({{ site.baseurl }}/guide/scenes.html). Point Locate at each file, or Skip it.
+What to do when something does not look or behave as expected.
+
+| What you see | What to do |
+|---|---|
+| **"No WebGL2 context"** | The GPU or its driver was refused. Update your graphics driver; `chrome://gpu` in any Chromium browser says what was blocked |
+| **"software rasteriser"** in the status bar, and a slow app | The GPU was refused and the picture is drawn in software. `chrome://gpu` says why |
+| **A black or empty 3D view with a mesh loaded** | Check the tissue list for everything switched off. A mesh with no surface of its own, such as SimNIBS `grey_*.msh`, gets one extracted automatically |
+| **"open the surface it belongs to first"** | A `.annot`, morph file or `.func.gii` needs its surface open; open the surface, then the file |
+| **A FreeSurfer surface sits off the scan** | The file leaves out the scan's offset. Run `mris_convert --to-scanner surf/lh.pial lh.pial.gii` and open the `.gii`; see [Surfaces & annotations]({{ site.baseurl }}/guide/surfaces-annotations.html) |
+| **A large mesh is slow to load, or the app feels sluggish** | A head mesh can be over 100 MB. Keep *Reopen last scene on launch* off, and open one heavy dataset at a time when memory is tight |
+| **A "Locate" dialog when opening a scene** | Some files were not found; see [Scenes]({{ site.baseurl }}/guide/scenes.html). Point Locate at each file, or Skip it |
+| **"⚠ forced nearest" in a volume's 2D Advanced** | The graphics card cannot filter this volume's format smoothly, so it is drawn with hard voxel edges. Values are unaffected |
+| **macOS: "Tetravox is damaged and can't be opened"** | Official releases are signed and open directly; this message means an unsigned local build. Clear it once with `xattr -dr com.apple.quarantine /Applications/Tetravox.app` |
+| **The window opens black on a light theme** | Please [report it](https://github.com/idossha/tetravox/issues) |

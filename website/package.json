@@ -7,10 +7,16 @@
   "scripts": {
     "dev": "node scripts/sync.mjs && node scripts/gallery.mjs && node scripts/sample-data.mjs && node scripts/extensions.mjs && vitepress dev",
     "build": "node scripts/sync.mjs && node scripts/gallery.mjs && node scripts/sample-data.mjs && node scripts/extensions.mjs && node scripts/check-images.mjs && vitepress build",
-    "preview": "vitepress preview"
+    "preview": "vitepress preview",
+    "check": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tetravox/engine": "workspace:*"
   },
   "devDependencies": {
     "sharp": "^0.35.4",
-    "vitepress": "^1.6.4"
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.42"
   }
 }

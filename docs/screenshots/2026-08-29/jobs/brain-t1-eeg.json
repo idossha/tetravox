@@ -3,111 +3,380 @@
   "scene": {
     "files": [
       "${TETRAVOX_DATA}/m2m_ernie/T1.nii.gz",
-      "${TETRAVOX_DATA}/m2m_ernie/eeg_positions/GSN-HydroCel-185.geo"
+      "${TETRAVOX_DATA}/m2m_ernie/eeg_positions/GSN-HydroCel-185.geo",
+      "${TETRAVOX_DATA}/m2m_ernie/ernie.msh"
     ],
     "preset": "plain"
   },
   "window": {
-    "width": 1400,
-    "height": 1140
+    "width": 400,
+    "height": 325
   },
   "actions": [
     {
+      "layout": "2x2",
+      "type": "set"
+    },
+    {
       "layer": "T1.nii.gz",
       "patch": {
-        "showIn3D": true,
-        "showColorbar": true,
+        "showColorbar": false,
         "scale": {
           "kind": "linear",
-          "lo": 889,
-          "hi": 19896
+          "lo": 1500,
+          "hi": 24800
         },
         "clearBackground": {
           "enabled": true,
           "value": 1500
-        }
+        },
+        "showIn3D": false
       },
       "type": "set"
     },
     {
       "layer": "GSN-HydroCel-185.geo",
       "patch": {
-        "labels": []
+        "labels": [],
+        "color": [
+          0.36,
+          0.84,
+          0.62,
+          1
+        ],
+        "radiusMm": 3.0
       },
       "type": "set"
     },
     {
-      "layout": "2x2",
+      "layer": "ernie.msh",
+      "patch": {
+        "colorMode": "tag",
+        "tagStyle": {
+          "1": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "1001": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "2": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.64,
+              0.6,
+              0.62,
+              1
+            ]
+          },
+          "1002": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.64,
+              0.6,
+              0.62,
+              1
+            ]
+          },
+          "3": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "1003": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "5": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "1005": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "6": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "1006": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "7": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "1007": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "8": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "1008": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "9": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "1009": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "10": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1010": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1099": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2102": {
+            "visible": false,
+            "opacity": 1.0
+          }
+        },
+        "fillIn2D": false,
+        "contoursIn2D": false,
+        "showColorbar": false
+      },
+      "type": "set"
+    },
+    {
       "cursor": [
-        19.3,
-        15.5,
-        14.8
+        0.0,
+        10.0,
+        40.0
       ],
       "type": "set"
     },
     {
       "view": "axial",
-      "mmPerPx": 0.3,
-      "type": "set"
+      "mmPerPx": 0.44,
+      "type": "set",
+      "center": [
+        -3.3,
+        -6.0
+      ]
     },
     {
       "view": "coronal",
-      "mmPerPx": 0.3,
-      "type": "set"
+      "mmPerPx": 0.44,
+      "type": "set",
+      "center": [
+        -3.3,
+        -3.0
+      ]
     },
     {
       "view": "sagittal",
-      "mmPerPx": 0.3,
-      "type": "set"
+      "mmPerPx": 0.44,
+      "type": "set",
+      "center": [
+        6.0,
+        -3.0
+      ]
     },
     {
       "view": "view3d",
-      "camera": "L",
-      "distance": 470,
+      "camera": "A",
+      "distance": 520,
       "type": "set"
     },
     {
       "type": "tween",
-      "out": "_camera-oblique",
+      "out": "_camera",
       "frames": 1,
       "view": "view3d",
       "width": 64,
       "height": 64,
       "gif": false,
       "orbit": {
-        "degrees": -20,
-        "axis": "y"
+        "degrees": 20,
+        "axis": "x"
       },
       "to": {
-        "distance": 470
+        "distance": 520,
+        "target": [
+          0,
+          18,
+          -10
+        ]
       }
     },
     {
       "type": "tween",
-      "out": "_camera-oblique",
+      "out": "_camera",
       "frames": 1,
       "view": "view3d",
       "width": 64,
       "height": 64,
       "gif": false,
       "orbit": {
-        "degrees": -35,
+        "degrees": 40,
         "axis": "z"
       },
       "to": {
-        "distance": 470
+        "distance": 520,
+        "target": [
+          0,
+          18,
+          -10
+        ]
       }
     },
     {
       "view": "grid",
-      "width": 2344,
-      "height": 1904,
+      "width": 1600,
+      "height": 1300,
       "background": "black",
       "include": {
-        "crosshair": true,
-        "colorbar": true,
-        "cornerInfo": true,
-        "orientationLabels": true
+        "orientationLabels": true,
+        "cornerInfo": false,
+        "crosshair": false,
+        "colorbar": false
       },
       "type": "screenshot",
       "out": "brain-t1-eeg"

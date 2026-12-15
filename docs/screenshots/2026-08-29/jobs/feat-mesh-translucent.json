@@ -4,11 +4,11 @@
     "files": [
       "${TETRAVOX_DATA}/m2m_ernie/ernie.msh"
     ],
-    "preset": "mesh-tissues-translucent"
+    "preset": "plain"
   },
   "window": {
-    "width": 1400,
-    "height": 1140
+    "width": 350,
+    "height": 350
   },
   "actions": [
     {
@@ -16,16 +16,296 @@
       "type": "set"
     },
     {
-      "view": "view3d",
-      "camera": "L",
-      "distance": 520,
+      "layer": "ernie.msh",
+      "patch": {
+        "colorMode": "tag",
+        "faceMode": "both",
+        "tagStyle": {
+          "1": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "1001": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.95,
+              0.94,
+              0.91,
+              1
+            ]
+          },
+          "2": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.64,
+              0.6,
+              0.62,
+              1
+            ]
+          },
+          "1002": {
+            "visible": true,
+            "opacity": 1.0,
+            "color": [
+              0.64,
+              0.6,
+              0.62,
+              1
+            ]
+          },
+          "3": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "1003": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.45,
+              0.63,
+              0.8,
+              1
+            ]
+          },
+          "5": {
+            "visible": true,
+            "opacity": 0.3,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "1005": {
+            "visible": true,
+            "opacity": 0.3,
+            "color": [
+              0.82,
+              0.64,
+              0.55,
+              1
+            ]
+          },
+          "6": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "1006": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.92,
+              0.92,
+              0.94,
+              1
+            ]
+          },
+          "7": {
+            "visible": true,
+            "opacity": 0.5,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "1007": {
+            "visible": true,
+            "opacity": 0.5,
+            "color": [
+              0.87,
+              0.8,
+              0.62,
+              1
+            ]
+          },
+          "8": {
+            "visible": true,
+            "opacity": 0.5,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "1008": {
+            "visible": true,
+            "opacity": 0.5,
+            "color": [
+              0.74,
+              0.6,
+              0.46,
+              1
+            ]
+          },
+          "9": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "1009": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.6,
+              0.16,
+              0.18,
+              1
+            ]
+          },
+          "10": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1010": {
+            "visible": false,
+            "opacity": 1.0,
+            "color": [
+              0.66,
+              0.36,
+              0.32,
+              1
+            ]
+          },
+          "1099": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1102": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1501": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "1502": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2101": {
+            "visible": false,
+            "opacity": 1.0
+          },
+          "2102": {
+            "visible": false,
+            "opacity": 1.0
+          }
+        }
+      },
       "type": "set"
     },
     {
       "view": "view3d",
-      "width": 900,
-      "height": 900,
+      "camera": "A",
+      "distance": 470,
+      "type": "set"
+    },
+    {
+      "type": "tween",
+      "out": "_camera",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 14,
+        "axis": "x"
+      },
+      "to": {
+        "distance": 470,
+        "target": [
+          5,
+          20,
+          -19
+        ]
+      }
+    },
+    {
+      "type": "tween",
+      "out": "_camera",
+      "frames": 1,
+      "view": "view3d",
+      "width": 64,
+      "height": 64,
+      "gif": false,
+      "orbit": {
+        "degrees": 58,
+        "axis": "z"
+      },
+      "to": {
+        "distance": 470,
+        "target": [
+          5,
+          20,
+          -19
+        ]
+      }
+    },
+    {
+      "view": "view3d",
+      "width": 1400,
+      "height": 1400,
+      "background": "transparent",
       "include": {
+        "orientationLabels": false,
+        "cornerInfo": false,
+        "crosshair": false,
         "colorbar": false
       },
       "type": "screenshot",

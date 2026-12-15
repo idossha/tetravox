@@ -20,7 +20,7 @@
  * panels and the smooth greys of an MRI slice are both clean at it, and a step
  * to 90 costs ~60% more bytes for a difference no viewer can see.
  */
-import { copyFileSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
 import sharp from 'sharp';
 
@@ -33,6 +33,12 @@ export const QUALITY = 82;
  * their width never approached.
  */
 export const LIMITS = { width: 1600, height: 2000 };
+
+/**
+ * The home page shows these across its full 1280 px, where 1600 px would blur the app's own text on a
+ * 2x screen. They get a second file, `<name>-wide.webp`, for `srcset`.
+ */
+const WIDE = { files: /ui-window-open-(dark|light)\.png$/, limits: { width: 2560, height: 2000 } };
 
 const RASTER = new Set(['.png', '.jpg', '.jpeg']);
 
@@ -53,15 +59,15 @@ export function rewriteRasterRefs(body, prefix) {
 }
 
 /** Re-encode one raster to `outPath` (already `.webp`). Returns its size in bytes. */
-export async function encode(srcPath, outPath) {
+export async function encode(srcPath, outPath, limits = LIMITS) {
   mkdirSync(dirname(outPath), { recursive: true });
   const image = sharp(srcPath);
   const { width, height } = await image.metadata();
   const resize =
-    width > LIMITS.width || height > LIMITS.height
+    width > limits.width || height > limits.height
       ? {
-          width: Math.min(width, LIMITS.width),
-          height: Math.min(height, LIMITS.height),
+          width: Math.min(width, limits.width),
+          height: Math.min(height, limits.height),
           fit: 'inside',
         }
       : null;
@@ -70,14 +76,24 @@ export async function encode(srcPath, outPath) {
   return size;
 }
 
+/** Is `outPath` at least as new as the master it was made from? */
+function upToDate(srcPath, outPath) {
+  return existsSync(outPath) && statSync(outPath).mtimeMs >= statSync(srcPath).mtimeMs;
+}
+
 /**
  * Mirror `srcDir` into `outDir`, re-encoding rasters and copying the rest.
  * `filter(absolutePath)` drops entries (sync.mjs uses it to keep .md out of
  * public/, where VitePress would pick it up as a page).
+ *
+ * Incremental: a master older than its output is skipped, and an output with no master is removed.
+ * Clearing the directory first would 404 every picture on a running dev server for the length of a
+ * full re-encode.
  */
 export async function mirror(srcDir, outDir, { filter = () => true } = {}) {
   let encoded = 0;
   let bytes = 0;
+  const kept = new Set();
   const walk = async (dir) => {
     for (const name of readdirSync(dir)) {
       const from = join(dir, name);
@@ -87,15 +103,30 @@ export async function mirror(srcDir, outDir, { filter = () => true } = {}) {
         continue;
       }
       const to = join(outDir, webName(relative(srcDir, from)));
-      if (isRaster(from)) {
-        bytes += await encode(from, to);
-        encoded += 1;
-      } else {
-        mkdirSync(dirname(to), { recursive: true });
-        copyFileSync(from, to);
+      const outputs = [[to, LIMITS]];
+      if (WIDE.files.test(name)) outputs.push([to.replace(/\.webp$/, '-wide.webp'), WIDE.limits]);
+      for (const [out, limits] of outputs) {
+        kept.add(out);
+        if (upToDate(from, out)) continue;
+        if (isRaster(from)) {
+          bytes += await encode(from, out, limits);
+          encoded += 1;
+        } else {
+          mkdirSync(dirname(out), { recursive: true });
+          copyFileSync(from, out);
+        }
       }
     }
   };
   await walk(srcDir);
+  const prune = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) prune(full);
+      else if (!kept.has(full)) rmSync(full);
+    }
+  };
+  prune(outDir);
   return { encoded, bytes };
 }

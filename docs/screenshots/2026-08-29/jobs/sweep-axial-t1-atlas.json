@@ -8,15 +8,20 @@
     "preset": "plain"
   },
   "window": {
-    "width": 560,
-    "height": 560
+    "width": 400,
+    "height": 400
   },
   "actions": [
     {
       "type": "set",
       "layer": "T1.nii.gz",
       "patch": {
-        "showIn3D": false
+        "showIn3D": false,
+        "scale": {
+          "kind": "linear",
+          "lo": 1500,
+          "hi": 24800
+        }
       }
     },
     {
@@ -106,12 +111,12 @@
       "from": -45.0,
       "to": 70.0,
       "count": 33,
-      "fps": 12,
-      "format": "mp4",
-      "colors": 64,
+      "fps": 8,
       "sequence": "start",
-      "width": 560,
-      "height": 560,
+      "gif": false,
+      "width": 800,
+      "height": 800,
+      "background": "black",
       "include": {
         "colorbar": false
       }
@@ -123,12 +128,12 @@
       "from": 66.40625,
       "to": -41.40625,
       "count": 31,
-      "fps": 12,
-      "format": "mp4",
-      "colors": 64,
+      "fps": 8,
       "sequence": "end",
-      "width": 560,
-      "height": 560,
+      "gif": false,
+      "width": 800,
+      "height": 800,
+      "background": "black",
       "include": {
         "colorbar": false
       }

@@ -5,52 +5,131 @@ permalink: /AUTOMATION.html
 nav_order: 4
 ---
 
-# Automation — `--job`, the job schema, and the Python client
+# Automation & Python
 
-Tetravox can be driven from a script: load data, auto-configure a visualisation, and capture
-screenshots, slice sweeps and 3D turntables. It is the same application and the same WebGL2 engine the
-window runs — nothing here is a second, headless renderer — so a picture a job produces is a picture
-the product produces.
-
-**A job never puts a window on your screen and never takes focus.** It renders on the GPU in a window
-that is never shown.
-
-```sh
-Tetravox --job job.json --out figures/ [--quiet]
-```
-
-Exit status is `0` when every action succeeded and `1` otherwise, and `figures/job-result.json` says
-what was written, how long it took, and what went wrong.
-
-<figure class="shot">
-  <img src="screenshots/2026-08-29/hero/hero-field-on-mesh.png" alt="A simulated field as a thresholded heat overlay on a T1 and on the grey-matter mesh, produced by a job" loading="lazy">
-  <figcaption>A simulated field as a thresholded heat overlay on a T1 and on the grey-matter mesh, produced by a job</figcaption>
-</figure>
+Tetravox can make figures from a script: open your files, set up the view, and save screenshots, slice
+sweeps and 3D turntables, for one subject or a hundred. It is the same app and the same renderer as the
+window, so a picture a script makes is the picture you would see. **A script run never puts a window on your
+screen and never takes focus.**
 
 ---
 
-## 1. Ten seconds of Python
+## 1. Make a figure from Python
+
+You need Tetravox [installed](https://idossha.github.io/tetravox/install) and Python 3.9 or later. The
+client is plain Python with no dependencies:
 
 ```sh
-pip install -e python/
+pip install "git+https://github.com/idossha/tetravox.git#subdirectory=python"
 ```
 
+Put this in `figure.py`, next to a folder `data/` that holds a T1 and a field. The files of the **TI field
+on the grey-matter mesh** sample work as they are: download `T1.nii.gz` and `TI_max.nii.gz` from its
+[Sample data entry](https://idossha.github.io/tetravox/sample-data#ernie-ti).
+
 ```python
+from pathlib import Path
 from tetravox import Job
 
+data = Path("data")  # holds T1.nii.gz and TI_max.nii.gz
+
 result = (
-    Job(files=["m2m_ernie/T1.nii.gz", "Simulations/…/sim_TI_max.nii.gz"], preset="ti-field-on-t1")
-    .set(cursor=(0, -18, 8), view="axial", mm_per_px=0.3)
-    .screenshot("axial.png", view="axial", width=800, dpi=300, crosshair=False)
-    .sweep("sweep", view="axial", start=-50, stop=70, count=24, fps=12, format="mp4")
-    .run("figures/")
+    Job(
+        files=[data / "T1.nii.gz", data / "TI_max.nii.gz"],
+        preset="ti-field-on-t1",
+    )
+    .set(cursor=(-30, 10, 10))
+    .screenshot(
+        "axial.png", view="axial", width=1200, dpi=300, crosshair=False
+    )
+    .run("figures")
 )
 result.raise_for_status()
 print(result.files)
 ```
 
-That is the picture above, plus a 24-frame GIF and an MP4. Four runnable examples are in
-[`examples/capture/`](../examples/capture).
+Run it with `python figure.py`. A few seconds later `figures/axial.png` holds an axial slice through the
+point (-30, 10, 10) mm: the T1 in grey and the field above its 90th percentile on a heat scale, with colour
+bars, 1200 pixels wide at 300 dpi. `figures/job-result.json` records what was written and any warnings.
+
+What each line does:
+
+- `Job(files=..., preset=...)` opens the files as the Open… dialog would. The preset sets up the look from
+  the data itself; `ti-field-on-t1` is the one for a field over anatomy ([all presets](#22-presets)).
+- `.set(...)` changes the scene: here it moves the crosshair, which chooses the slices.
+- `.screenshot(...)` saves one PNG. `view` is `"axial"`, `"coronal"`, `"sagittal"`, `"view3d"`, or the
+  whole grid by default.
+- `.run("figures")` starts the app hidden, runs everything in order, and writes into `figures/`.
+
+Add `.sweep("sweep", view="axial", start=-50, stop=70, count=24, fps=12, format="mp4")` before `.run` for
+a 24-frame slice sweep as a GIF (and an MP4 when `ffmpeg` is installed), or `.orbit("turn")` for a 3D
+turntable. The client finds the app by itself on macOS and when installed from the Linux `.deb`; anywhere
+else, set `TETRAVOX_APP` to the program's path ([where it looks](#finding-the-app)). Four longer examples
+are in [`examples/capture/`](../examples/capture).
+
+### Many subjects
+
+With a folder `subjects/` that holds one folder per subject, each with its own `T1.nii.gz` and
+`TI_max.nii.gz`, this makes the same picture for every subject, in a `figures/` folder beside its data:
+
+```python
+from pathlib import Path
+from tetravox import Job
+
+for subject in sorted(Path("subjects").iterdir()):
+    job = Job(
+        files=[subject / "T1.nii.gz", subject / "TI_max.nii.gz"],
+        preset="ti-field-on-t1",
+    )
+    job.screenshot("axial.png", view="axial", width=1200, crosshair=False)
+    job.run(subject / "figures").raise_for_status()
+    print(subject.name, "done")
+```
+
+<figure class="shot">
+  <img src="screenshots/2026-08-29/hero/hero-field-on-mesh.png" alt="A left-insula TI field above 0.065 V/m over the T1 slices and on the left cortical surface, produced by a job" loading="lazy">
+  <figcaption>A left-insula TI field above 0.065 V/m over the T1 slices and on the left cortical surface, produced by a job</figcaption>
+</figure>
+
+### The same figure without Python
+
+The script writes a **job file**, a JSON document, and hands it to the app. You can write one yourself
+and run the app directly:
+
+```json
+{
+  "scene": {
+    "files": ["data/T1.nii.gz", "data/TI_max.nii.gz"],
+    "preset": "ti-field-on-t1"
+  },
+  "actions": [
+    { "type": "set", "cursor": [-30, 10, 10] },
+    { "type": "screenshot", "out": "axial.png", "view": "axial",
+      "width": 1200, "dpi": 300, "include": { "crosshair": false } }
+  ]
+}
+```
+
+```sh
+# macOS
+/Applications/Tetravox.app/Contents/MacOS/Tetravox --job job.json --out figures/
+# Linux (.deb)
+/opt/Tetravox/tetravox --job job.json --out figures/
+# Linux (AppImage)
+./Tetravox-*.AppImage --job job.json --out figures/
+```
+
+On Windows, call `Tetravox.exe` in the folder you chose in the installer:
+
+```bat
+"<install folder>\Tetravox.exe" --job job.json --out figures
+```
+
+Add `--quiet` to silence the log. The exit status is `0` when every action succeeded and `1` otherwise, and
+`figures/job-result.json` says what was written, how long it took, and what went wrong.
+
+Every key a job can hold is in [The job file](#2-the-job-file), and every method of the client in
+[The Python client](#3-the-python-client).
 
 ---
 
@@ -99,7 +178,7 @@ engine. The layer panel shows every layer the scene loaded, so a tour usually wa
 ### 2.1 `scene`
 
 Either a saved scene, which restores everything it carries — layers, colormaps, thresholds, the camera
-([ARCHITECTURE §4.6]({{ site.baseurl }}/ARCHITECTURE.html)):
+([ARCHITECTURE §4.6]({{ site.baseurl }}/ARCHITECTURE.html), developer reference):
 
 ```json
 { "scene": { "path": "study.tetravox.json" } }
@@ -137,7 +216,7 @@ never invents a lookalike.
 | Key | Meaning |
 |---|---|
 | `layer` | Which layer `patch` applies to: an index (bottom→top), a name (`"T1.nii.gz"`), a suffix of the dataset's path, or `"active"`. Default `"active"`. |
-| `patch` | A `Partial<Layer>` in the app's own vocabulary ([§4.4]({{ site.baseurl }}/ARCHITECTURE.html)) — `{"colormap": "viridis", "opacity": 0.6}` — passed to `Engine.updateLayer` untouched. |
+| `patch` | A `Partial<Layer>` in the app's own vocabulary ([§4.4]({{ site.baseurl }}/ARCHITECTURE.html), developer reference) — `{"colormap": "viridis", "opacity": 0.6}` — passed to `Engine.updateLayer` untouched. |
 | `active` | Make a layer the **active** one, the same selector as `layer`. It is what clicking a row in the layer panel does, and it is invisible to an engine screenshot — it decides which controls a `view: "window"` capture has on screen. |
 | `cursor` | `[x, y, z]` in world RAS millimetres. The slice planes are derived from it (§4.5), so this is how you choose a slice. |
 | `layout` | `1x1`, `1x3`, `1x3-horizontal`, `2x2`, `3d-only`, `1+3`, `3d+1`, `compare`. `1x3`, `1x3-horizontal` and `3d+1` are no longer on the toolbar but still render for a job; a scene saved in one reopens as `1+3`. `compare` is two independent slice panes, `compare-a` (left) and `compare-b` (right), created sagittal and coronal and showing every layer. |
@@ -151,7 +230,7 @@ never invents a lookalike.
 | `annotations` | `colorbar`, `crosshair`, `orientationLabels`, `cornerInfo`, `scaleBar`, `orientationCube` — the scene's chrome, as opposed to a single screenshot's `include` — and `marks`: `false` hides every mark and measurement in every pane and in every capture after it, as `h` does in the app (`true` shows them again). Nothing is deleted. |
 | `mode` | With `view: "compare-a"` or `"compare-b"` only: that pane's orientation, `sagittal`, `coronal` or `axial`. |
 | `show` | With `view: "compare-a"` or `"compare-b"` only: the layers that pane shows and no others, by the selectors `layer` takes — `["ct.nii.gz", "electrodes.tsv"]`. Set `layout: "compare"` first; the panes exist from then on. An entry `{ "layer": "ct.nii.gz", "look": "bone" }` shows that scalar volume in one of the Compare strip's looks in that pane only — `brain`, `soft-tissue`, `bone`, `bone-mip` (HU windows), `contrast` or `hot` (from the volume's percentiles); a look the layer cannot take is a warning and the layer is shown in its own look. The first entry **replaces** what the pane showed, as a plain drop does: every other layer and every look in that pane is cleared, a layer hidden in the layer panel is shown, and the pane is framed on the layer (its orientation kept); later entries add on top without moving the view. `mmPerPx` / `center` in the same action apply after this, so a job's own camera wins. A layer added after a pane was given its layers is not shown there. |
-| `linked` | With a 2D `view`: `false` unlinks that pane from the shared cursor at the cursor's current point (after this action's `cursor`), so later `cursor` moves leave it where it is; `true` links it again. |
+| `linked` | With a 2D `view`: `false` unlinks that pane from the shared crosshair at the crosshair's current point (after this action's `cursor`), so later `cursor` moves leave it where it is; `true` links it again. |
 | `viewCursor` | With a 2D `view`: `[x, y, z]` world RAS mm, the point that pane cuts through on its own. Unlinks it if it was linked. |
 
 #### Reading a scan from a job: Compare, looks, slab, volume render, surface
@@ -198,7 +277,7 @@ The volume editor's 2D and 3D parts, in the app's own vocabulary (§4.4):
 
 Marks — arrows, pen strokes and lassos — cannot be drawn by a job. They are scene state (§4.6's `marks`), so a
 job that needs them opens a scene that carries them (`scene.path`), and `set { "annotations": { "marks": false } }`
-hides them. `docs/screenshots/2026-08-29/jobs/feat-annotations.json` is one such job.
+hides them. The `feat-annotations.json` job in the repository's [screenshot set](https://github.com/idossha/tetravox/tree/main/docs/screenshots/2026-08-29) is one.
 
 #### `screenshot` — one PNG
 
@@ -261,7 +340,7 @@ scene the job set up.
 #### `tween` — N eased frames between two scene states
 
 `sweep` steps a slice and `orbit` turns a camera; each owns the one parameter it varies. A **tween**
-moves anything a number can describe — the cursor, the 3D camera's distance and target, a pane's zoom
+moves anything a number can describe — the crosshair (`cursor`), the 3D camera's distance and target, a pane's zoom
 and pan, and any numeric field of any layer: an opacity, a clip-plane offset, a threshold, an iso
 level, a glyph length — over `frames` frames with an ease. It is what a narrated shot needs, and it is
 what [`examples/capture/showcase.py`](../examples/capture/showcase.py) writes the showcase film out of.
@@ -345,7 +424,7 @@ a warning rather than silently applied. A `sequence` is not capped: it is as lon
 |---|---|
 | `out` | File name under `--out`; `.tetravox.json` is appended when missing. |
 
-Exactly what File ▸ Save Scene writes ([§4.6]({{ site.baseurl }}/ARCHITECTURE.html)): every layer,
+Exactly what File ▸ Save Scene writes ([§4.6]({{ site.baseurl }}/ARCHITECTURE.html), developer reference): every layer,
 colour map, threshold and camera as they stand after the preceding actions, with dataset paths
 **relative to the file**. Run a job beside its data and the scene names bare files — which is how the
 scenes shipped with **File ▸ Sample Data…** are produced (`scripts/sample-data/scenes/make-scenes.py`:
@@ -354,7 +433,7 @@ keyboard.
 
 #### `module` — run an extension's operation
 
-An **extension** ([§13]({{ site.baseurl }}/ARCHITECTURE.html)) is a first-party tool with its own panel,
+An **extension** ([§13]({{ site.baseurl }}/ARCHITECTURE.html), developer reference) is a first-party tool with its own panel,
 keys and files; the sEEG contact editor is the first. Every button in its panel is also an
 *operation*, and this one action type runs them — whichever extension, whichever operation, forever:
 
@@ -366,7 +445,7 @@ keys and files; the sEEG contact editor is the first. Every button in its panel 
 | Key | Meaning |
 |---|---|
 | `module` | An extension id this build carries. An unknown one is refused with the list of the ones that exist. |
-| `op` | One of that extension's declared operations (§2.7). |
+| `op` | One of that extension's declared operations. |
 | `args` | The operation's own arguments. **An argument it did not declare is an error**, not a key that is quietly dropped. |
 
 The extension's **manifest is the schema**, so the whole action — the id, the operation, every argument
@@ -394,8 +473,8 @@ What the operation returned comes back in the result file, so a job can *ask* as
   "files": [], "ms": 412, "result": { "moved": 96, "meanShiftMm": 0.42 } }
 ```
 
-The operations each extension offers are listed in §2.7 below, which is generated from the manifests
-themselves.
+The [sEEG contacts](https://idossha.github.io/tetravox/extensions/seeg) extension offers `load`, `snap`, `extend`, `renumber`, `flip-tip`, `ghost`, `wire`, `size`, `stats`,
+`save`, `export-qc`, `revert` and `delete`.
 
 ### 2.4 `job-result.json`
 
@@ -470,26 +549,6 @@ path into the document:
 An input file that does not exist is named. A job that produces no result at all within
 `TETRAVOX_JOB_TIMEOUT_MS` (default 600 000) fails rather than hanging.
 
-### 2.7 Extension operations
-
-Every operation the **compiled-in fixture** declares, with the arguments each one takes. A
-real (installed) extension declares its operations in its own manifest and documents them in
-its own repository and the Extensions catalogue, so it is not listed here — the sEEG editor is
-one such extension (§13.8). **This section is generated** from the manifests by
-`scripts/sync-module-docs.mjs` — the same declarations the job validator checks an action against
-— so edit a manifest and re-run the script rather than editing the table. CI checks it with
-`--check`.
-
-#### `tetravox.hello` — Hello 1.0.0
-
-| Operation | Arguments |
-|---|---|
-| `echo` | `text` a string |
-
-#### `tetravox.tabs` — Tabs 1.0.0
-
-This module declares no job operations.
-
 ---
 
 ## 3. The Python client
@@ -536,12 +595,12 @@ from tetravox.modules import seeg
 job = Job(files=[ct], preset="plain")
 seeg.load(job, ct=ct, tsv=tsv)        # open a CT and a BIDS electrodes table
 seeg.snap(job, scope="all", radius_mm=1.5)
-seeg.refit(job)                       # PCA line fit, even re-spacing, relabel
+seeg.renumber(job)                    # number every electrode 1…n from the tip
 seeg.stats(job)                       # per-electrode geometry, no files
 seeg.save(job, out="sub-01_space-T1w_electrodes.tsv")
 
 result = job.run("out/").raise_for_status()
-print(result.modules)     # [{'id': 'tetravox.seeg', 'version': '0.1.0'}]
+print(result.modules)     # [{'id': 'tetravox.seeg', 'version': '0.2.3'}]
 print(result.results())   # what each operation reported, in order
 ```
 
@@ -564,22 +623,16 @@ three frame methods, so a multi-shot video is expressible without hand-writing J
 
 `run()` looks, in order:
 
-1. **`TETRAVOX_APP`** — an executable, or a macOS `.app` bundle. Set it and nothing else is consulted.
-2. **The repository's own build** — `packages/app/release/**/Tetravox.app`, or a Linux `AppImage` /
-   `linux-unpacked` — when the client is installed from a checkout.
-3. **The platform's install location** — `/Applications/Tetravox.app`, or `tetravox` on `PATH`.
+1. **`run(app=...)`**, then **`TETRAVOX_APP`**: an executable, or a macOS `.app` bundle. Set either and
+   nothing else is consulted.
+2. **The repository's own build**, when the client is installed from a checkout (developers).
+3. **The install location**: `/Applications/Tetravox.app` or `~/Applications/Tetravox.app` on macOS;
+   `/opt/Tetravox/tetravox` (the `.deb`) or `/usr/local/bin/tetravox` on Linux.
+
+An AppImage, a `.tar.gz` folder and Windows are not looked for: set `TETRAVOX_APP` to the AppImage, to
+`tetravox` in the unpacked folder, or to `Tetravox.exe` in the folder you chose in the installer.
 
 Failure lists everywhere it looked, which is the one thing an "app not found" error must do.
-
-Against a **dev build** with nothing packaged, point it at Electron and let `TETRAVOX_APP_ARGS` carry
-the app directory:
-
-```sh
-pnpm --filter @tetravox/app run build
-export TETRAVOX_APP="$PWD/node_modules/.bin/electron"
-export TETRAVOX_APP_ARGS="$PWD/packages/app"
-python examples/capture/screenshot.py
-```
 
 ### Examples
 
@@ -596,14 +649,17 @@ SimNIBS subject directory; each stops with the list of files it could not find. 
 
 <div class="shot-pair">
   <figure>
-    <img src="screenshots/2026-08-29/brain/brain-t1-2x2.png" alt="A T1 in the 2x2 layout, captured by screenshot.py" loading="lazy">
-    <figcaption>A T1 in the 2x2 layout, captured by screenshot.py</figcaption>
+    <img src="screenshots/2026-08-29/brain/brain-t1-2x2.png" alt="A T1 in the 2x2 layout" loading="lazy">
+    <figcaption>A T1 in the 2x2 layout</figcaption>
   </figure>
   <figure>
-    <img src="screenshots/2026-08-29/features/feat-mesh-translucent.png" alt="The head mesh with translucent scalp and skull, captured by screenshot.py" loading="lazy">
-    <figcaption>The head mesh with translucent scalp and skull, captured by screenshot.py</figcaption>
+    <img src="screenshots/2026-08-29/features/feat-mesh-translucent.png" alt="The head mesh with translucent scalp and skull" loading="lazy">
+    <figcaption>The head mesh with translucent scalp and skull</figcaption>
   </figure>
 </div>
+
+Both pictures come from job files, kept in the `jobs` folder of the repository's
+[screenshot set](https://github.com/idossha/tetravox/tree/main/docs/screenshots/2026-08-29).
 
 ---
 
@@ -640,6 +696,38 @@ path *is* the user naming it.
 | `python/tests/test_modules.py` | `Job.module`, the typed sEEG wrappers and `JobResult.results()` — documents only, so they run with no app and no extension in the build. |
 | `packages/app/e2e/module-job.spec.ts` | A `--job` launch that activates an extension and runs its operation, asserted through `job-result.json` and the scene it saved. The `tetravox.hello` half runs everywhere (the data is `testdata/`); the sEEG half is gated on `TETRAVOX_SEEG_FIXTURE`, which names a built extension to stage. |
 
+
+### Running the client against a dev build
+
+With nothing packaged, point it at Electron and let `TETRAVOX_APP_ARGS` carry
+the app directory:
+
+```sh
+pnpm --filter @tetravox/app run build
+export TETRAVOX_APP="$PWD/node_modules/.bin/electron"
+export TETRAVOX_APP_ARGS="$PWD/packages/app"
+python examples/capture/screenshot.py
+```
+
+### 2.7 Extension operations
+
+Every operation the **compiled-in fixture** declares, with the arguments each one takes. A
+real (installed) extension declares its operations in its own manifest and documents them in
+its own repository and the Extensions catalogue, so it is not listed here — the sEEG editor is
+one such extension (§13.8). **This section is generated** from the manifests by
+`scripts/sync-module-docs.mjs` — the same declarations the job validator checks an action against
+— so edit a manifest and re-run the script rather than editing the table. CI checks it with
+`--check`.
+
+#### `tetravox.hello` — Hello 1.0.0
+
+| Operation | Arguments |
+|---|---|
+| `echo` | `text` a string |
+
+#### `tetravox.tabs` — Tabs 1.0.0
+
+This module declares no job operations.
 
 ## 5. Regenerating the showcase
 

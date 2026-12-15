@@ -1,0 +1,37 @@
+The data behind the live scenes on the Tetravox home page.
+
+Written by website/scripts/demo/build.py; regenerate rather than edit. stats.json holds the
+measurements the build printed (decimation and field errors, coverage, sizes).
+
+ernie, the SimNIBS example head (SimNIBS project, GPL-3.0; already redistributed under GPL-3.0 by
+the Tetravox sample-data releases). These files are derived from it and are GPL-3.0:
+
+  cortex.gii        both central (mid-cortical) surfaces, quadric-decimated to 60,000 triangles a
+                    hemisphere; node field TI_max (V/m) of the L_Insula temporal-interference
+                    simulation; node labels of the Desikan-Killiany atlas (SimNIBS atlas2subject
+                    'DK40') with the atlas's own colour table. Coordinates are int16 on a 1/32 mm
+                    grid with the scale in the GIfTI transform.
+  cortex-vertex.bin the same labels (uint8) and TI_max (uint16, 1/16384 V/m) per vertex, raw
+                    deflate, for the page's read-out.
+  head.gii          skin, compact bone, CSF and white-matter boundaries of ernie.msh, decimated,
+                    cut by a plane (each shell deeper than the one outside it), and the four
+                    electrode pads of the montage from the two high-frequency simulations; node
+                    labels name the tissue.
+  t1.nii.gz         ernie's T1, cropped to the head above the chin, resampled to 1.25 mm, windowed
+                    1500 to 24800 and stored in 7 bits with the scaling in scl_slope/scl_inter.
+  labels.nii.gz     ernie's segmentation labelling on the same grid, with each cortex voxel given
+                    the Desikan-Killiany region of the nearest vertex of its hemisphere's central
+                    surface (ctx-lh-*, ctx-rh-*, the colours of cortex.gii); ids renumbered densely;
+  labels_LUT.txt    its names and colours (FreeSurfer colour-table format).
+  field.nii.gz      TI_max of the same L_Insula simulation in grey and white matter, interpolated
+                    linearly onto the T1's grid, in steps of 0.001 V/m.
+  fibres.trx        6,000 streamlines of 40 to 250 mm, seeded at random in white matter (fixed seed)
+                    and tracked by this script through ernie's diffusion tensors as SimNIBS ships
+                    them: tensorlines in 1 mm steps, ended by FA below 0.1, a bend over 30 degrees or
+                    the edge of the brain; thinned to within 0.3 mm, float16 RAS-mm positions.
+
+sub-CHN, diffusion MRI from OpenNeuro (OpenNeuro publishes its public datasets under CC0),
+preprocessed with QSIPrep and tracked with MRtrix3 (iFOD2, 200,000 streamlines):
+
+  tracts.trx        3,500 streamlines of at least 40 mm chosen with a fixed seed, resampled every
+                    3 mm, float16 RAS-mm positions.

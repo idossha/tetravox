@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""The motion clips of the 2026-08-29 capture set — a GIF and an MP4 for each.
+"""The motion clips of the 2026-08-29 capture set — an MP4, a WebM and a poster for each.
 
     scripts/fetch-data.sh && scripts/fetch-public-samples.sh
     export TETRAVOX_DATA="$PWD/data/ernie" TETRAVOX_PUBLIC="$PWD/data/public"
     export TETRAVOX_TRACT_DATA=~/datasets/000   # orbit-tracts only
+    export TETRAVOX_TESTDATA=~/datasets/000/derivatives/SimNIBS/sub-ernie   # field-threshold-rise only
     export TETRAVOX_APP="$PWD/node_modules/.bin/electron"
     export TETRAVOX_APP_ARGS="$PWD/packages/app"
     python3 docs/screenshots/2026-08-29/jobs/build_motion.py [name ...]
 
-Five clips, 560 px wide, 56–72 frames at 12 fps — a 5–6 s loop, slow enough to read — with an MP4
-beside each GIF (the website embeds the MP4, the README the GIF). The PNG frames a job also writes are deleted afterwards: 300-odd frames of
-2 MB each are not a thing to keep in `docs/`.
+Five clips, 800 px square, 7–8 s loops. The job writes PNG frames (3D ones transparent); this
+script lays them on the page colour `#16181c` (slices stay on black), encodes an H.264 MP4 and a VP9
+WebM, keeps frame 0 as `<name>.png` for the poster, and deletes the frames. Only the two clips the
+docs show as GIFs (`GIF_KEPT`) also get a GIF. Set `TETRAVOX_SHOT_OUT` to write into another folder.
 
 **Every clip has to loop.** An `orbit` already does — its last frame stops one step short of the
 full turn, so frame *n* − 1 and frame 0 are one step apart like every other pair. A sweep and a
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import glob
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +36,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SET_DIR)))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 
 from tetravox import Job  # noqa: E402
+from build_modalities import AMOS_COLORS, SPINE_COLORS, colors  # noqa: E402  organ tones
+from build_modalities import turn as TURN  # noqa: E402  three-quarter 3D camera
 
 # The client absolutises `Job(files=…)`, so a scene is built with real paths and the **written**
 # document is put back to `${TETRAVOX_DATA}` / `${TETRAVOX_PUBLIC}` by `write_job`.
@@ -40,11 +45,18 @@ DATA = os.environ.get("TETRAVOX_DATA") or os.path.join(ROOT, "data", "ernie")
 PUB = os.environ.get("TETRAVOX_PUBLIC") or os.path.join(ROOT, "data", "public")
 TRACT = os.environ.get("TETRAVOX_TRACT_DATA") or os.path.expanduser("~/datasets/000")
 VARS = [(PUB, "${TETRAVOX_PUBLIC}"), (DATA, "${TETRAVOX_DATA}"), (TRACT, "${TETRAVOX_TRACT_DATA}")]
-OUT = os.path.join(SET_DIR, "motion")
+OUT = os.path.join(os.environ.get("TETRAVOX_SHOT_OUT") or SET_DIR, "motion")
+TESTDATA = os.environ.get("TETRAVOX_TESTDATA") or os.path.expanduser(
+    "~/datasets/000/derivatives/SimNIBS/sub-ernie"
+)
+VARS.insert(0, (TESTDATA, "${TETRAVOX_TESTDATA}"))
 
-WIDTH = 560
+WIDTH = 800
+WINDOW = (400, 400)  # half the output: in-picture text at twice the size
 FPS = 12
-COLORS = 64  # GIF palette. One global table, undithered (AUTOMATION §2.5).
+PAGE = "#16181c"
+MAX_CLIP = 1_500_000  # bytes, per MP4 / WebM
+GIF_KEPT = {"orbit-spine-vertebrae", "sweep-axial-t1-atlas"}  # docs/AUTOMATION.md shows these
 
 # ------------------------------------------------------------------------------------------------
 # Scene files and the numbers read off them (nibabel / the mesh's `.msh.opt`).
@@ -58,6 +70,10 @@ GREY_MESH = f"{DATA}/Simulations/Thalamus/TI/mesh/grey_Thalamus_TI.msh"
 TCK = f"{TRACT}/derivatives/ti-toolbox/tract_validation/mrtrix_ref/tracks_ifod2_200k.tck"
 TCK_C = (0.0, -17.0, 8.0)
 FIELD_LAYER = "grey_Thalamus_TI_subject_TI_max.nii.gz"
+# The L_Insula TI field on the smoothed central surface; its node field over the cortex:
+# p50 0.035, p95 0.076 V/m (the window shot's surface and colours).
+CENTRAL = f"{TESTDATA}/Simulations/L_Insula/TI/mesh/surfaces/L_Insula_TI_central.msh"
+CENTRAL_P50, CENTRAL_P95 = 0.035, 0.076
 # The centre of the grey-matter field volume's non-zero box — the brain, not the T1's box, which
 # reaches 143 mm below it into the neck.
 BRAIN_C = (2.3, 11.2, 15.9)
@@ -90,7 +106,8 @@ SPINE_CT_SEG = f"{PUB}/ctspine1k/volume-covid19-A-0377_ct_seg.nii.gz"
 SPINE_COLUMN = (1.6, -35.2, -74.4)
 
 
-BONE = {"kind": "linear", "lo": -450, "hi": 1050}
+BONE = {"kind": "linear", "lo": -500, "hi": 1300}  # W1800 / L400
+T1_SCALE = {"kind": "linear", "lo": 1500, "hi": 24800}  # white matter keeps its texture
 
 
 # ------------------------------------------------------------------------------------------------
@@ -158,30 +175,64 @@ def write_job(name, job):
         fh.write(text if text.endswith("\n") else text + "\n")
 
 
-def run(name, job):
-    """Render, then throw the PNG frames away — the GIF and the MP4 are the deliverables."""
+def ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *args], check=True)
+
+
+def encode(name, fps, bg):
+    """Frames -> `<name>.mp4`, `.webm`, poster `.png` (and `.gif` for `GIF_KEPT`), on `bg`."""
+    frames = os.path.join(OUT, f"{name}-%04d.png")
+    base = os.path.join(OUT, name)
+    src = ["-framerate", str(fps), "-i", frames, "-f", "lavfi", "-i", f"color=c={bg}:s={WIDTH}x{WIDTH}:r={fps}"]
+    lay = "[1:v][0:v]overlay=shortest=1,format=yuv420p"
+    # A dense clip (the tractogram) needs a higher CRF to stay under MAX_CLIP; step until it does.
+    for crf in (27, 31, 35, 39):
+        ffmpeg(*src, "-filter_complex", lay, "-c:v", "libx264", "-crf", str(crf), "-preset", "slow",
+               "-movflags", "+faststart", f"{base}.mp4")
+        if os.path.getsize(f"{base}.mp4") <= MAX_CLIP:
+            break
+    for crf in (40, 46, 52):
+        ffmpeg(*src, "-filter_complex", lay, "-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0",
+               "-row-mt", "1", f"{base}.webm")
+        if os.path.getsize(f"{base}.webm") <= MAX_CLIP:
+            break
+    ffmpeg("-i", os.path.join(OUT, f"{name}-0000.png"), "-f", "lavfi", "-i",
+           f"color=c={bg}:s={WIDTH}x{WIDTH}", "-filter_complex", "[1:v][0:v]overlay",
+           "-frames:v", "1", f"{base}.png")
+    if name in GIF_KEPT:
+        ffmpeg(*src, "-filter_complex",
+               "[1:v][0:v]overlay=shortest=1,scale=480:-1:flags=lanczos,split[a][c];"
+               "[a]palettegen=max_colors=48:stats_mode=diff[p];[c][p]paletteuse=dither=none",
+               f"{base}.gif")
+
+
+def run(name, job, fps=FPS, bg=PAGE):
+    """Render, encode, then throw the PNG frames away."""
     write_job(name, job)
     os.makedirs(OUT, exist_ok=True)
     r = job.run(OUT)
     for w in r.warnings:
         print("   warn:", w)
     r.raise_for_status()
+    encode(name, fps, bg)
     for png in glob.glob(os.path.join(OUT, "*-[0-9][0-9][0-9][0-9].png")):
         os.remove(png)
-    for stray in ("job-result.json",):
+    for stray in ("job-result.json", "_turn-0000.png", "_turnb-0000.png", f"{name}.gif" if name not in GIF_KEPT else ""):
         path = os.path.join(OUT, stray)
-        if os.path.exists(path):
+        if stray and os.path.exists(path):
             os.remove(path)
-    gif = os.path.join(OUT, f"{name}.gif")
-    size = os.path.getsize(gif) / 1e6 if os.path.exists(gif) else 0.0
-    print(f"[ok] {name}: gif {size:.2f} MB")
+    sizes = {
+        ext: os.path.getsize(os.path.join(OUT, f"{name}.{ext}")) / 1e6
+        for ext in ("mp4", "webm", "gif")
+        if os.path.exists(os.path.join(OUT, f"{name}.{ext}"))
+    }
+    print(f"[ok] {name}: " + ", ".join(f"{k} {v:.2f} MB" for k, v in sizes.items()))
 
 
 # `colorbar=False` because a frame action's `include` defaults to the colour bar **on**, and the
 # scene's `annotations` do not override a capture's `include`. Only the field clip has a field.
-CLIP = dict(
-    fps=FPS, format="mp4", colors=COLORS, width=WIDTH, height=WIDTH, colorbar=False
-)
+CLIP = dict(fps=FPS, gif=False, width=WIDTH, height=WIDTH, colorbar=False)
+CLIP3D = dict(CLIP, background="transparent")
 
 
 # ================================================================================================
@@ -192,7 +243,7 @@ CLIP = dict(
 
 def orbit_spine_vertebrae():
     """The CTSpine1K vertebra surfaces turning inside the CT's own three planes."""
-    j = Job(files=[SPINE_CT, SPINE_CT_SEG], window=(WIDTH, WIDTH))
+    j = Job(files=[SPINE_CT, SPINE_CT_SEG], window=WINDOW)
     # `showIn3D` puts **all three** slice planes in the 3D pane — there is no per-plane switch — and
     # the coronal one alone fills the frame and hides the vertebrae it is meant to sit behind. So the
     # clip is the surfaces on their own.
@@ -204,6 +255,7 @@ def orbit_spine_vertebrae():
             # (`layers/iso3d.ts`), so hiding the label slices hides the vertebrae with them.
             "visible": True,
             "interpolation": "nearest",
+            "labelColors": colors(SPINE_COLORS),
             "showIn3D": True,
             "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
         },
@@ -211,19 +263,20 @@ def orbit_spine_vertebrae():
     j.set(layout="3d-only", cursor=SPINE_COLUMN)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
     j.set(view="view3d", camera="A", distance=400)
-    j.orbit("orbit-spine-vertebrae", frames=72, degrees=360, axis="z", **CLIP)
+    j.orbit("orbit-spine-vertebrae", frames=96, degrees=360, axis="z", **CLIP3D)
     run("orbit-spine-vertebrae", j)
 
 
 def orbit_abdomen_organs():
     """AMOS22's fifteen organ labels as fifteen surfaces, turning."""
-    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=(WIDTH, WIDTH))
+    j = Job(files=[AMOS_CT, AMOS_CT_SEG], window=WINDOW)
     j.set(layer="amos_0004_ct.nii.gz", patch={"visible": False, "showIn3D": False})
     j.set(
         layer="amos_0004_seg.nii.gz",
         patch={
             "visibleLabels": AMOS_ORGANS_3D,
             "interpolation": "nearest",
+            "labelColors": colors(AMOS_COLORS),
             "showIn3D": True,
             "iso3d": {"enabled": True, "opacity": 1.0, "smooth": True},
         },
@@ -231,20 +284,20 @@ def orbit_abdomen_organs():
     j.set(layout="3d-only", cursor=AMOS_ORGAN_MASS)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
     j.set(view="view3d", camera="A")
-    aim(j, AMOS_ORGAN_MASS, 430)
-    j.orbit("orbit-abdomen-organs", frames=72, degrees=360, axis="z", **CLIP)
+    aim(j, AMOS_ORGAN_MASS, 540)
+    j.orbit("orbit-abdomen-organs", frames=96, degrees=360, axis="z", **CLIP3D)
     run("orbit-abdomen-organs", j)
 
 
 def orbit_tracts():
     """The whole tractogram, coloured by direction, turning."""
-    j = Job(files=[TCK], window=(WIDTH, WIDTH))
+    j = Job(files=[TCK], window=WINDOW)
     j.set(layer="tracks_ifod2_200k.tck", patch={"colorMode": "direction"})
     j.set(layout="3d-only", cursor=TCK_C)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
     j.set(view="view3d", camera="L")
     aim(j, TCK_C, 300)
-    j.orbit("orbit-tracts", frames=72, degrees=360, axis="z", **CLIP)
+    j.orbit("orbit-tracts", frames=96, degrees=360, axis="z", **CLIP3D)
     run("orbit-tracts", j)
 
 
@@ -255,8 +308,8 @@ def orbit_tracts():
 
 def sweep_axial_t1_atlas():
     """Inferior to superior through the T1 with the atlas outlined, and back."""
-    j = Job(files=[T1, LABELS], window=(WIDTH, WIDTH))
-    j.set(layer="T1.nii.gz", patch={"showIn3D": False})
+    j = Job(files=[T1, LABELS], window=WINDOW)
+    j.set(layer="T1.nii.gz", patch={"showIn3D": False, "scale": T1_SCALE})
     j.set(
         layer="labeling.nii.gz",
         patch={
@@ -270,8 +323,10 @@ def sweep_axial_t1_atlas():
     j.set(layout="1x3", cursor=(0.0, 0.0, 0.0), radiological=False)
     j.set(annotations={"crosshair": False, "colorbar": False, "scaleBar": False})
     j.set(view="axial", mm_per_px=0.36, center=pan_axial(T1_C, (0.0, 8.0, 0.0)))
-    pingpong_sweep(j, "sweep-axial-t1-atlas", "axial", -45.0, 70.0, 33, **CLIP)
-    run("sweep-axial-t1-atlas", j)
+    pingpong_sweep(
+        j, "sweep-axial-t1-atlas", "axial", -45.0, 70.0, 33, **{**CLIP, "fps": 8, "background": "black"}
+    )
+    run("sweep-axial-t1-atlas", j, fps=8, bg="black")
 
 
 
@@ -283,67 +338,37 @@ def sweep_axial_t1_atlas():
 
 
 def field_threshold_rise():
-    """The simulated field's threshold climbing p50 -> p97 over the T1, and falling back.
+    """The TI field on the smoothed cortex, its threshold rising p50 -> p95 and falling back.
 
-    The grey-matter mesh is a **plain surface** here, not a second copy of the field: it is the
-    backdrop the 2D overlay is read against, and a mesh left on its defaults paints a flat blue
-    slab over both panes (`colorMode` is `tag`, and `fillIn2D` fills the 2D cut).
+    The central surface is opened twice: a grey copy underneath, so a hidden fragment shows cortex
+    and not a hole, and the field copy on top, whose threshold the clip moves.
     """
-    j = Job(files=[T1, FIELD_VOLUME, GREY_MESH], preset="ti-field-on-t1", window=(WIDTH, WIDTH))
-    j.set(layer="T1.nii.gz", patch={"showColorbar": False, "showIn3D": False})
+    j = Job(files=[CENTRAL, CENTRAL], window=WINDOW)
+    j.set(layer=0, patch={"colorMode": "solid", "solidColor": [0.8, 0.78, 0.75, 1],
+                          "showColorbar": False})
     j.set(
-        layer="grey_Thalamus_TI.msh",
-        patch={
-            "colorMode": "solid",
-            "solidColor": [0.72, 0.72, 0.75, 1],
-            "fillIn2D": False,
-            "contoursIn2D": False,
-            "showColorbar": False,
-            "opacity": 1.0,
-        },
-    )
-    # The preset's percentiles count the 95 % of zero voxels outside the grey matter, so the scale is
-    # set from the field's own non-zero percentiles; the threshold is what the clip moves.
-    j.set(
-        layer=FIELD_LAYER,
+        layer=1,
         patch={
             "name": "TI_max (V/m)",
+            "colorMode": "overlay",
+            "overlay": {"name": "TI_max", "component": "mag"},
+            "colormap": "magma",
+            "scale": {"kind": "linear", "lo": 0.04, "hi": 0.12},
+            "threshold": {"lo": CENTRAL_P50, "hi": 1e9, "symmetric": False, "mode": "hide",
+                          "softEdge": 0},
             "showColorbar": True,
-            "scale": {
-                "kind": "heat",
-                "min": FIELD_P50,
-                "mid": FIELD_P97,
-                "max": FIELD_P999,
-                "truncate": False,
-                "inverse": False,
-                "negative": "hide",
-            },
         },
     )
-    # 2x2 rather than `3d+1`: at 560 px square, `3d+1` gives two 280 x 560 panes and a head is the
-    # wrong shape for one. Four 280 x 280 panes each hold a whole head at 0.66 mm/px.
-    j.set(layout="2x2", cursor=(0.0, 9.0, 18.0), radiological=False)
+    j.set(layout="3d-only")
     j.set(annotations={"crosshair": False, "colorbar": True, "scaleBar": False})
-    for view, pan in (("axial", pan_axial), ("coronal", pan_coronal), ("sagittal", pan_sagittal)):
-        j.set(view=view, mm_per_px=0.66, center=pan(T1_C, BRAIN_C))
-    j.set(view="view3d", camera="L")
-    aim(j, BRAIN_C, 300)
+    TURN(j, 58, 14, (0.0, 6.0, 18.0), 385)
 
     def state(lo):
-        return {"layers": [{"layer": FIELD_LAYER, "patch": {"threshold": {"lo": lo}}}]}
+        return {"layers": [{"layer": 1, "patch": {"threshold": {"lo": lo}}}]}
 
-    pingpong_tween(
-        j,
-        "field-threshold-rise",
-        FIELD_P50,
-        FIELD_P97,
-        29,
-        state,
-        view="grid",
-        # Four T1 panes is the densest frame in the set, so this one runs at 32 colours.
-        **{**CLIP, "colorbar": True, "colors": 32},
-    )
-    run("field-threshold-rise", j)
+    pingpong_tween(j, "field-threshold-rise", CENTRAL_P50, CENTRAL_P95, 29, state,
+                   view="view3d", **{**CLIP3D, "fps": 8, "colorbar": True})
+    run("field-threshold-rise", j, fps=8)
 
 
 CLIPS = {

@@ -7,8 +7,8 @@
     "preset": "plain"
   },
   "window": {
-    "width": 1400,
-    "height": 900
+    "width": 700,
+    "height": 450
   },
   "actions": [
     {
@@ -57,7 +57,7 @@
     {
       "type": "set",
       "view": "axial",
-      "mmPerPx": 0.55,
+      "mmPerPx": 0.62,
       "center": [
         0.0,
         -10.7
@@ -66,7 +66,7 @@
     {
       "type": "set",
       "view": "coronal",
-      "mmPerPx": 0.55,
+      "mmPerPx": 0.62,
       "center": [
         0.0,
         20.7
@@ -75,7 +75,7 @@
     {
       "type": "set",
       "view": "sagittal",
-      "mmPerPx": 0.4,
+      "mmPerPx": 0.52,
       "center": [
         10.7,
         20.7
@@ -84,8 +84,41 @@
     {
       "type": "set",
       "camera": "A",
+      "view": "view3d"
+    },
+    {
+      "type": "tween",
+      "out": "_turn",
+      "frames": 1,
+      "orbit": {
+        "degrees": 10,
+        "axis": "x"
+      },
       "view": "view3d",
-      "distance": 600
+      "gif": false,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "type": "tween",
+      "out": "_turnb",
+      "frames": 1,
+      "to": {
+        "target": [
+          -36.7,
+          -10.0,
+          30.0
+        ],
+        "distance": 950
+      },
+      "orbit": {
+        "degrees": 30,
+        "axis": "z"
+      },
+      "view": "view3d",
+      "gif": false,
+      "width": 64,
+      "height": 64
     },
     {
       "type": "screenshot",

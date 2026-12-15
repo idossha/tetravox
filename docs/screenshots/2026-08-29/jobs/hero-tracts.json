@@ -8,10 +8,14 @@
     "preset": "plain"
   },
   "window": {
-    "width": 1400,
-    "height": 1140
+    "width": 400,
+    "height": 325
   },
   "actions": [
+    {
+      "layout": "1+3",
+      "type": "set"
+    },
     {
       "layer": "fa.nii.gz",
       "patch": {
@@ -34,7 +38,6 @@
       "type": "set"
     },
     {
-      "layout": "1+3",
       "cursor": [
         0,
         -17,
@@ -44,63 +47,89 @@
     },
     {
       "view": "axial",
-      "mmPerPx": 0.32,
-      "type": "set"
+      "mmPerPx": 0.48,
+      "type": "set",
+      "center": [
+        0.0,
+        -8.0
+      ]
     },
     {
       "view": "coronal",
-      "mmPerPx": 0.32,
-      "type": "set"
+      "mmPerPx": 0.31,
+      "type": "set",
+      "center": [
+        0.0,
+        8.0
+      ]
     },
     {
       "view": "sagittal",
-      "mmPerPx": 0.32,
-      "type": "set"
+      "mmPerPx": 0.42,
+      "type": "set",
+      "center": [
+        8.0,
+        8.0
+      ]
     },
     {
       "view": "view3d",
-      "camera": "L",
-      "distance": 300,
+      "camera": "A",
+      "distance": 400,
       "type": "set"
     },
     {
       "type": "tween",
-      "out": "_camera-oblique",
+      "out": "_camera",
       "frames": 1,
       "view": "view3d",
       "width": 64,
       "height": 64,
       "gif": false,
       "orbit": {
-        "degrees": -15,
-        "axis": "y"
+        "degrees": 14,
+        "axis": "x"
       },
       "to": {
-        "distance": 300
+        "distance": 400,
+        "target": [
+          0,
+          -12,
+          12
+        ]
       }
     },
     {
       "type": "tween",
-      "out": "_camera-oblique",
+      "out": "_camera",
       "frames": 1,
       "view": "view3d",
       "width": 64,
       "height": 64,
       "gif": false,
       "orbit": {
-        "degrees": -30,
+        "degrees": 58,
         "axis": "z"
       },
       "to": {
-        "distance": 300
+        "distance": 400,
+        "target": [
+          0,
+          -12,
+          12
+        ]
       }
     },
     {
       "view": "grid",
-      "width": 1400,
-      "height": 1140,
+      "width": 1600,
+      "height": 1300,
+      "background": "black",
       "include": {
-        "crosshair": true
+        "orientationLabels": true,
+        "cornerInfo": false,
+        "crosshair": false,
+        "colorbar": false
       },
       "type": "screenshot",
       "out": "hero-tracts"

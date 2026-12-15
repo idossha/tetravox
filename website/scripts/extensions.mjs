@@ -6,9 +6,10 @@
  * the copy the app ships (a release refreshes it from idossha/tetravox-extensions), so this page and
  * the dialog agree offline.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeIfChanged } from './write.mjs';
 
 const WEBSITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = resolve(WEBSITE, '..');
@@ -23,10 +24,8 @@ title: Extensions
 
 # Extensions
 
-Optional tools that add a whole workflow to Tetravox, with their own panel, keys and files. Install and
-manage them in **File ▸ Extensions…**. Nothing is bundled with the app: each extension is downloaded from
-[idossha/tetravox-extensions](https://github.com/idossha/tetravox-extensions), verified before it runs,
-and asks for your consent to the permissions it needs.
+Extensions add a whole workflow to Tetravox, such as correcting sEEG contacts or exporting a connectivity
+network, each with its own panel, keys and files. None comes with the app: you choose which to install.
 `;
 
 if (index.modules.length === 0) {
@@ -39,9 +38,22 @@ if (index.modules.length === 0) {
     const page = existsSync(join(WEBSITE, 'extensions', `${slug}.md`))
       ? `/extensions/${slug}`
       : m.repo;
-    out += `- **[${m.title}](${page})** \u2014 ${m.summary}\n`;
+    out += `- **[${m.title}](${page})**: ${m.summary}\n`;
   }
 }
 
-writeFileSync(PAGE, out);
+out += `
+## How to get one
+
+1. In Tetravox, choose **File ▸ Extensions…**.
+2. On the extension's card, press **Download & enable**.
+3. Read the sheet that lists what the extension will be allowed to do, and accept it.
+
+The catalogue comes from
+[idossha/tetravox-extensions](https://github.com/idossha/tetravox-extensions); each extension downloads
+from its own repository's releases and is checked against the catalogue before it runs. Updates, turning one off and removing it are in
+[Using extensions](/guide/extensions).
+`;
+
+writeIfChanged(PAGE, out);
 console.log(`extensions: ${index.modules.length} extension(s) → ${PAGE}`);
