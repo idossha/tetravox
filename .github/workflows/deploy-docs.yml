@@ -96,6 +96,19 @@ jobs:
         env:
           TETRAVOX_DOCS_BASE: /${{ github.event.repository.name }}/
 
+      # Windows packaging builds this site too, from CRLF checkouts, and only runs on main and on tags
+      # (ci.yml, release.yml): a generator that reads LF alone would first fail there.
+      - name: The generators read Windows line endings
+        run: |
+          set -euo pipefail
+          cp -r website/src "$RUNNER_TEMP/lf"
+          git ls-files -z '*.md' | xargs -0 sed -i 's/$/\r/'
+          (cd website && node scripts/sync.mjs && node scripts/gallery.mjs)
+          diff -r "$RUNNER_TEMP/lf" website/src
+          git checkout -- .
+        env:
+          TETRAVOX_DOCS_BASE: /${{ github.event.repository.name }}/
+
       # Served at the same base, on the same layout as Pages, before anything is uploaded.
       - name: The built site works as published
         run: pnpm --filter @tetravox/website check

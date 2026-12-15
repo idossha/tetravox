@@ -24,7 +24,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LIMITS, webName } from './images.mjs';
-import { writeIfChanged } from './write.mjs';
+import { readText, writeIfChanged } from './write.mjs';
 
 const WEBSITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = resolve(WEBSITE, '..');
@@ -221,7 +221,7 @@ function ordered(items) {
     .map(({ e }) => e);
 }
 
-const intro = existsSync(INTRO) ? readFileSync(INTRO, 'utf8').trim() : '';
+const intro = existsSync(INTRO) ? readText(INTRO).trim() : '';
 // A missing master is check-images.mjs's failure to report; here it would only break the dev page.
 const missing = entries.filter((e) => !existsSync(join(SHOTS_DIR, e.file)));
 for (const e of missing) console.warn(`gallery.mjs: ${e.file} is in the manifest but not on disk`);

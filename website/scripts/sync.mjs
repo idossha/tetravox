@@ -18,12 +18,12 @@
  * Output lands in website/src/ - generated, gitignored, rebuilt on every
  * `pnpm dev` / `pnpm build`. Nothing under website/src/ should be hand-edited.
  */
-import { readFileSync, mkdirSync, cpSync, existsSync } from 'node:fs';
+import { mkdirSync, cpSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assetName, readCoreVersion, sdkVersion } from '../../scripts/emit-module-sdk.mjs';
 import { encode, mirror, rewriteRasterRefs } from './images.mjs';
-import { pruneStale, writeIfChanged } from './write.mjs';
+import { pruneStale, readText, writeIfChanged } from './write.mjs';
 
 const WEBSITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = resolve(WEBSITE, '..');
@@ -196,7 +196,7 @@ function writePage({
 }
 
 function writeDoc({ srcPath, outPath, title, allowRealTags = false, search = true }) {
-  const raw = stripFrontmatter(readFileSync(srcPath, 'utf8'));
+  const raw = stripFrontmatter(readText(srcPath));
   writePage({ outPath, title, raw, allowRealTags, search });
 }
 
@@ -289,7 +289,7 @@ function mapLines(body, fn) {
 const mapProse = (body, fn) => mapLines(body, (line, fenced) => (fenced ? line : fn(line)));
 
 function readArchitecture() {
-  const raw = stripFrontmatter(readFileSync(join(DOCS, 'ARCHITECTURE.md'), 'utf8'));
+  const raw = stripFrontmatter(readText(join(DOCS, 'ARCHITECTURE.md')));
   const preamble = [];
   const chapters = [];
   const sections = new Map(); // '7.1' -> '7', the chapter whose page holds it
@@ -441,7 +441,7 @@ const MONTHS =
   'January February March April May June July August September October November December';
 
 function writeDecisions() {
-  const raw = stripFrontmatter(readFileSync(join(DOCS, 'DECISIONS.md'), 'utf8'));
+  const raw = stripFrontmatter(readText(join(DOCS, 'DECISIONS.md')));
   const firstEntry = raw.search(/^- \d{4}-\d{2}-\d{2}/m);
   const intro = raw
     .slice(0, firstEntry)
@@ -568,7 +568,7 @@ const siteId = (h) =>
     .replace(/^(\d)/, '_$1');
 
 function splitAutomation() {
-  const raw = stripFrontmatter(readFileSync(join(DOCS, 'AUTOMATION.md'), 'utf8'));
+  const raw = stripFrontmatter(readText(join(DOCS, 'AUTOMATION.md')));
   const starts = AUTOMATION_PAGES.map(({ from }) => (from ? raw.indexOf(`\n${from}\n`) : 0));
   starts.forEach((at, i) => {
     if (at === -1) {
@@ -659,7 +659,7 @@ const GUIDE_PAGES = [
 ];
 
 function splitGuide() {
-  const raw = readFileSync(join(DOCS, 'USER_GUIDE.md'), 'utf8');
+  const raw = readText(join(DOCS, 'USER_GUIDE.md'));
   const body = stripFrontmatter(raw);
   // The doc opens with an `# H1` and an intro (kept only on the first split
   // page, "Opening data & formats", so a reader who lands there still gets
@@ -715,14 +715,14 @@ writeDoc({
 // The extension SDK's README is the tutorial for writing one. emit-module-sdk.mjs fills the same
 // placeholders when it packages the SDK, so the page names the release the site was built from.
 const hostApi = /MODULE_HOST_VERSION = (\d+)/.exec(
-  readFileSync(join(REPO, 'packages/app/src/modules/manifest-types.ts'), 'utf8')
+  readText(join(REPO, 'packages/app/src/modules/manifest-types.ts'))
 )?.[1];
 if (hostApi === undefined) throw new Error('sync.mjs: no MODULE_HOST_VERSION in manifest-types.ts');
 const coreVersion = readCoreVersion(REPO);
 writePage({
   outPath: join(SRC_OUT, 'developers', 'extensions.md'),
   title: 'Write an extension',
-  raw: readFileSync(join(REPO, 'scripts/module-sdk/README.md'), 'utf8')
+  raw: readText(join(REPO, 'scripts/module-sdk/README.md'))
     .replace(/^# .*$/m, '# Write an extension')
     // The package's own opening describes the tarball; on the site, say which release it matches.
     .replace(
