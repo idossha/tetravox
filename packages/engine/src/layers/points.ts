@@ -24,6 +24,7 @@ import type {
   PointsDrawItem,
 } from './runtime';
 import { isColormapName, sampleColormap } from '../color/colormaps';
+import { ownNormal } from '../derived/point-seat';
 import type { Seat } from '../derived/point-seat';
 import type { ProbeRow } from '../api';
 import type {
@@ -69,7 +70,7 @@ export function packPoints(layer: PointsLayer, seat: Seat | null = null): Float3
     // §7.2: a solid stands on its seat; a point's own `normal` wins over the surface's.
     out.set(seat === null ? p.position : seat.foot.subarray(i * 3, i * 3 + 3), o + 8);
     out.set(
-      p.normal ?? (seat === null ? [0, 0, 1] : seat.normal.subarray(i * 3, i * 3 + 3)),
+      ownNormal(p) ?? (seat === null ? [0, 0, 1] : seat.normal.subarray(i * 3, i * 3 + 3)),
       o + 11
     );
   });
@@ -80,11 +81,11 @@ export function packPoints(layer: PointsLayer, seat: Seat | null = null): Float3
  * `colorMode: 'value'` — the point's scalar through the layer's colormap (§7.6), or `null` when
  * the layer is in its default solid mode or the point has no value.
  *
- * On the CPU rather than in the shader on purpose. A points layer's instance buffer is eight
- * floats per point and a dense electrode net is 256 of them, so recolouring the whole layer is a
- * 8 KB upload — cheaper than the LUT texture, the extra uniform and the shader variant a GPU
- * colormap would need, and it keeps `packPoints` the single, testable definition of what a point
- * looks like.
+ * On the CPU rather than in the shader on purpose. A points layer's instance buffer is
+ * `POINT_INSTANCE_FLOATS` (14) floats per point and a dense electrode net is 256 of them, so
+ * recolouring the whole layer is a 14 KB upload — cheaper than the LUT texture, the extra uniform
+ * and the shader variant a GPU colormap would need, and it keeps `packPoints` the single, testable
+ * definition of what a point looks like.
  */
 export function valueColor(layer: PointsLayer, value: number | undefined): vec4 | null {
   if (layer.valueMode !== 'value' || value === undefined) return null;
@@ -358,6 +359,7 @@ export function pointAtPane(
 
 /**
  * The **3D** pane's half: the nearest projected centre within {@link POINT_HIT_3D_PX}, or `null`.
+ * `centres` replaces the points' positions (a standing solid's middle, `standingCentres`).
  *
  * No depth, deliberately — the same shape as `gizmoHandleAt`, and for the same reason. Points are
  * not in §7.2.3's id target (`pickItems()` is empty), so the only honest CPU answer is "which
@@ -370,14 +372,16 @@ export function pointAtPane3D(
   rect: PaneSize,
   x: number,
   y: number,
-  hitPx = POINT_HIT_3D_PX
+  hitPx = POINT_HIT_3D_PX,
+  centres?: readonly vec3[]
 ): PointPaneHit | null {
   const points = layer.points ?? [];
   let best: PointPaneHit | null = null;
   for (let i = 0; i < points.length; i += 1) {
     const p = points[i];
     if (p === undefined) continue;
-    const projected = worldToPane3D(viewProj, rect, p.position);
+    // A standing solid is hit at the middle of what is drawn (§7.2), not at the file's position.
+    const projected = worldToPane3D(viewProj, rect, centres?.[i] ?? p.position);
     if (projected === null) continue;
     const distancePx = Math.hypot(projected[0] - x, projected[1] - y);
     if (distancePx > hitPx) continue;

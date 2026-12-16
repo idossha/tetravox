@@ -840,7 +840,8 @@ export interface IsosurfaceLayer extends LayerBase {
 
 /**
  * How a point is drawn. `sphere` and `dot` are the two markers a points layer has always had; the
- * other three are solids that stand on the nearest surface, their axis along its normal (§7.2).
+ * other three are solids that stand on a surface, their axis along its normal: the two electrodes on
+ * the head's outermost one, `disc` on the nearest (§7.2).
  */
 export type PointShape = 'sphere' | 'dot' | 'disc' | 'eeg-electrode' | 'stim-electrode';
 
@@ -898,7 +899,7 @@ export interface PointsLayer extends LayerBase {
 
     /**
      * Which way the point faces, away from the surface it stands on; need not be a unit vector. Only
-     * the solid shapes read it. Absent, the engine takes the normal of the nearest surface (§7.2).
+     * the solid shapes read it. Absent, the engine takes the surface's normal there (§7.2).
      */
     normal?: vec3;
   }[];

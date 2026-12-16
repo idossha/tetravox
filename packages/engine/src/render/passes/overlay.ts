@@ -14,6 +14,7 @@
  * file owns only the program, the dynamic buffer and the single draw call.
  */
 
+import { seatedForLabels, standingCentres } from '../../derived/point-seat';
 import { Buffer, VertexArray } from '../../gl/buffer';
 import { Program } from '../../gl/program';
 import { GL_STATE } from '../../gl/state';
@@ -280,7 +281,9 @@ function drawPointLabelsFor(
     if (layer.showLabels !== true) continue;
     // §4.4's `labelSource` (2026-08-30). Absent — and every layer that predates the field — resolves
     // to `layer.labels` verbatim, so this pane draws exactly what it drew before.
-    const labels = pointLabelAnchors(layer);
+    // In 3D a standing solid's name moves with it to where it stands (§7.2).
+    const seat = isSliceView(view) ? null : (input.derived?.store.seatOf(layer) ?? null);
+    const labels = pointLabelAnchors(seat !== null ? seatedForLabels(layer, seat) : layer);
     if (labels.length === 0) continue;
 
     const slabMm = Math.max(layer.radiusMm, 1);
@@ -352,7 +355,10 @@ function drawPointRings(
     if (layer === undefined || layer.kind !== 'points' || !visibleIn(layer, view)) return;
     const point = (layer.points ?? [])[target.index];
     if (point === undefined) return;
-    const projected = worldToPane3D(viewProj, rect, point.position);
+    // In 3D a standing solid's ring is round the middle of what is drawn (§7.2).
+    const seat = slice === null ? (input.derived?.store.seatOf(layer) ?? null) : null;
+    const at = seat !== null ? standingCentres(layer, seat)[target.index]! : point.position;
+    const projected = worldToPane3D(viewProj, rect, at);
     if (projected === null) return;
     // `worldToPane3D` answers top-down; overlay pixels run bottom-up. One flip, here.
     const center: [number, number] = [projected[0], rect.height - 1 - projected[1]];
@@ -365,7 +371,7 @@ function drawPointRings(
       const d = n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + slice.offset;
       discPx = discRadiusPx(layer, radiusMm, d, view.camera.mmPerPx, input.uiScale);
     } else {
-      discPx = billboardRadiusPx(viewProj, rect, point.position, radiusMm);
+      discPx = billboardRadiusPx(viewProj, rect, at, radiusMm);
     }
     if (discPx === null) return;
     drawPointRing(b, m, center, discPx, widthPx, color);

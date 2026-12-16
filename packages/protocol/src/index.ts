@@ -72,7 +72,7 @@ export type OpName =
   | 'tractScanClose'
   // Appended 2026-11-06: §7.6's lookup file onto a label volume already open.
   | 'parseLut' // 23 ops
-  // Appended 2026-12-16: §7.2's standing solids, seated on the nearest surface.
+  // Appended 2026-12-16: §7.2's standing solids, seated on a mesh's surface.
   | 'seatPoints';
 
 export interface Req<K extends OpName = OpName> {
@@ -688,7 +688,8 @@ export interface OpArgs {
   };
   /**
    * 2026-12-16, §6.3 `seat_points`. `points` (3 each) and `patch` (1 each, mm) in the mesh's own
-   * frame; `centre` is the point the normals face away from. Both arrays are donated.
+   * frame; `centre` says which way is out only where a surface's own winding does not. Both arrays
+   * are donated.
    */
   seatPoints: {
     handle: number;
@@ -696,6 +697,8 @@ export interface OpArgs {
     patch: Float32Array;
     centre: [number, number, number];
     reachMm: number;
+    /** The mesh's outermost tag first, within reach (§6.3). Absent = the nearest tag. */
+    outermost?: boolean;
   };
 }
 

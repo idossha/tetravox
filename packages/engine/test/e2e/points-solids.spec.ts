@@ -68,7 +68,12 @@ function px(target: readonly number[], x: number, y: number): [number, number] {
   ];
 }
 
-async function scene(page: Page, shape: string, view: View): Promise<number[]> {
+async function scene(
+  page: Page,
+  shape: string,
+  view: View,
+  position: number[] = FOOT[view]
+): Promise<number[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/head.obj', (route) =>
@@ -94,7 +99,8 @@ async function scene(page: Page, shape: string, view: View): Promise<number[]> {
       e.addLayer({
         kind: 'points',
         datasetId: ds.id,
-        points: [{ position: foot, name: 'P' }],
+        points: [{ position: foot as [number, number, number], name: 'P' }],
+        labelSource: 'names',
         shape: shape as 'disc',
         radiusMm: r,
         color: [...c, 1],
@@ -118,7 +124,7 @@ async function scene(page: Page, shape: string, view: View): Promise<number[]> {
     },
     {
       shape,
-      foot: FOOT[view],
+      foot: position,
       target,
       bg: BG,
       skin: SKIN,
@@ -286,6 +292,120 @@ test('@angle sphere: its centre seen along the axis is c, and from the side half
   expect(Math.abs((skinRow - top) / PX_PER_MM - R)).toBeLessThanOrEqual(1.5 / PX_PER_MM);
   if (test.info().project.name === 'chromium-swiftshader')
     await expectGolden(page, 'points-solid-sphere');
+
+  // True depth: a ball 2 mm sunk into the head, seen along its axis. Its front (z = 82 at the
+  // centre) is above the skin (z = 80) out to r = 3.47 mm, where 78 + sqrt(16 − r²) = 80 − r²/160;
+  // a billboard at its centre plane (z = 78) would be under the skin everywhere.
+  t = await scene(page, 'sphere', 'axis', [0, 0, R_HEAD - 2]);
+  const [sunk, skin] = await readCanvasPixels(page, [px(t, 0, 0), px(t, 3.8, 0)]);
+  for (let k = 0; k < 3; k += 1)
+    expect(Math.abs(sunk![k]! - Math.round((C[k] ?? 0) * 255)), 'ball').toBeLessThanOrEqual(2);
+  expect(Math.abs(skin![2]! - Math.round((C[2] ?? 0) * 255)), 'skin').toBeGreaterThan(20);
+});
+
+/**
+ * What turning on the selection ring or the names redraws: the changed pixels' centroid, their count,
+ * and the mean row of the leftmost ones (a ring's left extreme is level with its centre). Top-down.
+ * Compared inside the page: two full frames as numbers cost seconds each on a CI runner.
+ */
+async function changedBy(
+  page: Page,
+  what: 'ring' | 'name'
+): Promise<{ x: number; y: number; n: number; leftY: number }> {
+  return page.evaluate(async (w) => {
+    const e = window.__tvxEngine!;
+    const layerId = e.scene.layers.find((l) => l.kind === 'points')!.id;
+    const canvas = document.querySelector<HTMLCanvasElement>('#gl')!;
+    const gl = canvas.getContext('webgl2')!;
+    const { width, height } = canvas;
+    const frame = async (ring: boolean, name: boolean): Promise<Uint8Array> => {
+      e.setPointHighlight(ring ? { selection: { layerId, index: 0 } } : null);
+      e.updateLayer(layerId, { showLabels: name } as never);
+      await e.whenSettled();
+      e.renderNow();
+      const px = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return px;
+    };
+    const a = await frame(false, false);
+    const b = await frame(w === 'ring', w === 'name');
+    await frame(false, false);
+    let n = 0;
+    let sx = 0;
+    let sy = 0;
+    let minX = width;
+    let left: number[] = [];
+    for (let i = 0; i < a.length; i += 4) {
+      const d =
+        Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!);
+      if (d < 30) continue;
+      const x = (i / 4) % width;
+      const y = height - 1 - Math.floor(i / 4 / width);
+      n += 1;
+      sx += x;
+      sy += y;
+      if (x < minX) {
+        minX = x;
+        left = [];
+      }
+      if (x === minX) left.push(y);
+    }
+    return { x: sx / n, y: sy / n, n, leftY: left.reduce((u, v) => u + v, 0) / left.length };
+  }, what);
+}
+
+// §7.2: in 3D the ring, the name, hover and click follow the drawn solid, not the file's position.
+// The point is 9 mm off the skin, so it stands on (0, 80, 0): the file's position and the solid's
+// middle are 8.3 mm (200 px) apart, far beyond the 14 px hit radius. In a slice nothing moves.
+test('@angle a standing electrode is rung, named and hit where it is drawn', async ({ page }) => {
+  const t = await scene(page, 'stim-electrode', 'side', [0, R_HEAD + 9, 0]);
+  const mid = px(t, 0, R_HEAD + (solidHeight('stim-electrode') / 2) * R);
+  const file = px(t, 0, R_HEAD + 9);
+  const foot = px(t, 0, R_HEAD);
+  const hit = (p: [number, number]) =>
+    page.evaluate(
+      ([x, y]) => window.__tvxEngine!.pointAtScreen('view3d', x!, y!)?.index ?? null,
+      p
+    );
+  expect(await hit(mid), 'click on the solid').toBe(0);
+  expect(await hit(file), 'click on the file position').toBeNull();
+
+  // Idle waits for the new seat: moved 4 mm, the point still stands on the skin the moment
+  // `whenSettled` resolves (the carried seat would stand it at its new place, 4 mm up).
+  const hitAfterMove = await page.evaluate(async ([x, y]) => {
+    const e = window.__tvxEngine!;
+    const l = e.scene.layers.find((v) => v.kind === 'points')!;
+    e.updateLayer(l.id, { points: [{ position: [0, 85, 0], name: 'P' }] } as never);
+    await e.whenSettled();
+    return e.pointAtScreen('view3d', x!, y!)?.index ?? null;
+  }, mid);
+  expect(hitAfterMove, 'seated when idle').toBe(0);
+
+  const ring = await changedBy(page, 'ring');
+  expect(Math.abs(ring.x - mid[0]), 'ring centre x').toBeLessThan(3);
+  expect(Math.abs(ring.leftY - mid[1]), 'ring centre y').toBeLessThan(3);
+  const name = await changedBy(page, 'name');
+  expect(name.n, 'the name is drawn').toBeGreaterThan(20);
+  // The name sits a few pixels above its anchor, the foot; the file's position is 216 px higher.
+  expect(Math.abs(name.x - foot[0]), 'name x').toBeLessThan(40);
+  expect(foot[1] - name.y, 'name above the foot').toBeGreaterThan(0);
+  expect(foot[1] - name.y, 'name near the foot').toBeLessThan(60);
+
+  // The axial slice through the file's position, now (0, 85, 0), at 20 px/mm and panned from the
+  // head's middle to it: the name is the radius above it. The foot is 100 px further down.
+  await page.evaluate(async () => {
+    const e = window.__tvxEngine!;
+    e.setLayout({ kind: '1x1', cells: ['axial'] });
+    e.setCursor([0, 85, 0]);
+    e.setView('axial', { camera: { center: [0, 85], mmPerPx: 0.05 } });
+    await e.whenSettled();
+  });
+  const flat = await changedBy(page, 'name');
+  expect(flat.n, 'the name is drawn in the slice').toBeGreaterThan(20);
+  expect(Math.abs(flat.x - PANE / 2), 'slice name x').toBeLessThan(40);
+  const lifted = PANE / 2 - R / 0.05 - flat.y;
+  expect(lifted, 'slice name over the file position').toBeGreaterThan(0);
+  expect(lifted, 'slice name close to it').toBeLessThan(30);
 });
 
 test('@angle a shape this engine does not know draws as a ball', async ({ page }) => {

@@ -61,6 +61,25 @@ describe('packPoints', () => {
   it('is empty for a layer with no points', () => {
     expect(packPoints(layer()).length).toBe(0);
   });
+
+  /** §7.2: foot and axis come from the seat, and a point's own `normal` wins over the seat's. */
+  it('stands each point on its seat, along its own normal when it has one', () => {
+    const l = layer({
+      points: [{ position: [1, 2, 3] }, { position: [4, 5, 6], normal: [0, 2, 0] }],
+    });
+    const seat = {
+      foot: Float32Array.from([1, 2, 0, 4, 5, 0]),
+      normal: Float32Array.from([0, 0, 1, 0, 0, 1]),
+      distance: Float32Array.from([3, 6]),
+    };
+    const a = packPoints(l, seat);
+    expect([...a.subarray(8, 14)]).toEqual([1, 2, 0, 0, 0, 1]);
+    expect([...a.subarray(F + 8, F + 14)]).toEqual([4, 5, 0, 0, 2, 0]);
+    const nowhere = layer({ points: [{ position: [1, 2, 3], normal: [0, 0, 0] }] });
+    expect([...packPoints(nowhere, seat).subarray(11, 14)]).toEqual([0, 0, 1]);
+    // No seat: on the point, facing +Z.
+    expect([...packPoints(l).subarray(8, 14)]).toEqual([1, 2, 3, 0, 0, 1]);
+  });
 });
 
 describe('nearestPoint', () => {

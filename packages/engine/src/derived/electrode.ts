@@ -4,8 +4,8 @@
  * Each is a profile of revolution in units of the point's radius R, axis +Z, foot on the skin at
  * z = 0 and a skirt to z = −0.15 so that no gap shows where a curved scalp falls away under a flat
  * foot. Built once per engine and instanced (§7.4's rule for templates); nothing here is per point.
- * The proportions follow the two electrode models of the tTIS source-reconstruction paper; the
- * paper's meshes are not used (docs/DECISIONS.md, 2026-12-16).
+ * The sizes follow the two electrode models used in the maintainer's source-reconstruction work,
+ * redrawn from their dimensions; no mesh is copied (docs/DECISIONS.md, 2026-12-16).
  */
 
 import type { PointShape } from '../scene/types';
@@ -74,9 +74,7 @@ export const SOLID_PROFILES: Record<SolidShape, Node[]> = {
     [0.88, 0.95, 0],
     [0.81, 0.95, 3],
     [0.7, 0.95, 0],
-    [0.42, 0.95, 0],
-    [0.42, 0.965, 0],
-    [0, 0.965, 0],
+    [0, 0.95, 0],
   ],
   // The stimulation electrode, 12.6 mm across at R = 6.3: a black housing ring 0.35 R high
   // around a slightly domed back in the point's colour.

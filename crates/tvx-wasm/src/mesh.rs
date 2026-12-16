@@ -1022,9 +1022,11 @@ pub fn seat_points(
     patch: &[f32],
     centre: [f32; 3],
     reach: f32,
+    outermost: bool,
 ) -> Result<JsValue> {
     handles::with_mesh(handle, |st| {
-        let (foot, normal, distance) = geom::seat_points(&st.mesh, points, patch, centre, reach)?;
+        let (foot, normal, distance) =
+            geom::seat_points(&st.mesh, points, patch, centre, reach, outermost)?;
         let o = jsv::obj();
         jsv::set(&o, "foot", &jsv::f32s(&foot).into());
         jsv::set(&o, "normal", &jsv::f32s(&normal).into());

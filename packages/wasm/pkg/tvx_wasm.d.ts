@@ -182,9 +182,9 @@ export function mesh_sample(handle: number, points: Float32Array, tangents: Floa
 /**
  * §6.3's `seat_points` over the stored triangles (2026-12-16): `{ foot, normal, distance }`, 3, 3
  * and 1 f32 per point; `distance` is `Infinity` past `reach`. Points, patches and `centre` are in
- * the mesh's own frame.
+ * the mesh's own frame. `outermost`: the outermost tag first (§6.3).
  */
-export function mesh_seat_points(handle: number, points: Float32Array, patch: Float32Array, cx: number, cy: number, cz: number, reach: number): any;
+export function mesh_seat_points(handle: number, points: Float32Array, patch: Float32Array, cx: number, cy: number, cz: number, reach: number, outermost: boolean): any;
 
 /**
  * [`tvx_geom::tag_surfaces`] when the mesh has tris, else [`tvx_geom::extract_boundary`].
@@ -362,7 +362,7 @@ export interface InitOutput {
     readonly mesh_marching_tets: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any) => [number, number, number];
     readonly mesh_nearest_vertex: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly mesh_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
-    readonly mesh_seat_points: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
+    readonly mesh_seat_points: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly mesh_surface: (a: number, b: number, c: number, d: number, e: any) => [number, number, number];
     readonly mesh_vertices: (a: number, b: number, c: number) => [number, number, number];
     readonly parse_lut: (a: number, b: number) => [number, number, number];

@@ -38,16 +38,8 @@ import { POINT_QUAD } from '../shaders/points';
 import { POINT_INSTANCE_FLOATS, packPoints } from '../layers/points';
 import { SOLID_VERTEX_FLOATS, buildSolid, isSolidShape } from './electrode';
 import type { SolidShape } from './electrode';
-import {
-  SEAT_REACH_MM,
-  chooseSeat,
-  fallbackSeat,
-  patchOf,
-  positionsOf,
-  seatToWorld,
-  toMeshFrame,
-} from './point-seat';
-import type { Seat } from './point-seat';
+import { SEAT_REACH_MM, SeatTracker } from './point-seat';
+import type { Seat, SeatMesh } from './point-seat';
 import type { ComputeClient } from '@tetravox/wasm';
 import type { ComponentSel, PlaneT, SurfacePayload } from '@tetravox/protocol';
 import type {
@@ -141,14 +133,6 @@ export interface PointInstances {
 /** A standing solid's draw: the shape's template, instanced over the layer's buffer (§7.2). */
 export interface SolidInstances extends PointInstances {
   vertexCount: number;
-}
-
-/** Where one layer's points stand, and on what it was computed (§7.2). */
-interface SeatEntry {
-  points: PointsLayer['points'];
-  /** Mesh datasets, transforms and radii the seat was asked of. */
-  key: string;
-  seat: Seat;
 }
 
 interface PointEntry {
@@ -331,7 +315,7 @@ export class DerivedStore {
   readonly #tagLuts = new Map<LayerId, TagLutEntry>();
   readonly #fields = new Map<string, FieldEntry>();
   readonly #points = new Map<LayerId, PointEntry>();
-  readonly #seats = new Map<LayerId, SeatEntry>();
+  readonly #seats: SeatTracker;
   readonly #solidTemplates = new Map<SolidShape, { buffer: Buffer; vertexCount: number }>();
   readonly #lines = new Map<LayerId, LineEntry>();
   readonly #surfaces = new Map<DatasetId, SurfaceTables>();
@@ -363,6 +347,7 @@ export class DerivedStore {
     this.#target = target;
     this.#requestRender = requestRender;
     this.#track = track;
+    this.#seats = new SeatTracker(track, requestRender);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -679,9 +664,9 @@ export class DerivedStore {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * The instance buffer of one points layer, uploaded on first use and whenever `points` is
-   * replaced. Eight floats per point (`derived`/`layers/points.ts`), so a 256-electrode net is
-   * 8 KB — the reason a points layer needs no worker at all.
+   * The instance buffer of one points layer, uploaded on first use and whenever `points`, its
+   * colours or its seat change. `POINT_INSTANCE_FLOATS` per point (`layers/points.ts`), so a
+   * 256-electrode net is 14 KB; only a solid's seat needs a worker.
    */
   pointInstances(layer: PointsLayer, seat: Seat | null = null): PointInstances | null {
     const e = this.#pointEntry(layer, seat);
@@ -726,8 +711,8 @@ export class DerivedStore {
 
   /**
    * A standing solid's instanced draw (§7.2): the shape's shared template over the layer's
-   * instance buffer, with each point at its seat. Asks the worker for the seat when the points or
-   * the open meshes changed; until it lands, the points stand where they are.
+   * instance buffer, with each point at its seat (`SeatTracker`, which asks the workers only when
+   * what the seat depends on changed).
    */
   solidInstances(layer: PointsLayer, meshes: readonly MeshDataset[]): SolidInstances | null {
     const shape = layer.shape;
@@ -765,51 +750,33 @@ export class DerivedStore {
 
   /** The layer's current seat, asking the meshes' workers for a new one when its inputs changed. */
   #seat(layer: PointsLayer, meshes: readonly MeshDataset[]): Seat {
-    const usable = meshes.filter((m) => m.nTris > 0 && this.#target(m.id) !== undefined);
-    const key = [
-      ...usable.map((m) => `${m.id}:${Array.from(m.transform).join(',')}`),
-      layer.radiusMm,
-    ].join('|');
-    const have = this.#seats.get(layer.id);
-    if (have !== undefined && have.points === layer.points && have.key === key) return have.seat;
-    const positions = positionsOf(layer);
-    const entry: SeatEntry = {
-      points: layer.points,
-      key,
-      // Until the worker answers, keep the last seat when only the meshes changed.
-      seat: have?.points === layer.points ? have.seat : fallbackSeat(positions),
-    };
-    this.#seats.set(layer.id, entry);
-    if (usable.length === 0 || positions.length === 0) {
-      entry.seat = fallbackSeat(positions);
-      return entry.seat;
+    const asked: SeatMesh[] = [];
+    for (const m of meshes) {
+      const target = m.nTris > 0 ? this.#target(m.id) : undefined;
+      if (target === undefined) continue;
+      asked.push({
+        id: m.id,
+        transform: m.transform,
+        bounds: m.bounds,
+        ask: (points, patch, centre, outermost) =>
+          target.client.call(`seat:${layer.id}:${m.id}`, 'seatPoints', {
+            handle: target.handle,
+            points,
+            patch,
+            centre,
+            reachMm: SEAT_REACH_MM,
+            outermost,
+          }),
+      });
     }
-    const patch = patchOf(layer);
-    const asks = usable.map((m) => {
-      const target = this.#target(m.id);
-      if (target === undefined) return Promise.resolve(null);
-      const local = toMeshFrame(m.transform, positions);
-      // Outward is away from the middle of the mesh, in its own frame (`bounds` is before `transform`).
-      const localCentre = [0, 1, 2].map(
-        (k) => ((m.bounds.min[k] ?? 0) + (m.bounds.max[k] ?? 0)) / 2
-      );
-      return target.client
-        .call(`seat:${layer.id}:${m.id}`, 'seatPoints', {
-          handle: target.handle,
-          points: local,
-          patch: patch.slice(),
-          centre: [localCentre[0] ?? 0, localCentre[1] ?? 0, localCentre[2] ?? 0],
-          reachMm: SEAT_REACH_MM,
-        })
-        .then((r) => seatToWorld(m.transform, r, positions))
-        .catch(() => null);
-    });
-    void this.#track(Promise.all(asks)).then((seats) => {
-      if (this.#seats.get(layer.id) !== entry) return;
-      entry.seat = chooseSeat(positions, seats);
-      this.#requestRender();
-    });
-    return entry.seat;
+    return this.#seats.seat(layer.id, layer, asked);
+  }
+
+  /** The seat a solid layer is drawn at, for its ring, name and hit test in a 3D pane (§7.2). */
+  seatOf(layer: PointsLayer): Seat | null {
+    if (!isSolidShape(layer.shape)) return null;
+    const seat = this.#seats.current(layer.id);
+    return seat !== undefined && seat.distance.length === layer.points.length ? seat : null;
   }
 
   /**
@@ -1099,7 +1066,7 @@ export class DerivedStore {
       this.#gl.deleteTexture(lut.table.texture);
       this.#tagLuts.delete(id);
     }
-    this.#seats.delete(id);
+    this.#seats.drop(id);
     const pts = this.#points.get(id);
     if (pts !== undefined) {
       pts.solid?.vao.dispose();

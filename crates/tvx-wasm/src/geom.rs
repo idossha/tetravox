@@ -335,6 +335,7 @@ pub fn seat_points(
     patch: &[f32],
     centre: [f32; 3],
     reach: f32,
+    outermost: bool,
 ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)> {
     #[cfg(feature = "geom")]
     {
@@ -346,12 +347,13 @@ pub fn seat_points(
             patch,
             centre,
             reach,
+            outermost,
         );
         Ok((s.foot, s.normal, s.distance))
     }
     #[cfg(not(feature = "geom"))]
     {
-        let _ = (mesh, points, patch, centre, reach);
+        let _ = (mesh, points, patch, centre, reach, outermost);
         Err(unavailable("seat_points"))
     }
 }
