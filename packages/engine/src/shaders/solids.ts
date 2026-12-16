@@ -73,8 +73,8 @@ void main() {
  * cut of the solid's bounding sphere; the fragment stage tests its (radius, height) about the axis
  * against the profile the 3D template is revolved from (`derived/electrode.ts`). Flat: the housing
  * grey below `uHousingBelow` or outside `uHousingOutside` (in R), the point's colour elsewhere, a
- * one-pixel edge, and nothing below the skin: the skirt is for the 3D seam. A point the plane misses is culled, or with §4.4's
- * `offPlaneOpacity` drawn as its bounding disc at that alpha.
+ * one-pixel edge (at most 0.08 R), and nothing below the skin: the skirt is for the 3D seam. A point the
+ * plane misses is culled, or with §4.4's `offPlaneOpacity` drawn as its bounding disc at that alpha.
  */
 export const SOLID_SLICE_NODES = 24;
 
@@ -181,6 +181,7 @@ void main() {
   vec3 base = housing ? vec3(0.17, 0.172, 0.19) : vColor.rgb;
   // A dark edge round the colour; round the housing a rim of the colour, as the 3D pane's rim light,
   // so a dark foot still shows on the black outside the head.
-  if (best * vR < uEdgeMm) base = housing ? vColor.rgb * 0.8 : base * 0.3;
+  // Never over 0.08 R, or in a small pane the edge is the whole cut: a dark cap on a coloured foot.
+  if (best * vR < min(uEdgeMm, 0.08 * vR)) base = housing ? vColor.rgb * 0.8 : base * 0.3;
   fragColor = vec4(base, vColor.a * uOpacity);
 }`;

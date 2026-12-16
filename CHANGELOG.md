@@ -12,8 +12,8 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 - **Electrodes stand on the skin.** The **Shape** control in a points layer's editor is now a row of three
   pictures: **Ball**, **Disc** and **EEG electrode**. Click one or use the arrow keys. In 3D an EEG electrode
-  stands upright on the skin, foot down, instead of being cut in half by it, and a disc lies on the nearest
-  surface. The slices show the same electrode where the 3D view stands it, cut by the slice: a dark foot on the
+  stands upright on the skin, foot down, instead of being cut in half by it: 1 cm across and 6 mm tall, the size
+  of a real one. A disc lies on the nearest surface. The slices show the same electrode where the 3D view stands it, cut by the slice: a dark foot on the
   skin and the cap on top, with its ring, name and click there too. This needs a head mesh open, which may be
   hidden. An EEG net (a `.geo` or `.pos` view whose points have names) now opens as EEG electrodes, and so does
   the ernie EEG sample. Switching shape gives the new shape its own size unless you set the radius yourself. A

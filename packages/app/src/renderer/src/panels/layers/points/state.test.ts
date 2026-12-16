@@ -110,9 +110,9 @@ describe('point controls', () => {
 });
 
 describe('point shapes', () => {
-  // The natural radii are the brief's (2026-12-16): ball 4, dot 4, disc 5, EEG electrode 4, and the
+  // The natural radii are the brief's (2026-12-16): ball 4, dot 4, disc 5, EEG electrode 5, and the
   // stimulation electrode's 12.6 mm across.
-  const R = { sphere: 4, dot: 4, disc: 5, 'eeg-electrode': 4, 'stim-electrode': 6.3 } as const;
+  const R = { sphere: 4, dot: 4, disc: 5, 'eeg-electrode': 5, 'stim-electrode': 6.3 } as const;
 
   it('names every shape the engine draws', () => {
     expect(POINT_SHAPES.map((s) => [s.id, s.name, s.naturalRadiusMm])).toEqual([
@@ -140,7 +140,7 @@ describe('point shapes', () => {
       }
     );
     // Same natural radius: nothing to change but the shape.
-    expect(setPointsShape(pointsLayer(), 'eeg-electrode')).toEqual({ shape: 'eeg-electrode' });
+    expect(setPointsShape(pointsLayer(), 'dot')).toEqual({ shape: 'dot' });
   });
 
   it('keeps a radius the person set', () => {

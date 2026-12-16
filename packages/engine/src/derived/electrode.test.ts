@@ -18,6 +18,15 @@ describe('the standing solids', () => {
     expect(inner.at(-1)![0]).toBe(0);
   });
 
+  /** The maintainer's size for an electrode (2026-12-16): 1 cm across, 0.6 cm tall. */
+  it('is an EEG electrode 10 mm across and 6 mm tall at a radius of 5 mm', () => {
+    expect(2 * 5 * Math.max(...SOLID_PROFILES['eeg-electrode'].map((n) => n[0]))).toBeCloseTo(
+      10,
+      9
+    );
+    expect(5 * solidHeight('eeg-electrode')).toBeCloseTo(6, 9);
+  });
+
   it('builds closed triangles whose top is solidHeight', () => {
     for (const shape of ['disc', 'eeg-electrode', 'stim-electrode'] as const) {
       const t = buildSolid(shape);

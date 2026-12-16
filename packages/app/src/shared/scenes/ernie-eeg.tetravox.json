@@ -458,7 +458,7 @@
         }
       ],
       "shape": "eeg-electrode",
-      "radiusMm": 4,
+      "radiusMm": 5,
       "color": [1, 0.85, 0.2, 1],
       "showLabels": true,
       "labelScale": 1,

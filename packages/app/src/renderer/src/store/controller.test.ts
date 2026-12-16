@@ -123,7 +123,7 @@ describe('opening an EEG net (§7.2)', () => {
   }
 
   it('gives a person EEG electrodes when every point has a name', async () => {
-    expect(await shapeOf(['Cz', 'Fz'])).toMatchObject({ shape: 'eeg-electrode' });
+    expect(await shapeOf(['Cz', 'Fz'])).toMatchObject({ shape: 'eeg-electrode', radiusMm: 5 });
     expect(await shapeOf(['Cz'])).not.toHaveProperty('shape');
   });
 

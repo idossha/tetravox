@@ -23,7 +23,7 @@ const VOLUME = join(resolve(APP_ROOT, '..', '..', 'testdata'), 'vol_u8.nii.gz');
 /** The three shapes the editor shows, clicked in this order, with their names and natural radii (mm). */
 const SHAPES = [
   ['disc', 'Disc', 5],
-  ['eeg-electrode', 'EEG electrode', 4],
+  ['eeg-electrode', 'EEG electrode', 5],
   ['sphere', 'Ball', 4],
 ] as const;
 

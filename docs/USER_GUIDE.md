@@ -651,7 +651,7 @@ In the points editor:
 |---|---|---|
 | **Ball** | a ball | 4 mm |
 | **Disc** | a thin coin lying on the surface | 5 mm |
-| **EEG electrode** | a cap electrode: a dark foot, a cap in the point's colour, and a ring on top | 4 mm |
+| **EEG electrode** | a cap electrode: a dark foot, a cap in the point's colour, and a ring on top | 5 mm: 1 cm across and 6 mm tall |
 
 Two more shapes are not in the row but still draw when a scene or a job names them
 ([Automation]({{ site.baseurl }}/AUTOMATION.html)): **Dot**, a flat dot that stays 4 px on screen at any zoom, which the
