@@ -2985,11 +2985,20 @@ Rules:
      1.0 it is gone. Being opaque and depth-tested, their place among the pass-1 draws does not change a
      pixel. `sphere` and `dot` stay where they were, in the derived pass after the translucent sheets, so a
      contact inside a glass brain stays readable: a marker is a location to find, an electrode is an
-     object in the scene. A solid's layer opacity is unchanged: pass 1 does not blend, before or after. In a 2D
-     pane a solid is a sphere of `radiusMm` at the file's position (disc, ghost, hit test, label, ring). In
+     object in the scene. A solid's layer opacity is unchanged: pass 1 does not blend, before or after. In
      a 3D pane the ring, hover and click are at the middle of the drawn solid (foot + axis × half its
      height), and a name moves by (foot − position) when it comes from the points' names or from labels
      paired one to one with the points; unpaired labels stay where the file put them.
+   * **A solid in a 2D pane is its cut (2026-12-16).** The same seat and axis as in 3D, and the same profile:
+     one quad per point on the plane (`shaders/solids.ts` `SOLIDS_SLICE_*`), round the cut of the solid's
+     bounding sphere about its middle (`solidBound`, the foot's rim at the skin), and the fragment's (radius,
+     height) about the axis tested even-odd against the profile, so the slice and the 3D mesh cannot disagree.
+     Nothing below the skin: the skirt is for the 3D seam. Flat: the housing grey `(0.17, 0.172, 0.19)` where
+     `SOLID_HOUSING` says (the EEG electrode below 0.4 R, the stimulation electrode outside 0.86 R), the
+     point's colour elsewhere; a one-CSS-pixel edge, dark round the colour and in the colour × 0.8 round the
+     housing, so a foot shows on the black outside a head. A point whose bounding sphere the plane misses is
+     culled, or with `offPlaneOpacity` drawn as that sphere's full disc at that alpha. The ring, the hit test
+     and the name slab use that sphere (`sliceStandIn`), and the names move to its middle.
    * **The seat (2026-12-16).** Per point and per open mesh with triangles, shown or hidden, in its own
      frame: §6.3 `seat_points` (reach 10 mm, patch `max(5 mm, radiusMm)`), outward by the tag's winding
      vote. The two electrodes ask for the outermost tag (`outermost`), so a point a few millimetres inside

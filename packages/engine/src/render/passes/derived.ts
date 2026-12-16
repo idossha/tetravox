@@ -45,9 +45,18 @@ import {
   POINTS_VS,
   POINT_QUAD_VERTICES,
   SOLIDS_FS,
+  SOLIDS_SLICE_FS,
+  SOLIDS_SLICE_VS,
   SOLIDS_VS,
 } from '../../shaders';
-import { isSolidShape } from '../../derived/electrode';
+import {
+  SOLID_HOUSING,
+  isSolidShape,
+  solidBound,
+  solidHeight,
+  solidSliceProfile,
+} from '../../derived/electrode';
+import type { SolidShape } from '../../derived/electrode';
 import { buildArrow, HEAD_LEN } from '../../derived/arrow';
 import { glyphPlan } from '../../derived/glyph-plan';
 import { visibleTetTags } from '../../derived/tag-lut';
@@ -87,6 +96,7 @@ export class DerivedPass implements FramePass {
   readonly #contour: ProgramVariants;
   readonly #points: ProgramVariants;
   readonly #solids: Program;
+  readonly #solidsSlice: Program;
   /** `TVX_GLYPH_VOLUME` ∈ {0,1} — `GlyphSpec.origins`, a compile-time branch like every other. */
   readonly #glyph: ProgramVariants;
   readonly #iso: Program;
@@ -112,6 +122,7 @@ export class DerivedPass implements FramePass {
     this.#contour = new ProgramVariants(gl, CONTOUR_VS, CONTOUR_FS);
     this.#points = new ProgramVariants(gl, POINTS_VS, POINTS_FS);
     this.#solids = new Program(gl, SOLIDS_VS, SOLIDS_FS);
+    this.#solidsSlice = new Program(gl, SOLIDS_SLICE_VS, SOLIDS_SLICE_FS);
     this.#glyph = new ProgramVariants(gl, GLYPH_VS, GLYPH_FS);
     // An isosurface is a `SurfacePayload`, so it draws through the §7.4 mesh program unchanged —
     // same attribute layout, same headlight, same two-sided lighting.
@@ -315,6 +326,10 @@ export class DerivedPass implements FramePass {
     for (const item of collectDrawItems(input, view)) {
       if (item.kind !== 'points') continue;
       this.#drawPointLines(ctx, item.layer, store);
+      if (isSolidShape(item.layer.shape)) {
+        this.#drawSolids2D(ctx, item.layer, item.layer.shape, plane);
+        continue;
+      }
       const inst = store.pointInstances(item.layer);
       if (inst !== null) this.#drawPoints2D(ctx, item, inst, plane);
     }
@@ -490,6 +505,45 @@ export class DerivedPass implements FramePass {
       uColor,
       seg.colors
     );
+  }
+
+  /** A standing solid's cut by the pane's plane (§7.2), at the seat and axis the 3D pane draws. */
+  #drawSolids2D(
+    ctx: PassContext,
+    layer: PointsLayer,
+    shape: SolidShape,
+    plane: { normal: [number, number, number]; offset: number }
+  ): void {
+    const gl = this.#gl;
+    const { view, input } = ctx;
+    const derived = input.derived;
+    if (!isSliceView(view) || derived === undefined) return;
+    const meshes = [...input.scene.datasets.values()].filter(
+      (ds): ds is MeshDataset => ds.kind === 'mesh'
+    );
+    const inst = derived.store.solidSliceInstances(layer, meshes);
+    if (inst === null) return;
+    const basis = sliceBasis(view, input.scene.radiological);
+    const profile = solidSliceProfile(shape);
+    const prog = this.#solidsSlice;
+    prog.use();
+    prog.mat4('uViewProj', ctx.viewProj);
+    prog.vec3('uRight', basis.right);
+    prog.vec3('uUp', basis.up);
+    prog.vec3('uNormal', plane.normal);
+    prog.float('uPlaneOffset', plane.offset);
+    prog.float('uHalfHeight', solidHeight(shape) / 2);
+    prog.float('uBound', solidBound(shape));
+    prog.float('uGhostAlpha', Math.min(1, Math.max(0, layer.offPlaneOpacity ?? 0)));
+    prog.float('uEdgeMm', view.camera.mmPerPx * input.uiScale);
+    prog.float('uOpacity', layer.opacity);
+    gl.uniform2fv(prog.loc('uProfile[0]'), profile.nodes);
+    prog.int('uNodes', profile.count);
+    prog.float('uHousingBelow', SOLID_HOUSING[shape].below);
+    prog.float('uHousingOutside', SOLID_HOUSING[shape].outside);
+    inst.vao.bind();
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, POINT_QUAD_VERTICES, inst.count);
+    VertexArray.unbind(gl);
   }
 
   #drawPoints2D(
@@ -795,6 +849,7 @@ export class DerivedPass implements FramePass {
     this.#contour.dispose();
     this.#points.dispose();
     this.#solids.dispose();
+    this.#solidsSlice.dispose();
     this.#glyph.dispose();
     this.#iso.dispose();
     this.#isoDepth.dispose();

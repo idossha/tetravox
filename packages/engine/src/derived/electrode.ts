@@ -9,6 +9,7 @@
  */
 
 import type { PointShape } from '../scene/types';
+import { SOLID_SLICE_NODES } from '../shaders/solids';
 
 export type SolidShape = Exclude<PointShape, 'sphere' | 'dot'>;
 
@@ -166,4 +167,49 @@ export function buildSolid(shape: SolidShape, sides = SOLID_SIDES): SolidTemplat
   }
   const data = new Float32Array(out);
   return { data, vertexCount: data.length / SOLID_VERTEX_FLOATS };
+}
+
+/** The most profile nodes the slice program takes. */
+export const SOLID_SLICE_MAX_NODES = SOLID_SLICE_NODES;
+
+/**
+ * Where a cut through each solid is the housing, in R: below `below` up the axis or outside
+ * `outside` from it. The EEG electrode's flared foot under its cap, the stimulation electrode's ring.
+ */
+export const SOLID_HOUSING: Record<SolidShape, { below: number; outside: number }> = {
+  disc: { below: -1, outside: 2 },
+  'eeg-electrode': { below: 0.4, outside: 2 },
+  'stim-electrode': { below: -1, outside: 0.86 },
+};
+
+/**
+ * The profile as the slice program reads it, (r, z) per node: a slice draws the solid's
+ * cross-section from these, so the 2D cut and the 3D mesh are one shape.
+ */
+export function solidSliceProfile(shape: SolidShape): { nodes: Float32Array; count: number } {
+  const p = SOLID_PROFILES[shape];
+  if (p.length > SOLID_SLICE_MAX_NODES) throw new Error(`${shape}: profile has too many nodes`);
+  const nodes = new Float32Array(SOLID_SLICE_MAX_NODES * 2);
+  p.forEach((n, i) => {
+    nodes[i * 2] = n[0];
+    nodes[i * 2 + 1] = n[1];
+  });
+  return { nodes, count: p.length };
+}
+
+/**
+ * The radius, in R, of the smallest sphere about the solid's middle (half its height up the axis)
+ * that holds everything above the skin — what a slice culls by and rings, hits and lifts names at.
+ */
+export function solidBound(shape: SolidShape): number {
+  const mid = solidHeight(shape) / 2;
+  const p = SOLID_PROFILES[shape];
+  // Farthest at a node or where a segment leaves the skin: distance is convex along a segment.
+  const at: [number, number][] = p.filter((n) => n[1] >= 0).map((n) => [n[0], n[1]]);
+  for (let i = 0; i + 1 < p.length; i += 1) {
+    const [ra, za] = p[i] as Node;
+    const [rb, zb] = p[i + 1] as Node;
+    if (za < 0 !== zb < 0) at.push([ra + ((0 - za) / (zb - za)) * (rb - ra), 0]);
+  }
+  return Math.max(...at.map(([r, z]) => Math.hypot(r, z - mid)));
 }

@@ -661,7 +661,9 @@ surface of the head mesh, foot on the skin, even when the file puts it a few mil
 10 mm away, and they need a head mesh, such as `m2m_<id>/<id>.msh`, to be open; it may be hidden. With several
 heads open, a net stays on the one it was made for. An electrode more than 10 mm under the skin stands on the
 nearest tissue there. Without a mesh, or for a point farther than that from every surface, the shape stays
-where the file put it and faces away from the middle of the net. In the slices every shape draws as a circle.
+where the file put it and faces away from the middle of the net. In the slices **Ball** and **Dot** draw as
+circles and the other three as their own cut: a slice through an EEG electrode shows its dark foot on the skin
+and its cap on top, where the 3D view stands it.
 
 Switching shape changes the size to the new shape's own, unless you set the radius yourself; then it stays.
 A scene remembers its shape.

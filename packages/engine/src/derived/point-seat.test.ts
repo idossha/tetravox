@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { mat4, PointsLayer } from '../scene/types';
-import { solidHeight } from './electrode';
+import { solidBound, solidHeight } from './electrode';
 import {
   SeatTracker,
   carrySeat,
@@ -11,6 +11,7 @@ import {
   patchOf,
   seatedForLabels,
   seatToWorld,
+  sliceStandIn,
   standingCentres,
   toMeshFrame,
   worldBox,
@@ -384,6 +385,32 @@ describe('what follows a standing solid in 3D', () => {
     // unpaired labels stay where the file put them
     const one = { ...l, labels: [{ position: [1, 1, 1] as never, text: 'x' }] };
     expect(seatedForLabels(one, s)).toBe(one);
+  });
+});
+
+describe('what follows a standing solid in 2D', () => {
+  const s = seat([0, 0, 80], [0, 0, 1], [2]);
+  const l = {
+    id: 'l',
+    kind: 'points',
+    shape: 'eeg-electrode',
+    radiusMm: 4,
+    labelSource: 'names',
+    points: [{ position: [0, 0, 78], name: 'Cz', radiusMm: 5 }],
+  } as unknown as PointsLayer;
+
+  it('is a sphere round the middle of the solid, as large as the solid', () => {
+    const b = solidBound('eeg-electrode');
+    const v = sliceStandIn(l, s);
+    expect(v.shape).toBe('sphere');
+    close(v.points[0]!.position, [0, 0, 80 + (solidHeight('eeg-electrode') / 2) * 5]);
+    expect(v.points[0]!.radiusMm).toBeCloseTo(5 * b, 6);
+    expect(v.radiusMm).toBeCloseTo(4 * b, 6);
+  });
+
+  it('leaves a ball alone', () => {
+    const ball = { ...l, shape: 'sphere' } as PointsLayer;
+    expect(sliceStandIn(ball, s)).toBe(ball);
   });
 });
 

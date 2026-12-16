@@ -139,6 +139,8 @@ interface PointEntry {
   vao: VertexArray;
   /** The same instance buffer under the shape's template, built on first solid draw. */
   solid: { vao: VertexArray; shape: SolidShape } | null;
+  /** The quad over the instances' foot, axis, colour and radius: a solid's cut in a 2D pane. */
+  slice: VertexArray | null;
   quad: Buffer;
   instances: Buffer;
   count: number;
@@ -691,7 +693,17 @@ export class DerivedStore {
       gl.vertexAttribDivisor(2, 1);
       gl.vertexAttribDivisor(3, 1);
       VertexArray.unbind(gl);
-      e = { vao, solid: null, quad, instances, count: 0, seat: null, source: null, colorKey: '' };
+      e = {
+        vao,
+        solid: null,
+        slice: null,
+        quad,
+        instances,
+        count: 0,
+        seat: null,
+        source: null,
+        colorKey: '',
+      };
       this.#points.set(layer.id, e);
     }
     const colorKey = pointColorKey(layer);
@@ -746,6 +758,28 @@ export class DerivedStore {
       e.solid = { vao, shape };
     }
     return { vao: e.solid.vao, count: e.count, vertexCount: tpl.vertexCount };
+  }
+
+  /** A standing solid's cut in a 2D pane (§7.2): one quad per point, at the seat the 3D pane uses. */
+  solidSliceInstances(layer: PointsLayer, meshes: readonly MeshDataset[]): PointInstances | null {
+    if (!isSolidShape(layer.shape)) return null;
+    const gl = this.#gl;
+    const e = this.#pointEntry(layer, this.#seat(layer, meshes));
+    if (e.count === 0) return null;
+    if (e.slice === null) {
+      const vao = new VertexArray(gl);
+      const is = POINT_INSTANCE_FLOATS * 4;
+      vao.attrib(0, e.quad, 2, gl.FLOAT);
+      vao.attrib(1, e.instances, 3, gl.FLOAT, false, is, 32);
+      vao.attrib(2, e.instances, 3, gl.FLOAT, false, is, 44);
+      vao.attrib(3, e.instances, 4, gl.FLOAT, false, is, 12);
+      vao.attrib(4, e.instances, 1, gl.FLOAT, false, is, 28);
+      gl.bindVertexArray(vao.vao);
+      for (const a of [1, 2, 3, 4]) gl.vertexAttribDivisor(a, 1);
+      VertexArray.unbind(gl);
+      e.slice = vao;
+    }
+    return { vao: e.slice, count: e.count };
   }
 
   /** The layer's current seat, asking the meshes' workers for a new one when its inputs changed. */
@@ -1070,6 +1104,7 @@ export class DerivedStore {
     const pts = this.#points.get(id);
     if (pts !== undefined) {
       pts.solid?.vao.dispose();
+      pts.slice?.dispose();
       pts.vao.dispose();
       pts.quad.dispose();
       pts.instances.dispose();
@@ -1124,6 +1159,7 @@ export class DerivedStore {
     this.#tagLuts.clear();
     for (const e of this.#points.values()) {
       e.solid?.vao.dispose();
+      e.slice?.dispose();
       e.vao.dispose();
       e.quad.dispose();
       e.instances.dispose();

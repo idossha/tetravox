@@ -6,7 +6,7 @@
 
 import type { mat4, PointShape, PointsLayer, vec3 } from '../scene/types';
 import { invert4, transformPoint } from '../view/m4';
-import { isSolidShape, solidHeight } from './electrode';
+import { isSolidShape, solidBound, solidHeight } from './electrode';
 
 /** How far a point may be from a surface and still stand on it. */
 export const SEAT_REACH_MM = 10;
@@ -414,4 +414,25 @@ export function seatedForLabels(layer: PointsLayer, seat: Seat): PointsLayer {
   const labels = layer.labels;
   if (labels === undefined || labels.length !== pts.length) return layer;
   return { ...layer, labels: labels.map((l, i) => ({ ...l, position: shift(i, l.position) })) };
+}
+
+/**
+ * The layer as a 2D pane rings, hits and names it: each solid as its bounding sphere about the
+ * middle of what is drawn (`solidBound`), names and paired labels moved with it. Not a solid: as is.
+ */
+export function sliceStandIn(layer: PointsLayer, seat: Seat): PointsLayer {
+  if (!isSolidShape(layer.shape)) return layer;
+  const b = solidBound(layer.shape);
+  const centres = standingCentres(layer, seat);
+  const moved = seatedForLabels(layer, { ...seat, foot: Float32Array.from(centres.flat()) });
+  return {
+    ...moved,
+    shape: 'sphere',
+    radiusMm: layer.radiusMm * b,
+    points: (layer.points ?? []).map((p, i) => ({
+      ...p,
+      position: centres[i]!,
+      radiusMm: (p.radiusMm ?? layer.radiusMm) * b,
+    })),
+  };
 }

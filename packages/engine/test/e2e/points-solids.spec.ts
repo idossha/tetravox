@@ -391,8 +391,8 @@ test('@angle a standing electrode is rung, named and hit where it is drawn', asy
   expect(foot[1] - name.y, 'name above the foot').toBeGreaterThan(0);
   expect(foot[1] - name.y, 'name near the foot').toBeLessThan(60);
 
-  // The axial slice through the file's position, now (0, 85, 0), at 20 px/mm and panned from the
-  // head's middle to it: the name is the radius above it. The foot is 100 px further down.
+  // The axial slice through the axis, at 20 px/mm and centred on the file's position (0, 85, 0): the
+  // ring, the name and a click follow the drawn cut there too, not the file's position 5 mm up.
   await page.evaluate(async () => {
     const e = window.__tvxEngine!;
     e.setLayout({ kind: '1x1', cells: ['axial'] });
@@ -400,12 +400,108 @@ test('@angle a standing electrode is rung, named and hit where it is drawn', asy
     e.setView('axial', { camera: { center: [0, 85], mmPerPx: 0.05 } });
     await e.whenSettled();
   });
+  const flatPx = (y: number): [number, number] => [
+    PANE / 2,
+    Math.round(PANE / 2 - (y - 85) / 0.05),
+  ];
+  const midY = R_HEAD + (solidHeight('stim-electrode') / 2) * R;
+  const hit2D = (p: [number, number]) =>
+    page.evaluate(([x, y]) => window.__tvxEngine!.pointAtScreen('axial', x!, y!)?.index ?? null, p);
+  expect(await hit2D(flatPx(midY)), 'slice click on the cut').toBe(0);
+  expect(await hit2D(flatPx(85)), 'slice click on the file position').toBeNull();
+  const flatRing = await changedBy(page, 'ring');
+  expect(Math.abs(flatRing.leftY - flatPx(midY)[1]), 'slice ring centre y').toBeLessThan(3);
   const flat = await changedBy(page, 'name');
   expect(flat.n, 'the name is drawn in the slice').toBeGreaterThan(20);
   expect(Math.abs(flat.x - PANE / 2), 'slice name x').toBeLessThan(40);
-  const lifted = PANE / 2 - R / 0.05 - flat.y;
-  expect(lifted, 'slice name over the file position').toBeGreaterThan(0);
-  expect(lifted, 'slice name close to it').toBeLessThan(30);
+  const lifted = flatPx(midY)[1] - flat.y;
+  expect(lifted, 'slice name over the cut').toBeGreaterThan(0);
+  expect(lifted, 'slice name close to it').toBeLessThan(150);
+});
+
+/**
+ * §7.2: a slice draws the solid's exact cut, at the seat and axis the 3D pane uses. The point stands
+ * on (0, 80, 0) with its axis +y. The axial slice z = 0 holds the axis, so it cuts the whole profile
+ * (screen right +x, up +y); the coronal slice y = 80 + h·R crosses the axis, a disc of the profile's
+ * radius at h. 20 px/mm. The cut is flat: the point's colour where the nearest profile segment is a
+ * coloured one, the housing grey where it is the housing (`shaders/solids.ts`), nothing outside.
+ */
+async function slice(page: Page, shape: SolidShape, pane: 'axial' | 'coronal', at: number[]) {
+  await scene(page, shape, 'side');
+  await page.evaluate(
+    async ({ pane, at }) => {
+      const e = window.__tvxEngine!;
+      e.setLayout({ kind: '1x1', cells: [pane] });
+      e.setCursor(at as [number, number, number]);
+      e.setView(pane, {
+        camera: { center: pane === 'axial' ? [at[0]!, at[1]!] : [at[0]!, at[2]!], mmPerPx: 0.05 },
+      });
+      await e.whenSettled();
+      e.renderNow();
+    },
+    { pane, at }
+  );
+}
+/** Canvas pixel of in-plane (u, v) mm about the pane's centre. */
+const sp = (u: number, v: number): [number, number] => [
+  Math.round(PANE / 2 + u / 0.05 - 0.5),
+  Math.round(PANE / 2 - v / 0.05 - 0.5),
+];
+const COLOUR = C.map((c) => Math.round(c * 255));
+const HOUSING = [0.17, 0.172, 0.19].map((h) => Math.round(h * 255));
+const near = (p: ArrayLike<number>, want: readonly number[], what: string): void => {
+  for (let k = 0; k < 3; k += 1)
+    expect(Math.abs(p[k]! - want[k]!), `${what} channel ${k}`).toBeLessThanOrEqual(2);
+};
+
+test('@angle eeg-electrode: an axial slice through its axis cuts the housing foot and the coloured cap', async ({
+  page,
+}) => {
+  const y0 = R_HEAD;
+  await slice(page, 'eeg-electrode', 'axial', [0, y0, 0]);
+  // (r, h) in R: foot (0, 0.2) housing; cap (0, 0.6) colour; (0.9, 0.3) is outside the waist;
+  // (0, 1.1) above the top. A ball at the file position would be colour at all four.
+  const [foot, cap, waist, above] = await readCanvasPixels(page, [
+    sp(0, 0.2 * R),
+    sp(0, 0.6 * R),
+    sp(0.9 * R, 0.3 * R),
+    sp(0, 1.1 * R),
+  ]);
+  near(foot!, HOUSING, 'foot');
+  near(cap!, COLOUR, 'cap');
+  expect(isBg(waist!), 'outside the waist').toBe(true);
+  expect(isBg(above!), 'above the top').toBe(true);
+  if (test.info().project.name === 'chromium-swiftshader')
+    await expectGolden(page, 'points-solid-eeg-electrode-axial');
+});
+
+test('@angle stim-electrode: an axial slice shows the dome inside the housing ring, nothing above', async ({
+  page,
+}) => {
+  await slice(page, 'stim-electrode', 'axial', [0, R_HEAD, 0]);
+  const [dome, ring, above] = await readCanvasPixels(page, [
+    sp(0, 0.15 * R),
+    sp(0.93 * R, 0.2 * R),
+    sp(0, 0.5 * R),
+  ]);
+  near(dome!, COLOUR, 'dome');
+  near(ring!, HOUSING, 'housing ring');
+  expect(isBg(above!), 'above the dome').toBe(true);
+});
+
+test('@angle eeg-electrode: a coronal slice across the cap is a disc of the cap radius', async ({
+  page,
+}) => {
+  // y = 80 + 0.6 R crosses the cap, whose radius there is 0.97 R; the edge is one pixel of dark.
+  await slice(page, 'eeg-electrode', 'coronal', [0, R_HEAD + 0.6 * R, 0]);
+  const [inside, edge, outside] = await readCanvasPixels(page, [
+    sp(0.5 * R, 0),
+    sp(0.9 * R, 0),
+    sp(1.0 * R, 0),
+  ]);
+  near(inside!, COLOUR, 'inside');
+  near(edge!, COLOUR, 'inside near the edge');
+  expect(isBg(outside!), 'outside the cap').toBe(true);
 });
 
 test('@angle a shape this engine does not know draws as a ball', async ({ page }) => {

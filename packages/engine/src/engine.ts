@@ -79,7 +79,7 @@ import { createIso3dRuntime, derivedIsoLayers } from './layers/iso3d';
 import { isoKeyPrefix } from './layers/iso';
 import type { Iso3dLayerRuntime } from './layers/iso3d';
 import { DerivedStore } from './derived/store';
-import { standingCentres } from './derived/point-seat';
+import { sliceStandIn, standingCentres } from './derived/point-seat';
 import { nextMeasurementName } from './derived/measure';
 import {
   ARROW_MIN_PX,
@@ -4073,7 +4073,9 @@ export class TetravoxEngine implements Engine, PointerHost {
         uiScale,
       };
       for (const layer of layers) {
-        const hit = pointAtPane(layer, place, x, y);
+        // A standing solid is hit where its cut is drawn (§7.2), not at the file's position.
+        const seat = this.#derived.seatOf(layer);
+        const hit = pointAtPane(seat !== null ? sliceStandIn(layer, seat) : layer, place, x, y);
         if (hit !== null && beats(hit)) best = { layer, hit };
       }
     } else {
