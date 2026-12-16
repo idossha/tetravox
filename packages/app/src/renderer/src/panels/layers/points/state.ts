@@ -56,14 +56,14 @@ export function setPointsColor(_layer: PointsLayer, color: vec4): Partial<Points
 
 /**
  * Every shape the engine draws, with the name a person reads and the radius each is drawn at out of
- * the box. A stimulation electrode is 12.6 mm across; `dot` is sized in screen pixels
+ * the box. An EEG electrode is 10 mm across and 6 mm tall, a stimulation electrode 12.6 mm across; `dot` is sized in screen pixels
  * (`dotRadiusPx`), so its radius only matters for the 2D slice and the hit test.
  */
 export const POINT_SHAPES: readonly { id: PointShape; name: string; naturalRadiusMm: number }[] = [
   { id: 'sphere', name: 'Ball', naturalRadiusMm: 4 },
   { id: 'dot', name: 'Dot', naturalRadiusMm: 4 },
   { id: 'disc', name: 'Disc', naturalRadiusMm: 5 },
-  { id: 'eeg-electrode', name: 'EEG electrode', naturalRadiusMm: 4 },
+  { id: 'eeg-electrode', name: 'EEG electrode', naturalRadiusMm: 5 },
   { id: 'stim-electrode', name: 'Stimulation electrode', naturalRadiusMm: 6.3 },
 ];
 

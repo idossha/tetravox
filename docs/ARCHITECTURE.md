@@ -2975,7 +2975,7 @@ Rules:
      lit cap never clips to white), a darker shade of it, a dark ring, or the housing grey `(0.17, 0.172,
      0.19)` with a rim term so a black foot still has a silhouette. Headlight shading. Proportions: `disc`
      0.16 R with a bevel; `eeg-electrode` a flared foot, a 0.97 R cap with a stepped rim and a dark ring
-     round a flat coloured centre, 0.95 R high; `stim-electrode` a 0.35 R housing ring of inner radius 0.86 R
+     round a flat coloured centre, 1.2 R high, so 10 mm across and 6 mm tall at `radiusMm` 5; `stim-electrode` a 0.35 R housing ring of inner radius 0.86 R
      round a 0.055 R dome. The underside carries the colour too (the point's colour inside 0.86 R, the
      housing out to R; `disc` the colour to its edge), because through a see-through head it is all one
      sees. A shape this build does not know draws as a `sphere`.
@@ -2994,8 +2994,8 @@ Rules:
      bounding sphere about its middle (`solidBound`, the foot's rim at the skin), and the fragment's (radius,
      height) about the axis tested even-odd against the profile, so the slice and the 3D mesh cannot disagree.
      Nothing below the skin: the skirt is for the 3D seam. Flat: the housing grey `(0.17, 0.172, 0.19)` where
-     `SOLID_HOUSING` says (the EEG electrode below 0.4 R, the stimulation electrode outside 0.86 R), the
-     point's colour elsewhere; a one-CSS-pixel edge, dark round the colour and in the colour × 0.8 round the
+     `SOLID_HOUSING` says (the EEG electrode below 0.5 R, the stimulation electrode outside 0.86 R), the
+     point's colour elsewhere; a one-CSS-pixel edge of at most 0.08 R, dark round the colour and in the colour × 0.8 round the
      housing, so a foot shows on the black outside a head. A point whose bounding sphere the plane misses is
      culled, or with `offPlaneOpacity` drawn as that sphere's full disc at that alpha. The ring, the hit test
      and the name slab use that sphere (`sliceStandIn`), and the names move to its middle.
@@ -3015,7 +3015,7 @@ Rules:
      moved point (same id, or same index when neither has one) stands at its new place with its old
      normal, and a new point takes the fallback. The request is tracked, so idle and `--job` wait for it.
      The engine's default shape for a `.geo` net is `sphere`, so a job or a scene without a shape keeps
-     its balls; the app's opening look for a net a person opens is `eeg-electrode`.
+     its balls; the app's opening look for a net a person opens is `eeg-electrode` at 5 mm.
 2. **Transparent, scene-wide, two phases:**
    * **2a — back faces:** `cullFace(FRONT)`, depth test on, depth write off; objects sorted back-to-front by
      the depth of their **far** extent.

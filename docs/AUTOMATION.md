@@ -196,7 +196,7 @@ net (a `.geo` or `.pos` view) draws as balls in a job, as it always has, and not
 shape with a `set`:
 
 ```json
-{ "type": "set", "layer": "GSN-HydroCel-185.geo", "patch": { "shape": "eeg-electrode", "radiusMm": 4 } }
+{ "type": "set", "layer": "GSN-HydroCel-185.geo", "patch": { "shape": "eeg-electrode", "radiusMm": 5 } }
 ```
 
 `shape` is `sphere`, `dot`, `disc`, `eeg-electrode` or `stim-electrode`; the last two stand on the skin of a head
@@ -759,8 +759,10 @@ The tour captures the actual interface with panels; the data acts capture the en
 starts from its own scene so temporary frame storage is bounded and scene state is reproducible. The
 source dataset inventory is `data/README.md`. The existing film demonstrates linked anatomy slices,
 labels and a region surface, scalar volume/mesh fields, tissue opacity, clip caps, isolation, vector
-arrows and electrode points. It is a historical capture, so consult `docs/USER_GUIDE.md` for current
-control names. Its absence of annotation attachment, oblique slicing or measurements is not a claim
+arrows and an EEG net standing on the scalp. It is a historical capture, so consult `docs/USER_GUIDE.md`
+for current control names. Only its net shots (D11 to D13) were rendered again, on 2026-12-16, and spliced
+in at their cuts; a full run of the script renders every shot with the current app.
+Its absence of annotation attachment, oblique slicing or measurements is not a claim
 that the viewer lacks those features. In particular, driving an anatomy plane through a region surface
 is distinct from clipping that surface.
 

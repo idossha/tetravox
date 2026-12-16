@@ -6492,3 +6492,9 @@ A ball whose billboard was depth-tested at its centre lost its lower half to the
 **Cost** `[M2Max]`, best of five: 187 points on ernie's 1,113,887 triangles take 50 ms native for a net near the skin and 62–66 ms for one 5 mm inside it, where more triangles are in reach. In wasm under Node, 256 points take 77 ms and 92–95 ms. The outermost rule costs nothing extra on the same points, because both rules keep each point's nearest triangle of every tag: which tag is outermost is known only when all boxes are. The work is one linear pass over the triangles, which also accumulates every tag's box and vote and looks up a per-cell list of nearby points by each triangle's centroid. A second pass covers the ~0.2–0.3 M triangles within reach plus patch.
 
 Rejected: *bigger or offset balls* (still sunk, still no direction); *a normal from the points alone* (wrong on a cheek or the neck); *the shown mesh only* (toggling visibility would move every electrode); *the outermost tag for every shape* (a disc on a cortex would jump to the scalp); *a stricter vote threshold* (it would drop a folded cortex back to the centre rule).
+
+## 2026-12-16 — An EEG electrode is 1 cm across and 6 mm tall, in the app and in every picture (§7.2)
+
+The maintainer's size. The profile is 1.2 R high instead of 0.95 R, every height above the skin scaled alike, and the app opens a net at `radiusMm` 5 instead of 4; the ernie EEG sample too. The engine's own default stays 4 mm, the ball's, so a job without a radius is unchanged. The site's pictures had used 5 to 9 mm for legibility; they now use 5 everywhere, because an electrode out of scale with the head misleads about what it covers.
+
+**The cut's edge is at most 0.08 R.** It was one CSS pixel whatever the zoom. In a small pane that is 1.3 mm, more than the cap's half height, so the edge replaced the fill: a dark cap on a coloured foot, the reverse of the 3D view.

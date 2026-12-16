@@ -56,6 +56,17 @@ export const POSES: Record<SceneId, Pose> = {
   'linked-tracts': CORTEX_POSE,
 };
 /**
+ * The montage's electrodes, where `docs/screenshots/2026-08-29/jobs/shotlib.py` (PAIR_CENTRES) has them
+ * for the home story: the frontal pair blue, the temporal pair yellow. The head's own pads are too
+ * thin to see.
+ */
+const ELECTRODES: { position: vec3; color: [number, number, number, number] }[] = [
+  { position: [-34.1, 101.5, 50.0], color: [0.05, 0.45, 1, 1] },
+  { position: [19.7, 111.3, 52.4], color: [0.05, 0.45, 1, 1] },
+  { position: [-75.6, -40.3, -11.7], color: [1, 0.85, 0, 1] },
+  { position: [-82.2, 2.9, 20.3], color: [1, 0.85, 0, 1] },
+];
+/**
  * The head scene's cut, the plane `website/scripts/demo/build.py` cut the shells with (CUT_NORMAL,
  * CUT_ORIGIN): the cortex is cut by the engine CORTEX_CUT_MM along it, deeper than the CSF.
  */
@@ -529,6 +540,14 @@ export class LiveRuntime {
           outlineWidthPx: 1,
         },
         faceMode: 'both',
+      });
+      add({
+        datasetId: h.id,
+        kind: 'points',
+        points: ELECTRODES,
+        shape: 'eeg-electrode',
+        radiusMm: 5,
+        pickable: false,
       });
     }
     if (scene === 'field' || scene === 'atlas' || scene === 'head') {

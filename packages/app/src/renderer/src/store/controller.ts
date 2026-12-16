@@ -4382,12 +4382,12 @@ export function layerKindsFor(dataset: Dataset): Layer['kind'][] {
 
 /**
  * What a layer starts with when a person opens the file, beyond the engine's defaults: named points
- * are an EEG net, so they stand on the scalp as EEG electrodes (§7.2). Here and not in the engine,
- * because a job or a scene that names no shape must keep drawing what it always drew.
+ * are an EEG net, so they stand on the scalp as EEG electrodes 10 mm across (§7.2). Here and not in
+ * the engine, because a job or a scene that names no shape must keep drawing what it always drew.
  */
 export function openingLook(dataset: Dataset, kind: Layer['kind']): Partial<PointsLayer> {
   const geo = dataset.kind === 'mesh' ? dataset.geo : undefined;
   const named =
     geo !== undefined && geo.points.length > 0 && geo.labels.length === geo.points.length;
-  return kind === 'points' && named ? { shape: 'eeg-electrode' } : {};
+  return kind === 'points' && named ? { shape: 'eeg-electrode', radiusMm: 5 } : {};
 }

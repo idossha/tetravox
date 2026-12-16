@@ -806,11 +806,10 @@ test('the window with several kinds of file open', async () => {
         showColorbar: false,
       } as never);
     }
-    // The net opens as EEG electrodes (a person's open); 6 mm so foot and cap read at the home page's 1280 px.
+    // The net opens as EEG electrodes at their real size, 1 cm across (a person's open).
     engine.updateLayer(by('EEG10-20'), {
       labels: [],
       color: [0.36, 0.84, 0.62, 1],
-      radiusMm: 6,
     } as never);
     engine.setCursor([-20, 8, 22]);
     tv.store.setState({ loads: [], rightPanelWidth: 288 });

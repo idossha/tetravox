@@ -53,29 +53,30 @@ export const SOLID_PROFILES: Record<SolidShape, Node[]> = {
     [0.965, 0.16, 0],
     [0, 0.16, 0],
   ],
-  // Black flared foot, a 0.97 R cap with a stepped rim, a dark ring on top. About R high.
+  // Black flared foot, a 0.97 R cap with a stepped rim, a dark ring on top. 1.2 R high: 10 mm across
+  // and 6 mm tall at the app's R = 5.
   'eeg-electrode': [
     [0, S, 0],
     [0.86, S, 1],
     [1, S, 1],
     [1, 0, 1, 1],
-    [0.985, 0.05, 1, 1],
-    [0.94, 0.1, 1, 1],
-    [0.86, 0.16, 1, 1],
-    [0.77, 0.23, 1, 1],
-    [0.7, 0.31, 1, 1],
-    [0.66, 0.4, 0],
-    [0.93, 0.4, 0, 1],
-    [0.97, 0.44, 0, 1],
-    [0.97, 0.78, 0, 1],
-    [0.955, 0.83, 0, 1],
-    [0.93, 0.85, 0],
-    [0.9, 0.85, 0, 1],
-    [0.9, 0.91, 0, 1],
-    [0.88, 0.95, 0],
-    [0.81, 0.95, 3],
-    [0.7, 0.95, 0],
-    [0, 0.95, 0],
+    [0.985, 0.065, 1, 1],
+    [0.94, 0.125, 1, 1],
+    [0.86, 0.2, 1, 1],
+    [0.77, 0.29, 1, 1],
+    [0.7, 0.39, 1, 1],
+    [0.66, 0.5, 0],
+    [0.93, 0.5, 0, 1],
+    [0.97, 0.555, 0, 1],
+    [0.97, 0.985, 0, 1],
+    [0.955, 1.05, 0, 1],
+    [0.93, 1.075, 0],
+    [0.9, 1.075, 0, 1],
+    [0.9, 1.15, 0, 1],
+    [0.88, 1.2, 0],
+    [0.81, 1.2, 3],
+    [0.7, 1.2, 0],
+    [0, 1.2, 0],
   ],
   // The stimulation electrode, 12.6 mm across at R = 6.3: a black housing ring 0.35 R high
   // around a slightly domed back in the point's colour.
@@ -178,7 +179,7 @@ export const SOLID_SLICE_MAX_NODES = SOLID_SLICE_NODES;
  */
 export const SOLID_HOUSING: Record<SolidShape, { below: number; outside: number }> = {
   disc: { below: -1, outside: 2 },
-  'eeg-electrode': { below: 0.4, outside: 2 },
+  'eeg-electrode': { below: 0.5, outside: 2 },
   'stim-electrode': { below: -1, outside: 0.86 },
 };
 

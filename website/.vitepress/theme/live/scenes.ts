@@ -111,7 +111,7 @@ export const SCENES: Record<SceneInfo['id'], SceneInfo> = {
       'The head the field was computed in, cut open: skin, skull, CSF, the cortex with its field, white matter and the four electrodes.',
     poster: '/shots/home/live-head.webp',
     posterAlt:
-      'A head seen from the front left with its crown cut away, showing skin, skull, CSF and the cortex with the field on it.',
+      'A head seen from the front left with its crown cut away, showing skin, skull, CSF and the cortex with the field on it, and two pairs of electrodes on the scalp.',
     credit: ERNIE,
     bytes: 1134627 + 94973 + 1257188,
   },

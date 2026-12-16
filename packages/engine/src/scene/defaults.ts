@@ -494,7 +494,7 @@ function geoSeed(ds: Dataset): Partial<PointsLayer> {
     valueRange: { lo, hi },
     lineWidthPx: 2,
     // A parsed view's radius is not in the file (Gmsh's `PointSize` is a screen size, not a world
-    // one), so it is the layer default — 4 mm, about an EEG electrode.
+    // one), so it is the layer default — 4 mm.
   };
   if (geo.labels.length > 0) seed.labels = geo.labels;
   if (geo.lineSegments.length > 0) seed.lineSegments = geo.lineSegments;

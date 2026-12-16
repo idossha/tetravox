@@ -426,20 +426,26 @@ test('@angle a standing electrode is rung, named and hit where it is drawn', asy
  * radius at h. 20 px/mm. The cut is flat: the point's colour where the nearest profile segment is a
  * coloured one, the housing grey where it is the housing (`shaders/solids.ts`), nothing outside.
  */
-async function slice(page: Page, shape: SolidShape, pane: 'axial' | 'coronal', at: number[]) {
+async function slice(
+  page: Page,
+  shape: SolidShape,
+  pane: 'axial' | 'coronal',
+  at: number[],
+  mmPerPx = 0.05
+) {
   await scene(page, shape, 'side');
   await page.evaluate(
-    async ({ pane, at }) => {
+    async ({ pane, at, mmPerPx }) => {
       const e = window.__tvxEngine!;
       e.setLayout({ kind: '1x1', cells: [pane] });
       e.setCursor(at as [number, number, number]);
       e.setView(pane, {
-        camera: { center: pane === 'axial' ? [at[0]!, at[1]!] : [at[0]!, at[2]!], mmPerPx: 0.05 },
+        camera: { center: pane === 'axial' ? [at[0]!, at[1]!] : [at[0]!, at[2]!], mmPerPx },
       });
       await e.whenSettled();
       e.renderNow();
     },
-    { pane, at }
+    { pane, at, mmPerPx }
   );
 }
 /** Canvas pixel of in-plane (u, v) mm about the pane's centre. */
@@ -460,12 +466,12 @@ test('@angle eeg-electrode: an axial slice through its axis cuts the housing foo
   const y0 = R_HEAD;
   await slice(page, 'eeg-electrode', 'axial', [0, y0, 0]);
   // (r, h) in R: foot (0, 0.2) housing; cap (0, 0.6) colour; (0.9, 0.3) is outside the waist;
-  // (0, 1.1) above the top. A ball at the file position would be colour at all four.
+  // (0, 1.35) above the top. A ball at the file position would be colour at all four.
   const [foot, cap, waist, above] = await readCanvasPixels(page, [
     sp(0, 0.2 * R),
     sp(0, 0.6 * R),
     sp(0.9 * R, 0.3 * R),
-    sp(0, 1.1 * R),
+    sp(0, 1.35 * R),
   ]);
   near(foot!, HOUSING, 'foot');
   near(cap!, COLOUR, 'cap');
@@ -473,6 +479,17 @@ test('@angle eeg-electrode: an axial slice through its axis cuts the housing foo
   expect(isBg(above!), 'above the top').toBe(true);
   if (test.info().project.name === 'chromium-swiftshader')
     await expectGolden(page, 'points-solid-eeg-electrode-axial');
+});
+
+// At 1.5 mm/px a one-pixel edge is thicker than half of the cap (0.7 R = 2.8 mm), which drew the cap
+// dark and the foot in the point's colour. Held to 0.08 R = 0.32 mm, the pixel at each one's middle,
+// whose centre is at most 0.75 mm off it, is its own tone: the cap is 1.4 mm from its middle to its edge.
+test('@angle eeg-electrode: zoomed out, the cap is still the colour and not its edge', async ({
+  page,
+}) => {
+  await slice(page, 'eeg-electrode', 'axial', [0, R_HEAD + 0.85 * R, 0], 1.5);
+  const [cap] = await readCanvasPixels(page, [[PANE / 2, PANE / 2]]);
+  near(cap!, COLOUR, 'cap');
 });
 
 test('@angle stim-electrode: an axial slice shows the dome inside the housing ring, nothing above', async ({
