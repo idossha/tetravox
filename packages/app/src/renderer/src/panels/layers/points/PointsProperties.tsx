@@ -1,9 +1,9 @@
 /**
  * The **points** layer's property editor (§4.4's `PointsLayer`), Phase 2.
  *
- * Source, shape, radius, colour and `showLabels`, plus the point list with per-point colour/radius
- * overrides and a jump-the-cursor button — which is how a user finds electrode `Fp1` in a 185-row
- * net without hunting for it in the 3D view.
+ * Source, shape (a row of pictures, `ShapePicker`), radius, colour and `showLabels`, plus the point
+ * list with per-point colour/radius overrides and a jump-the-cursor button — which is how a user
+ * finds electrode `Fp1` in a 185-row net without hunting for it in the 3D view.
  *
  * **The source line is read-only, deliberately.** A points layer is not backed by a dataset worker
  * (§4.4) — the points arrive with the layer — and opening files is `open/` plus the toolbar, which is
@@ -15,14 +15,22 @@ import type { Dataset, Layer, PointsLayer } from '@tetravox/engine';
 import type { LayerPropertiesProps } from '../properties';
 import { useController } from '../../../ui/context';
 import { NumberField, Row, Section, Select, Slider, Swatch, Toggle } from '../mesh/controls';
+import {
+  CONTACT_DOT_RADIUS_MAX_PX,
+  CONTACT_DOT_RADIUS_MIN_PX,
+  CONTACT_DOT_RADIUS_PX,
+} from '../../../modules/shared/contacts/layer';
+import { ShapePicker } from './ShapePicker';
 import { hexToVec4, vec4ToHex } from '../mesh/state';
 import {
   filterPoints,
   pointRows,
+  pointShapeName,
   pointsSourceText,
   resetPoint,
   setPointColor,
   setPointRadius,
+  setDotRadiusPx,
   setPointsColor,
   setPointsRadius,
   setPointsShape,
@@ -54,7 +62,7 @@ const POINT_COLORMAPS = [
 export function pointsSummary(_dataset: Dataset, layer: Layer): string {
   if (layer.kind !== 'points') return layer.kind;
   const n = (layer.points ?? []).length;
-  return `${n.toLocaleString()} point${n === 1 ? '' : 's'} · ${layer.shape ?? 'sphere'}`;
+  return `${n.toLocaleString()} point${n === 1 ? '' : 's'} · ${pointShapeName(layer.shape)}`;
 }
 
 export function PointsProperties({
@@ -92,15 +100,12 @@ function PointsEditor({
         </p>
 
         <Row label="Shape">
-          <Select
-            testId={`points-shape-${points.id}`}
-            value={points.shape}
-            options={[
-              { value: 'sphere', label: 'sphere' },
-              { value: 'dot', label: 'dot' },
-            ]}
-            onChange={(shape) => patch(setPointsShape(points, shape))}
-          />
+          <span
+            data-testid={`points-shape-name-${points.id}`}
+            className="min-w-0 flex-1 truncate text-tvx-text"
+          >
+            {pointShapeName(points.shape)}
+          </span>
           <Toggle
             testId={`points-labels-${points.id}`}
             label="labels"
@@ -108,18 +113,38 @@ function PointsEditor({
             onChange={(v) => patch(setShowLabels(points, v))}
           />
         </Row>
+        <ShapePicker
+          testId={`points-shape-${points.id}`}
+          value={points.shape}
+          onChange={(shape) => patch(setPointsShape(points, shape))}
+        />
 
-        <Row label="Radius mm">
-          <Slider
-            testId={`points-radius-${points.id}`}
-            value={points.radiusMm}
-            min={0.5}
-            max={20}
-            step={0.5}
-            format={(v) => v.toFixed(1)}
-            onChange={(v) => patch(setPointsRadius(points, v))}
-          />
-        </Row>
+        {/* A dot is drawn at a constant screen size, so its slider is the pixel size, not the radius. */}
+        {points.shape === 'dot' ? (
+          <Row label="Size px">
+            <Slider
+              testId={`points-dot-px-${points.id}`}
+              value={points.dotRadiusPx ?? CONTACT_DOT_RADIUS_PX}
+              min={CONTACT_DOT_RADIUS_MIN_PX}
+              max={CONTACT_DOT_RADIUS_MAX_PX}
+              step={1}
+              format={(v) => v.toFixed(0)}
+              onChange={(v) => patch(setDotRadiusPx(points, v))}
+            />
+          </Row>
+        ) : (
+          <Row label="Radius mm">
+            <Slider
+              testId={`points-radius-${points.id}`}
+              value={points.radiusMm}
+              min={0.5}
+              max={20}
+              step={0.1}
+              format={(v) => v.toFixed(1)}
+              onChange={(v) => patch(setPointsRadius(points, v))}
+            />
+          </Row>
+        )}
 
         <Row label="Colour">
           <Swatch
