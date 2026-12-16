@@ -316,7 +316,8 @@ grid(
     [T1, EEG, MESH],
     [
         s(layer="T1.nii.gz", patch=T1_FLAT),
-        s(layer="GSN-HydroCel-185.geo", patch={"labels": [], "color": EEG_RGBA, "radiusMm": 3.0}),
+        s(layer="GSN-HydroCel-185.geo", patch={"labels": [], "shape": "eeg-electrode", "color": EEG_RGBA,
+                                               "radiusMm": 5.0}),
         s(layer="ernie.msh", patch=SCALP_ONLY),
         s(cursor=[0.0, 10.0, 40.0]),
         *HEAD_2D,

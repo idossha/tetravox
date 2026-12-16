@@ -38,13 +38,14 @@
       "layer": "GSN-HydroCel-185.geo",
       "patch": {
         "labels": [],
+        "shape": "eeg-electrode",
         "color": [
           0.36,
           0.84,
           0.62,
           1
         ],
-        "radiusMm": 3.0
+        "radiusMm": 5.0
       },
       "type": "set"
     },
