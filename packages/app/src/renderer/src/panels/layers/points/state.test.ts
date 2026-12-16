@@ -17,6 +17,7 @@ import {
   setPointsColor,
   setPointsRadius,
   pointShapeName,
+  PICKER_SHAPES,
   POINT_SHAPES,
   setDotRadiusPx,
   setPointsShape,
@@ -113,7 +114,7 @@ describe('point shapes', () => {
   // stimulation electrode's 12.6 mm across.
   const R = { sphere: 4, dot: 4, disc: 5, 'eeg-electrode': 4, 'stim-electrode': 6.3 } as const;
 
-  it('offers the five shapes under the names a person reads', () => {
+  it('names every shape the engine draws', () => {
     expect(POINT_SHAPES.map((s) => [s.id, s.name, s.naturalRadiusMm])).toEqual([
       ['sphere', 'Ball', R.sphere],
       ['dot', 'Dot', R.dot],
@@ -121,6 +122,10 @@ describe('point shapes', () => {
       ['eeg-electrode', 'EEG electrode', R['eeg-electrode']],
       ['stim-electrode', 'Stimulation electrode', R['stim-electrode']],
     ]);
+  });
+
+  it('offers ball, disc and EEG electrode in the picture row', () => {
+    expect(PICKER_SHAPES.map((s) => s.id)).toEqual(['sphere', 'disc', 'eeg-electrode']);
   });
 
   it('takes the new shape’s natural radius while the radius is still the old shape’s', () => {

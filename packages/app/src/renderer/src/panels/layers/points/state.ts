@@ -55,9 +55,9 @@ export function setPointsColor(_layer: PointsLayer, color: vec4): Partial<Points
 }
 
 /**
- * The five shapes in the order the editor offers them, with the name a person reads and the radius
- * each is drawn at out of the box. A stimulation electrode is 12.6 mm across; `dot` is sized in
- * screen pixels (`dotRadiusPx`), so its radius only matters for the 2D slice and the hit test.
+ * Every shape the engine draws, with the name a person reads and the radius each is drawn at out of
+ * the box. A stimulation electrode is 12.6 mm across; `dot` is sized in screen pixels
+ * (`dotRadiusPx`), so its radius only matters for the 2D slice and the hit test.
  */
 export const POINT_SHAPES: readonly { id: PointShape; name: string; naturalRadiusMm: number }[] = [
   { id: 'sphere', name: 'Ball', naturalRadiusMm: 4 },
@@ -66,6 +66,14 @@ export const POINT_SHAPES: readonly { id: PointShape; name: string; naturalRadiu
   { id: 'eeg-electrode', name: 'EEG electrode', naturalRadiusMm: 4 },
   { id: 'stim-electrode', name: 'Stimulation electrode', naturalRadiusMm: 6.3 },
 ];
+
+/**
+ * The shapes the editor's picture row offers, in its order. `dot` and `stim-electrode` are left out
+ * (2026-12-16) but still drawn and named: sEEG contacts are dots, and a scene may name either.
+ */
+export const PICKER_SHAPES = POINT_SHAPES.filter(
+  (s) => s.id !== 'dot' && s.id !== 'stim-electrode'
+);
 
 /** A shape this build does not know (a newer file's) is shown by its own id, never dropped. */
 export function pointShapeName(shape: string | undefined): string {

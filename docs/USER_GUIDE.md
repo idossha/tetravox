@@ -638,9 +638,9 @@ In the points editor:
 
 | Control | Does |
 |---|---|
-| **Shape** | a row of five pictures; click one, or use the arrow keys. The name of the chosen one is beside **Shape** |
-| **Size px** | for **Dot** only: how big the dot is on screen |
-| **Radius mm** | the size of every point; for **Dot**, how far from a slice the dot still shows on it |
+| **Shape** | a row of three pictures; click one, or use the arrow keys. The name of the chosen one is beside **Shape** |
+| **Size px** | for a **Dot** layer only (sEEG contacts): how big the dot is on screen |
+| **Radius mm** | the size of every point; for a dot, how far from a slice it still shows on it |
 | **Colour by** | one **solid** colour, or by **value** when the points have values |
 | **Label size** | appears when the points have labels |
 | **Search points** | a list of every point, with a button that moves the crosshair to it, and a per-point colour and radius |
@@ -650,10 +650,13 @@ In the points editor:
 | Shape | Looks like | Size out of the box |
 |---|---|---|
 | **Ball** | a ball | 4 mm |
-| **Dot** | a flat dot that stays the same size on screen at any zoom | 4 px |
 | **Disc** | a thin coin lying on the surface | 5 mm |
 | **EEG electrode** | a cap electrode: a dark foot, a cap in the point's colour, and a ring on top | 4 mm |
-| **Stimulation electrode** | a 12.6 mm stimulation electrode: a dark housing ring around a back in the point's colour | 6.3 mm |
+
+Two more shapes are not in the row but still draw when a scene or a job names them
+([Automation]({{ site.baseurl }}/AUTOMATION.html)): **Dot**, a flat dot that stays 4 px on screen at any zoom, which the
+sEEG contacts use, and **Stimulation electrode**, a 12.6 mm dark housing ring around a back in the point's
+colour, 6.3 mm out of the box.
 
 **EEG electrode** and **Stimulation electrode** stand on the skin in 3D: each sits upright on the outer
 surface of the head mesh, foot on the skin, even when the file puts it a few millimetres above or below.

@@ -1,5 +1,5 @@
 /**
- * The points editor's shape control: five small side views, each standing on a piece of skin, as one
+ * The points editor's shape control: small side views (`PICKER_SHAPES`), each standing on a piece of skin, as one
  * radio group. Pictures rather than a dropdown because "EEG electrode" and "Disc" are things a person
  * recognises faster than reads. Monochrome in `currentColor`, so both themes and the pressed state
  * come from the panel's own tokens; the solid black parts of the real electrodes are full ink, the
@@ -8,16 +8,15 @@
 
 import { useRef } from 'react';
 import type { PointShape } from '@tetravox/engine';
-import { POINT_SHAPES } from './state';
+import { PICKER_SHAPES } from './state';
 
 const SKIN = 'M1 19.5 Q15 16 29 19.5';
 const TINT = 0.35;
 
-const PICTURES: Record<PointShape, React.JSX.Element> = {
+const PICTURES: Partial<Record<PointShape, React.JSX.Element>> = {
   sphere: (
     <circle cx="15" cy="12" r="5.5" fill="currentColor" fillOpacity={TINT} stroke="currentColor" />
   ),
-  dot: <circle cx="15" cy="16.3" r="1.8" fill="currentColor" />,
   disc: (
     <rect
       x="8"
@@ -47,18 +46,6 @@ const PICTURES: Record<PointShape, React.JSX.Element> = {
       <rect x="8.8" y="9.3" width="12.4" height="1.4" rx="0.7" fill="currentColor" />
     </>
   ),
-  // A low, wide dark housing ring, the slight dome of its back just showing above it.
-  'stim-electrode': (
-    <>
-      <path
-        d="M6.5 13.6 Q15 12.4 23.5 13.6 Z"
-        fill="currentColor"
-        fillOpacity={TINT}
-        stroke="currentColor"
-      />
-      <rect x="4.5" y="13.6" width="21" height="3.8" rx="1" fill="currentColor" />
-    </>
-  ),
 };
 
 export function ShapePicker({
@@ -71,11 +58,11 @@ export function ShapePicker({
   onChange: (next: PointShape) => void;
 }): React.JSX.Element {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const current = POINT_SHAPES.findIndex((s) => s.id === value);
+  const current = PICKER_SHAPES.findIndex((s) => s.id === value);
 
   // Radio-group keys: arrows move the choice and the focus together, wrapping, as a native group does.
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    const n = POINT_SHAPES.length;
+    const n = PICKER_SHAPES.length;
     const at = Math.max(0, current);
     const next =
       e.key === 'ArrowRight' || e.key === 'ArrowDown'
@@ -90,7 +77,7 @@ export function ShapePicker({
     if (next === null) return;
     e.preventDefault();
     e.stopPropagation();
-    onChange(POINT_SHAPES[next]!.id);
+    onChange(PICKER_SHAPES[next]!.id);
     buttons.current[next]?.focus();
   };
 
@@ -103,7 +90,7 @@ export function ShapePicker({
       className="flex gap-1"
       onKeyDown={onKeyDown}
     >
-      {POINT_SHAPES.map((s, i) => {
+      {PICKER_SHAPES.map((s, i) => {
         const on = i === current;
         return (
           <button

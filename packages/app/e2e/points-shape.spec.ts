@@ -1,5 +1,5 @@
 /**
- * The points editor's shape pictures (§8, 2026-12-16): pick each of the five, the layer's shape
+ * The points editor's shape pictures (§8, 2026-12-16): pick each of the three, the layer's shape
  * follows, the radius follows only while it is still the old shape's natural one, the arrow keys move
  * the choice, and the choice survives Save As… and Open.
  *
@@ -20,12 +20,10 @@ import type { LaunchTarget } from './fixtures';
 
 const VOLUME = join(resolve(APP_ROOT, '..', '..', 'testdata'), 'vol_u8.nii.gz');
 
-/** The five shapes in the order the editor shows them, with their names and natural radii (mm). */
+/** The three shapes the editor shows, clicked in this order, with their names and natural radii (mm). */
 const SHAPES = [
-  ['dot', 'Dot', 4],
   ['disc', 'Disc', 5],
   ['eeg-electrode', 'EEG electrode', 4],
-  ['stim-electrode', 'Stimulation electrode', 6.3],
   ['sphere', 'Ball', 4],
 ] as const;
 
@@ -36,7 +34,7 @@ async function pointsLayer(page: Page): Promise<{ shape: string; radiusMm: numbe
   });
 }
 
-test('the points editor: five shape pictures, keys, and a round trip through a scene file', async ({}, info) => {
+test('the points editor: three shape pictures, keys, and a round trip through a scene file', async ({}, info) => {
   const target = info.project.name as LaunchTarget;
   const blocked = target === 'packaged' ? packagedUnavailable() : null;
   test.skip(blocked !== null, blocked ?? '');
@@ -91,10 +89,9 @@ test('the points editor: five shape pictures, keys, and a round trip through a s
       await expect(page.getByRole('radio', { name, exact: true })).toHaveAttribute('title', name);
       await expect(page.getByTestId(`points-shape-name-${id}`)).toHaveText(name);
     }
-    // A dot is sized in pixels, and its radius still says which slices show it.
-    await page.getByTestId(`points-shape-${id}-dot`).click();
-    await expect(page.getByTestId(`points-dot-px-${id}`)).toBeVisible();
-    await expect(page.getByTestId(`points-radius-${id}`)).toBeVisible();
+    // Dot and Stimulation electrode are not offered, though a layer may still be either.
+    await expect(page.getByTestId(`points-shape-${id}-dot`)).toHaveCount(0);
+    await expect(page.getByTestId(`points-shape-${id}-stim-electrode`)).toHaveCount(0);
 
     // The shape's name and the word before it are text: a click on them leaves the names alone.
     const labels = page.getByRole('button', { name: 'labels', exact: true });
@@ -104,16 +101,14 @@ test('the points editor: five shape pictures, keys, and a round trip through a s
     await expect(labels).toHaveAttribute('aria-pressed', 'true');
 
     // Arrow keys move the choice and the focus together, wrapping at the ends.
-    await page.getByTestId(`points-shape-${id}-dot`).focus();
+    await page.getByTestId(`points-shape-${id}-sphere`).focus();
     await page.keyboard.press('ArrowRight');
     await expect.poll(async () => (await pointsLayer(page))?.shape).toBe('disc');
     await expect(page.getByTestId(`points-shape-${id}-disc`)).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
-    await expect.poll(async () => (await pointsLayer(page))?.shape).toBe('sphere');
-    await page.keyboard.press('ArrowLeft');
-    await expect.poll(async () => (await pointsLayer(page))?.shape).toBe('stim-electrode');
-    await expect(page.getByTestId(`points-shape-${id}-stim-electrode`)).toBeFocused();
+    await expect.poll(async () => (await pointsLayer(page))?.shape).toBe('eeg-electrode');
+    await expect(page.getByTestId(`points-shape-${id}-eeg-electrode`)).toBeFocused();
 
     // A radius the person set stays when the shape changes.
     await page.evaluate((layerId) => {

@@ -10,16 +10,15 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Electrodes stand on the skin.** The **Shape** control in a points layer's editor is now a row of five
-  pictures: **Ball**, **Dot**, **Disc**, **EEG electrode** and **Stimulation electrode** (12.6 mm across, the
-  size of the real one). Click one or use the arrow keys. In 3D the two electrodes stand upright on the skin, foot
-  down, instead of being cut in half by it, and the disc lies on the nearest surface. The slices show the same
-  electrode where the 3D view stands it, cut by the slice: a dark foot on the skin and the cap on top, with its
-  ring, name and click there too. This needs a head mesh open,
-  which may be hidden. An EEG net (a `.geo` or `.pos` view whose points have names) now opens as EEG electrodes,
-  and so does the ernie EEG sample. Switching shape gives the new shape its own size unless you set the radius
-  yourself, and **Dot** has a second slider for its size in screen pixels, which is how a dot is drawn. Scenes
-  saved before open with the shape they had, and a job file draws balls unless it names a shape
+- **Electrodes stand on the skin.** The **Shape** control in a points layer's editor is now a row of three
+  pictures: **Ball**, **Disc** and **EEG electrode**. Click one or use the arrow keys. In 3D an EEG electrode
+  stands upright on the skin, foot down, instead of being cut in half by it, and a disc lies on the nearest
+  surface. The slices show the same electrode where the 3D view stands it, cut by the slice: a dark foot on the
+  skin and the cap on top, with its ring, name and click there too. This needs a head mesh open, which may be
+  hidden. An EEG net (a `.geo` or `.pos` view whose points have names) now opens as EEG electrodes, and so does
+  the ernie EEG sample. Switching shape gives the new shape its own size unless you set the radius yourself. A
+  scene or a job can also name a **Stimulation electrode** (12.6 mm across, the size of the real one) or a
+  **Dot**. Scenes saved before open with the shape they had, and a job file draws balls unless it names a shape
   ([docs/AUTOMATION.md](docs/AUTOMATION.md)). A scene using a new shape opens in an older Tetravox with balls.
 
 ### Fixed
