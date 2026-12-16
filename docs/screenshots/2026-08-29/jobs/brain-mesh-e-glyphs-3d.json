@@ -312,13 +312,14 @@
     {
       "layer": "tdcs_pair1.geo",
       "patch": {
+        "shape": "eeg-electrode",
         "color": [
           0.05,
           0.45,
           1.0,
           1
         ],
-        "radiusMm": 5.0,
+        "radiusMm": 6.0,
         "showLabels": false
       },
       "type": "set"

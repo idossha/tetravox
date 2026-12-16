@@ -95,12 +95,12 @@ def clip(*planes):
     return {"planes": list(planes), "caps": True, "capColorMode": "inherit"}
 
 
-# The four electrodes as balls at their centres, in their pair's colour, half-sunk in the scalp. The
-# meshes' own electrode discs are 1 to 2 mm thick and one of pair 1 stands edge-on at the silhouette
-# from this camera, so at the page's width the four read as two.
-BALL_MM = 7.0
+# The four electrodes as EEG electrodes standing on the scalp, in their pair's colour. The meshes' own
+# electrode discs, and the flat stimulation electrode, are too thin for this camera: one of pair 1
+# stands edge-on at the silhouette, where only a solid with some height still reads.
+ELECTRODE_MM = 9.0
 PAIRS = [points_geo(f"story_pair{n + 1}", PAIR_CENTRES[n]) for n in (0, 1)]
-BALLS = [f"story_pair{n + 1}.geo" for n in (0, 1)]
+NETS = [f"story_pair{n + 1}.geo" for n in (0, 1)]
 
 
 HEAD = "ernie_TDCS_1_scalar.msh"
@@ -132,7 +132,7 @@ actions = [
     s(layer="T1_story.nii.gz", patch={"showIn3D": True, "showColorbar": False, **T1_WINDOW}),
     s(cursor=SCAN_CURSOR),
     s(layer=HEAD, patch={"visible": False}),
-    *(s(layer=b, patch={"visible": False}) for b in BALLS),
+    *(s(layer=b, patch={"visible": False}) for b in NETS),
     s(layer=GREY, patch={"visible": False}),
     s(layer=FIELD, patch={"visible": False}),
     *frame("story-1-scan"),
@@ -172,8 +172,9 @@ actions = [
         },
     ),
     *(
-        s(layer=b, patch={"visible": True, "color": [*rgb, 1], "radiusMm": BALL_MM, "showLabels": False})
-        for b, rgb in zip(BALLS, PAIR_RGB)
+        s(layer=b, patch={"visible": True, "shape": "eeg-electrode", "color": [*rgb, 1],
+                          "radiusMm": ELECTRODE_MM, "showLabels": False})
+        for b, rgb in zip(NETS, PAIR_RGB)
     ),
     *frame("story-4-electrodes"),
     # The field: the head a faint shell holding the electrodes, TI_max on the cortex inside it.

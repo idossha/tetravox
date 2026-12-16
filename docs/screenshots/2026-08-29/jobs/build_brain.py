@@ -485,9 +485,9 @@ ARROWS = {
     "glyphs": GLYPHS,
     "showColorbar": True,
 }
-# Pair 1's two electrodes as balls on the scalp, so the arrows read as running from one to the other.
+# Pair 1's two electrodes standing on the (hidden) scalp, so the arrows read as running from one to the other.
 PAIR1_GEO = points_geo("tdcs_pair1", PAIR_CENTRES[0])
-PAIR1_BALLS = {"color": [*PAIR_RGB[0], 1], "radiusMm": 5.0, "showLabels": False}
+PAIR1 = {"shape": "eeg-electrode", "color": [*PAIR_RGB[0], 1], "radiusMm": 6.0, "showLabels": False}
 # In 3D, every 38th triangle: about 2,100 arrows over the whole cortex above the floor. A mesh layer
 # cannot be hidden in one pane, so the 2x2 loads the mesh twice and the slices' layer still draws
 # its sparse arrows in 3D; 456 = 12 x 38 makes them a subset of these, drawn on identical arrows.
@@ -504,7 +504,7 @@ grid(
         s(layer="T1.nii.gz", patch=T1_FLAT),
         s(layer=1, patch=ARROWS),
         s(layer=2, patch=ARROWS_3D),
-        s(layer="tdcs_pair1.geo", patch=PAIR1_BALLS),
+        s(layer="tdcs_pair1.geo", patch=PAIR1),
         s(cursor=FRONTAL),
         *zoom2d(0.15, GLYPH_PAN),
         *GLYPH_CAM,
@@ -517,7 +517,7 @@ one(
     [TDCS_1, PAIR1_GEO],
     [
         s(layer="ernie_TDCS_1_scalar.msh", patch={**ARROWS_3D, "showColorbar": True}),
-        s(layer="tdcs_pair1.geo", patch=PAIR1_BALLS),
+        s(layer="tdcs_pair1.geo", patch=PAIR1),
         *GLYPH_CAM,
     ],
     "brain",
