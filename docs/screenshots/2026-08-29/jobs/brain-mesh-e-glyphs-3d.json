@@ -319,7 +319,7 @@
           1.0,
           1
         ],
-        "radiusMm": 6.0,
+        "radiusMm": 5.0,
         "showLabels": false
       },
       "type": "set"

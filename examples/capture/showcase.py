@@ -993,7 +993,8 @@ def act_e_vectors(job: Job) -> None:
     a fresh scene here.
     """
     glyph_from_mm, glyph_to_mm = 0.2, 10.0
-    electrode_from_mm, electrode_to_mm = 0.1, 4.0
+    # EEG electrodes rise out of the skin to their real size, 1 cm across.
+    electrode_from_mm, electrode_to_mm = 0.1, 5.0
     turntable_frames = 150
 
     job.set(layout="3d-only")
@@ -1081,7 +1082,7 @@ def act_e_vectors(job: Job) -> None:
         layer="GSN-HydroCel-185.geo",
         patch={
             "visible": True,
-            "shape": "sphere",
+            "shape": "eeg-electrode",
             "radiusMm": electrode_from_mm,
             "showLabels": False,
             "valueMode": "solid",

@@ -803,7 +803,7 @@
           1.0,
           1
         ],
-        "radiusMm": 9.0,
+        "radiusMm": 5.0,
         "showLabels": false
       },
       "type": "set"
@@ -819,7 +819,7 @@
           0.0,
           1
         ],
-        "radiusMm": 9.0,
+        "radiusMm": 5.0,
         "showLabels": false
       },
       "type": "set"

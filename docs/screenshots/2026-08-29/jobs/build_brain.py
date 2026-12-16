@@ -487,7 +487,7 @@ ARROWS = {
 }
 # Pair 1's two electrodes standing on the (hidden) scalp, so the arrows read as running from one to the other.
 PAIR1_GEO = points_geo("tdcs_pair1", PAIR_CENTRES[0])
-PAIR1 = {"shape": "eeg-electrode", "color": [*PAIR_RGB[0], 1], "radiusMm": 6.0, "showLabels": False}
+PAIR1 = {"shape": "eeg-electrode", "color": [*PAIR_RGB[0], 1], "radiusMm": 5.0, "showLabels": False}
 # In 3D, every 38th triangle: about 2,100 arrows over the whole cortex above the floor. A mesh layer
 # cannot be hidden in one pane, so the 2x2 loads the mesh twice and the slices' layer still draws
 # its sparse arrows in 3D; 456 = 12 x 38 makes them a subset of these, drawn on identical arrows.

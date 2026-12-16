@@ -97,8 +97,9 @@ def clip(*planes):
 
 # The four electrodes as EEG electrodes standing on the scalp, in their pair's colour. The meshes' own
 # electrode discs, and the flat stimulation electrode, are too thin for this camera: one of pair 1
-# stands edge-on at the silhouette, where only a solid with some height still reads.
-ELECTRODE_MM = 9.0
+# stands edge-on at the silhouette, where only a solid with some height still reads. Real size: 10 mm
+# across, 6 mm tall.
+ELECTRODE_MM = 5.0
 PAIRS = [points_geo(f"story_pair{n + 1}", PAIR_CENTRES[n]) for n in (0, 1)]
 NETS = [f"story_pair{n + 1}.geo" for n in (0, 1)]
 

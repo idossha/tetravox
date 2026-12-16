@@ -546,7 +546,7 @@ export class LiveRuntime {
         kind: 'points',
         points: ELECTRODES,
         shape: 'eeg-electrode',
-        radiusMm: 9,
+        radiusMm: 5,
         pickable: false,
       });
     }
