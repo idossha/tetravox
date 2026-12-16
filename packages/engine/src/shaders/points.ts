@@ -65,6 +65,10 @@ uniform float uGhostAlpha;                // §4.4 offPlaneOpacity: 0 = cull off
 
 out vec2 vCorner;
 out vec4 vColor;
+#if !POINTS_2D
+out vec3 vWorld;                          // the billboard's own world point, for the true depth
+out float vRadius;
+#endif
 #if POINTS_2D
 // 1 on the slice, \`uGhostAlpha\` off it. A varying and not a second uniform because on-slice and
 // off-slice points are ONE instanced draw (§7.4), so the two cases differ per instance.
@@ -119,6 +123,10 @@ void main() {
   }
 #endif
   vec3 world = center + uRight * (aCorner.x * r) + uUp * (aCorner.y * r);
+#if !POINTS_2D
+  vWorld = world;
+  vRadius = r;
+#endif
   gl_Position = uViewProj * vec4(world, 1.0);
 }`;
 
@@ -132,6 +140,10 @@ in float vAlphaScale;                     // 1 on the slice, §4.4's offPlaneOpa
 uniform float uAmbient;
 uniform float uOpacity;
 #if !POINTS_2D
+in vec3 vWorld;
+in float vRadius;
+uniform mat4 uViewProj;
+uniform vec3 uToEye;                      // unit, from the billboard towards the camera
 // The same uniform the vertex stage reads — one program, one location. It is the fragment stage's
 // only way to know a \`dot\` from a \`sphere\`, and a varying for a value that is constant across the
 // whole draw would cost an interpolator to say what a uniform already says.
@@ -155,11 +167,16 @@ void main() {
     // that turns "this electrode is in channel 2" into a gradient. Flat also means the analytic
     // test can name the pixel: the disc is the point's colour, every pixel of it.
     fragColor = vec4(vColor.rgb, vColor.a * uOpacity);
+    gl_FragDepth = gl_FragCoord.z;
     return;
   }
   // Headlight on the hemisphere the billboard stands for; the light direction is the view direction,
   // so the normal's z component is the whole diffuse term (§7.4).
   float z = sqrt(max(0.0, 1.0 - r2));
+  // The ball's own depth (2026-12-16): the billboard is a flat quad through the centre, and without
+  // this a surface through the centre cuts it along a line — a ball on the skin read as a half-moon.
+  vec4 clip = uViewProj * vec4(vWorld + uToEye * (z * vRadius), 1.0);
+  gl_FragDepth = clamp(0.5 * clip.z / clip.w + 0.5, 0.0, 1.0);
   float diff = z;
   vec3 rgb = vColor.rgb * (uAmbient + (1.0 - uAmbient) * diff);
   fragColor = vec4(rgb, vColor.a * uOpacity);

@@ -16,6 +16,10 @@ import {
   setPointRadius,
   setPointsColor,
   setPointsRadius,
+  pointShapeName,
+  PICKER_SHAPES,
+  POINT_SHAPES,
+  setDotRadiusPx,
   setPointsShape,
   setShowLabels,
 } from './state';
@@ -102,5 +106,59 @@ describe('point controls', () => {
     const rows = pointRows({ ...layer, ...patch } as PointsLayer);
     expect(rows[1]?.overridden).toBe(false);
     expect(rows[1]?.color).toEqual(layer.color);
+  });
+});
+
+describe('point shapes', () => {
+  // The natural radii are the brief's (2026-12-16): ball 4, dot 4, disc 5, EEG electrode 4, and the
+  // stimulation electrode's 12.6 mm across.
+  const R = { sphere: 4, dot: 4, disc: 5, 'eeg-electrode': 4, 'stim-electrode': 6.3 } as const;
+
+  it('names every shape the engine draws', () => {
+    expect(POINT_SHAPES.map((s) => [s.id, s.name, s.naturalRadiusMm])).toEqual([
+      ['sphere', 'Ball', R.sphere],
+      ['dot', 'Dot', R.dot],
+      ['disc', 'Disc', R.disc],
+      ['eeg-electrode', 'EEG electrode', R['eeg-electrode']],
+      ['stim-electrode', 'Stimulation electrode', R['stim-electrode']],
+    ]);
+  });
+
+  it('offers ball, disc and EEG electrode in the picture row', () => {
+    expect(PICKER_SHAPES.map((s) => s.id)).toEqual(['sphere', 'disc', 'eeg-electrode']);
+  });
+
+  it('takes the new shape’s natural radius while the radius is still the old shape’s', () => {
+    expect(setPointsShape(pointsLayer(), 'stim-electrode')).toEqual({
+      shape: 'stim-electrode',
+      radiusMm: 6.3,
+    });
+    expect(setPointsShape(pointsLayer({ shape: 'stim-electrode', radiusMm: 6.3 }), 'disc')).toEqual(
+      {
+        shape: 'disc',
+        radiusMm: 5,
+      }
+    );
+    // Same natural radius: nothing to change but the shape.
+    expect(setPointsShape(pointsLayer(), 'eeg-electrode')).toEqual({ shape: 'eeg-electrode' });
+  });
+
+  it('keeps a radius the person set', () => {
+    expect(setPointsShape(pointsLayer({ radiusMm: 7 }), 'stim-electrode')).toEqual({
+      shape: 'stim-electrode',
+    });
+  });
+
+  it('keeps the radius when leaving a shape this build does not know', () => {
+    const newer = pointsLayer({ shape: 'hex-electrode' as PointsLayer['shape'], radiusMm: 4 });
+    expect(setPointsShape(newer, 'stim-electrode')).toEqual({ shape: 'stim-electrode' });
+    expect(pointShapeName('hex-electrode')).toBe('hex-electrode');
+    expect(pointShapeName(undefined)).toBe('Ball');
+  });
+
+  it('holds a dot’s pixel size to 2…12 px', () => {
+    expect(setDotRadiusPx(pointsLayer(), 7)).toEqual({ dotRadiusPx: 7 });
+    expect(setDotRadiusPx(pointsLayer(), 0)).toEqual({ dotRadiusPx: 2 });
+    expect(setDotRadiusPx(pointsLayer(), 99)).toEqual({ dotRadiusPx: 12 });
   });
 });

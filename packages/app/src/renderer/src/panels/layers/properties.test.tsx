@@ -110,14 +110,14 @@ describe('layerSummary', () => {
 
   it('describes a points layer by its count and shape', () => {
     expect(layerSummary(mesh(), layer('points', { points: [], shape: 'sphere' }))).toBe(
-      '0 points · sphere'
+      '0 points · Ball'
     );
     expect(
       layerSummary(
         mesh(),
         layer('points', { points: [{ name: 'Fp1', position: [1, 2, 3] }], shape: 'dot' })
       )
-    ).toBe('1 point · dot');
+    ).toBe('1 point · Dot');
   });
 });
 

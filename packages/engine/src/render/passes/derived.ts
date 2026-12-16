@@ -8,6 +8,9 @@
  * crosshair**. `render/renderer.ts` therefore calls this pass after `mesh` and before `overlay`.
  * That is additive — no existing entry in the sequence moves, and slice → mesh → overlay keep their
  * relative order — and it is the only placement §7.2 allows. See `docs/DECISIONS.md`, 2026-08-27.
+ * The one exception is the standing solids (`runSolids`, 2026-12-16): they are drawn before the mesh
+ * pass, so a translucent surface in front of an electrode covers it instead of the electrode reading
+ * as standing in front of the surface.
  *
  * The pass enters a complete `gl/state.ts` block and inherits nothing from pass 2 (that is what
  * `gl/state.ts`'s header means by "a fifth and sixth pass get appended to the sequence and would
@@ -41,7 +44,19 @@ import {
   POINTS_FS,
   POINTS_VS,
   POINT_QUAD_VERTICES,
+  SOLIDS_FS,
+  SOLIDS_SLICE_FS,
+  SOLIDS_SLICE_VS,
+  SOLIDS_VS,
 } from '../../shaders';
+import {
+  SOLID_HOUSING,
+  isSolidShape,
+  solidBound,
+  solidHeight,
+  solidSliceProfile,
+} from '../../derived/electrode';
+import type { SolidShape } from '../../derived/electrode';
 import { buildArrow, HEAD_LEN } from '../../derived/arrow';
 import { glyphPlan } from '../../derived/glyph-plan';
 import { visibleTetTags } from '../../derived/tag-lut';
@@ -80,6 +95,8 @@ export class DerivedPass implements FramePass {
   readonly #fill: ProgramVariants;
   readonly #contour: ProgramVariants;
   readonly #points: ProgramVariants;
+  readonly #solids: Program;
+  readonly #solidsSlice: Program;
   /** `TVX_GLYPH_VOLUME` ∈ {0,1} — `GlyphSpec.origins`, a compile-time branch like every other. */
   readonly #glyph: ProgramVariants;
   readonly #iso: Program;
@@ -104,6 +121,8 @@ export class DerivedPass implements FramePass {
     this.#fill = new ProgramVariants(gl, FILL2D_VS, FILL2D_FS);
     this.#contour = new ProgramVariants(gl, CONTOUR_VS, CONTOUR_FS);
     this.#points = new ProgramVariants(gl, POINTS_VS, POINTS_FS);
+    this.#solids = new Program(gl, SOLIDS_VS, SOLIDS_FS);
+    this.#solidsSlice = new Program(gl, SOLIDS_SLICE_VS, SOLIDS_SLICE_FS);
     this.#glyph = new ProgramVariants(gl, GLYPH_VS, GLYPH_FS);
     // An isosurface is a `SurfacePayload`, so it draws through the §7.4 mesh program unchanged —
     // same attribute layout, same headlight, same two-sided lighting.
@@ -131,6 +150,41 @@ export class DerivedPass implements FramePass {
     const entry = { vao, buffers: [ap, an], vertices: arrow.vertexCount };
     this.#arrows.set(key, entry);
     return entry;
+  }
+
+  /**
+   * §7.2 pass 1 for the standing solids, called **before** the mesh pass so a translucent surface
+   * blends over a solid behind it. Opaque draws, so their order among pass 1 is set by depth alone.
+   * The two markers stay in {@link run}, after the translucent sheets, so a contact inside a glass
+   * brain stays readable.
+   */
+  runSolids(ctx: PassContext): void {
+    const derived = ctx.input.derived;
+    if (derived === undefined || isSliceView(ctx.view)) return;
+    const solids = collectDrawItems(ctx.input, ctx.view).filter(
+      (d): d is PointsDrawItem => d.kind === 'points' && isSolidShape(d.layer.shape)
+    );
+    if (solids.length === 0) return;
+    this.#state.apply(GL_STATE.opaque3d);
+    this.#state.clipDistances(0);
+    const gl = this.#gl;
+    const { input, viewProj, eye } = ctx;
+    const meshes = [...input.scene.datasets.values()].filter(
+      (ds): ds is MeshDataset => ds.kind === 'mesh'
+    );
+    const prog = this.#solids;
+    prog.use();
+    prog.mat4('uViewProj', viewProj);
+    prog.vec3('uEye', eye);
+    prog.float('uAmbient', input.scene.lighting.ambient);
+    for (const d of solids) {
+      const inst = derived.store.solidInstances(d.layer, meshes);
+      if (inst === null) continue;
+      prog.float('uOpacity', d.layer.opacity);
+      inst.vao.bind();
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, inst.vertexCount, inst.count);
+      VertexArray.unbind(gl);
+    }
   }
 
   run(ctx: PassContext): void {
@@ -272,6 +326,10 @@ export class DerivedPass implements FramePass {
     for (const item of collectDrawItems(input, view)) {
       if (item.kind !== 'points') continue;
       this.#drawPointLines(ctx, item.layer, store);
+      if (isSolidShape(item.layer.shape)) {
+        this.#drawSolids2D(ctx, item.layer, item.layer.shape, plane);
+        continue;
+      }
       const inst = store.pointInstances(item.layer);
       if (inst !== null) this.#drawPoints2D(ctx, item, inst, plane);
     }
@@ -449,6 +507,45 @@ export class DerivedPass implements FramePass {
     );
   }
 
+  /** A standing solid's cut by the pane's plane (§7.2), at the seat and axis the 3D pane draws. */
+  #drawSolids2D(
+    ctx: PassContext,
+    layer: PointsLayer,
+    shape: SolidShape,
+    plane: { normal: [number, number, number]; offset: number }
+  ): void {
+    const gl = this.#gl;
+    const { view, input } = ctx;
+    const derived = input.derived;
+    if (!isSliceView(view) || derived === undefined) return;
+    const meshes = [...input.scene.datasets.values()].filter(
+      (ds): ds is MeshDataset => ds.kind === 'mesh'
+    );
+    const inst = derived.store.solidSliceInstances(layer, meshes);
+    if (inst === null) return;
+    const basis = sliceBasis(view, input.scene.radiological);
+    const profile = solidSliceProfile(shape);
+    const prog = this.#solidsSlice;
+    prog.use();
+    prog.mat4('uViewProj', ctx.viewProj);
+    prog.vec3('uRight', basis.right);
+    prog.vec3('uUp', basis.up);
+    prog.vec3('uNormal', plane.normal);
+    prog.float('uPlaneOffset', plane.offset);
+    prog.float('uHalfHeight', solidHeight(shape) / 2);
+    prog.float('uBound', solidBound(shape));
+    prog.float('uGhostAlpha', Math.min(1, Math.max(0, layer.offPlaneOpacity ?? 0)));
+    prog.float('uEdgeMm', view.camera.mmPerPx * input.uiScale);
+    prog.float('uOpacity', layer.opacity);
+    gl.uniform2fv(prog.loc('uProfile[0]'), profile.nodes);
+    prog.int('uNodes', profile.count);
+    prog.float('uHousingBelow', SOLID_HOUSING[shape].below);
+    prog.float('uHousingOutside', SOLID_HOUSING[shape].outside);
+    inst.vao.bind();
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, POINT_QUAD_VERTICES, inst.count);
+    VertexArray.unbind(gl);
+  }
+
   #drawPoints2D(
     ctx: PassContext,
     item: PointsDrawItem,
@@ -580,24 +677,28 @@ export class DerivedPass implements FramePass {
       if (d.kind === 'points') this.#drawPointLines(ctx, d.layer, store);
     }
 
-    // Points — billboards with an analytic hemisphere (§7.4's "no new geometry from WASM").
-    const points = items.filter((d): d is PointsDrawItem => d.kind === 'points');
-    if (points.length > 0) {
+    // Points — billboards with an analytic hemisphere (§7.4's "no new geometry from WASM"). The
+    // standing solids were drawn before the mesh pass (`runSolids`).
+    const markers = items.filter(
+      (d): d is PointsDrawItem => d.kind === 'points' && !isSolidShape(d.layer.shape)
+    );
+    if (markers.length > 0) {
       const prog = this.#points.get({ POINTS_2D: 0 });
       prog.use();
       prog.mat4('uViewProj', viewProj);
       // A view-aligned billboard: right and up come out of the view matrix's rows.
-      const right: vec3 = [viewProj[0] ?? 1, viewProj[4] ?? 0, viewProj[8] ?? 0];
-      const up: vec3 = [viewProj[1] ?? 0, viewProj[5] ?? 1, viewProj[9] ?? 0];
-      prog.vec3('uRight', normalize(right));
-      prog.vec3('uUp', normalize(up));
+      const right = normalize([viewProj[0] ?? 1, viewProj[4] ?? 0, viewProj[8] ?? 0]);
+      const up = normalize([viewProj[1] ?? 0, viewProj[5] ?? 1, viewProj[9] ?? 0]);
+      prog.vec3('uRight', right);
+      prog.vec3('uUp', up);
+      prog.vec3('uToEye', normalize(cross(right, up)));
       prog.vec3('uNormal', [0, 0, 1]);
       prog.float('uPlaneOffset', 0);
       prog.float('uMmPerPx', 1);
       // The pane in DEVICE pixels: the `dot` branch converts its pixel radius to NDC with it.
       prog.vec2('uViewportPx', [ctx.rect.width, ctx.rect.height]);
       prog.float('uAmbient', input.scene.lighting.ambient);
-      for (const d of points) {
+      for (const d of markers) {
         const inst = store.pointInstances(d.layer);
         if (inst === null) continue;
         // Per LAYER, not once for the pass: `shape` is a layer field, so a scene with a `dot`
@@ -747,6 +848,8 @@ export class DerivedPass implements FramePass {
     this.#fill.dispose();
     this.#contour.dispose();
     this.#points.dispose();
+    this.#solids.dispose();
+    this.#solidsSlice.dispose();
     this.#glyph.dispose();
     this.#iso.dispose();
     this.#isoDepth.dispose();
@@ -804,4 +907,8 @@ function contourColor(layer: MeshLayer): vec4 {
   const e = layer.edgeColor;
   if (e[3] > 0) return e;
   return DEFAULT_CONTOUR_COLOR;
+}
+
+function cross(a: vec3, b: vec3): vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }

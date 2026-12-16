@@ -16,6 +16,8 @@
 
 /* eslint-disable no-empty-pattern */
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -34,6 +36,7 @@ interface PointsSnapshot {
   showLabels: boolean;
   hasLines: boolean;
   firstValue: number | undefined;
+  shape: string | undefined;
 }
 
 /** Whatever points layer the store holds, reduced to the things this spec asserts. */
@@ -43,6 +46,7 @@ async function pointsLayer(page: Page): Promise<PointsSnapshot | null> {
       | {
           id: string;
           points?: { value?: number }[];
+          shape?: string;
           labels?: unknown[];
           showLabels?: boolean;
           lineSegments?: { length: number };
@@ -56,6 +60,7 @@ async function pointsLayer(page: Page): Promise<PointsSnapshot | null> {
       showLabels: layer.showLabels === true,
       hasLines: (layer.lineSegments?.length ?? 0) > 0,
       firstValue: layer.points?.[0]?.value,
+      shape: layer.shape,
     };
   });
 }
@@ -148,6 +153,8 @@ test.describe('a Gmsh parsed view in the app', () => {
     expect(layer.hasLines).toBe(true);
     // `SP(1, 2, 3){10}` — the value came through beside the position.
     expect(layer.firstValue).toBe(10);
+    // Two names for four points: not a net, so still balls.
+    expect(layer.shape).toBe('sphere');
   });
 
   test('the editor sizes the labels and colours the points by value', async () => {
@@ -211,5 +218,29 @@ test.describe('a Gmsh parsed view in the app', () => {
       return 'no error';
     }, SCRIPT_GEO);
     expect(message).toContain('geometry script');
+  });
+
+  test('a net whose points all have names opens as EEG electrodes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tetravox-net-'));
+    try {
+      const net = join(dir, 'named-net.geo');
+      writeFileSync(
+        net,
+        'View"net"{\nSP(0,0,90){0};\nT3(0,0,95,0){"Cz"};\nSP(0,80,0){0};\nT3(0,85,0,0){"Fz"};\n};\n'
+      );
+      await dropFiles(page, [net]);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const l = window.__tetravox?.store
+              .getState()
+              .layers.find((x) => x.name === 'named-net.geo');
+            return l?.kind === 'points' ? l.shape : null;
+          })
+        )
+        .toBe('eeg-electrode');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

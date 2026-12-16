@@ -1605,7 +1605,7 @@ test.describe('visualisation scenario catalogue', () => {
           },
         ],
         controls_used: [
-          'Points editor: shape (sphere or dot), a labels toggle, the radius slider, the layer ' +
+          'Points editor: shape (Ball, Dot, Disc, EEG electrode or Stimulation electrode), a labels toggle, the radius slider, the layer ' +
             'colour and opacity, a search box, and per row a swatch, a radius and a → that moves ' +
             'the cursor to that electrode.',
         ],

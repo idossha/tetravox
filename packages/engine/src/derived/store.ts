@@ -36,6 +36,10 @@ import { cutKeyForPane } from '../compute/cut-manager';
 import { CONTOUR_STRIP } from '../shaders/contour';
 import { POINT_QUAD } from '../shaders/points';
 import { POINT_INSTANCE_FLOATS, packPoints } from '../layers/points';
+import { SOLID_VERTEX_FLOATS, buildSolid, isSolidShape } from './electrode';
+import type { SolidShape } from './electrode';
+import { SEAT_REACH_MM, SeatTracker } from './point-seat';
+import type { Seat, SeatMesh } from './point-seat';
 import type { ComputeClient } from '@tetravox/wasm';
 import type { ComponentSel, PlaneT, SurfacePayload } from '@tetravox/protocol';
 import type {
@@ -126,11 +130,21 @@ export interface PointInstances {
   count: number;
 }
 
+/** A standing solid's draw: the shape's template, instanced over the layer's buffer (§7.2). */
+export interface SolidInstances extends PointInstances {
+  vertexCount: number;
+}
+
 interface PointEntry {
   vao: VertexArray;
+  /** The same instance buffer under the shape's template, built on first solid draw. */
+  solid: { vao: VertexArray; shape: SolidShape } | null;
+  /** The quad over the instances' foot, axis, colour and radius: a solid's cut in a 2D pane. */
+  slice: VertexArray | null;
   quad: Buffer;
   instances: Buffer;
   count: number;
+  seat: Seat | null;
   /** The `points` array on the GPU, so an unchanged layer is never re-uploaded. */
   source: PointsLayer['points'] | null;
   /**
@@ -303,6 +317,8 @@ export class DerivedStore {
   readonly #tagLuts = new Map<LayerId, TagLutEntry>();
   readonly #fields = new Map<string, FieldEntry>();
   readonly #points = new Map<LayerId, PointEntry>();
+  readonly #seats: SeatTracker;
+  readonly #solidTemplates = new Map<SolidShape, { buffer: Buffer; vertexCount: number }>();
   readonly #lines = new Map<LayerId, LineEntry>();
   readonly #surfaces = new Map<DatasetId, SurfaceTables>();
   readonly #surfacePending = new Set<DatasetId>();
@@ -333,6 +349,7 @@ export class DerivedStore {
     this.#target = target;
     this.#requestRender = requestRender;
     this.#track = track;
+    this.#seats = new SeatTracker(track, requestRender);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -649,11 +666,16 @@ export class DerivedStore {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * The instance buffer of one points layer, uploaded on first use and whenever `points` is
-   * replaced. Eight floats per point (`derived`/`layers/points.ts`), so a 256-electrode net is
-   * 8 KB — the reason a points layer needs no worker at all.
+   * The instance buffer of one points layer, uploaded on first use and whenever `points`, its
+   * colours or its seat change. `POINT_INSTANCE_FLOATS` per point (`layers/points.ts`), so a
+   * 256-electrode net is 14 KB; only a solid's seat needs a worker.
    */
-  pointInstances(layer: PointsLayer): PointInstances | null {
+  pointInstances(layer: PointsLayer, seat: Seat | null = null): PointInstances | null {
+    const e = this.#pointEntry(layer, seat);
+    return e.count > 0 ? { vao: e.vao, count: e.count } : null;
+  }
+
+  #pointEntry(layer: PointsLayer, seat: Seat | null): PointEntry {
     const gl = this.#gl;
     let e = this.#points.get(layer.id);
     if (e === undefined) {
@@ -671,17 +693,124 @@ export class DerivedStore {
       gl.vertexAttribDivisor(2, 1);
       gl.vertexAttribDivisor(3, 1);
       VertexArray.unbind(gl);
-      e = { vao, quad, instances, count: 0, source: null, colorKey: '' };
+      e = {
+        vao,
+        solid: null,
+        slice: null,
+        quad,
+        instances,
+        count: 0,
+        seat: null,
+        source: null,
+        colorKey: '',
+      };
       this.#points.set(layer.id, e);
     }
     const colorKey = pointColorKey(layer);
-    if (e.source !== layer.points || e.colorKey !== colorKey) {
-      e.instances.update(packPoints(layer));
+    if (
+      e.source !== layer.points ||
+      e.colorKey !== colorKey ||
+      (seat !== null && e.seat !== seat)
+    ) {
+      e.instances.update(packPoints(layer, seat));
       e.count = layer.points.length;
       e.source = layer.points;
       e.colorKey = colorKey;
+      e.seat = seat;
     }
-    return e.count > 0 ? { vao: e.vao, count: e.count } : null;
+    return e;
+  }
+
+  /**
+   * A standing solid's instanced draw (§7.2): the shape's shared template over the layer's
+   * instance buffer, with each point at its seat (`SeatTracker`, which asks the workers only when
+   * what the seat depends on changed).
+   */
+  solidInstances(layer: PointsLayer, meshes: readonly MeshDataset[]): SolidInstances | null {
+    const shape = layer.shape;
+    if (!isSolidShape(shape)) return null;
+    const gl = this.#gl;
+    const e = this.#pointEntry(layer, this.#seat(layer, meshes));
+    if (e.count === 0) return null;
+    let tpl = this.#solidTemplates.get(shape);
+    if (tpl === undefined) {
+      const built = buildSolid(shape);
+      const buffer = new Buffer(gl, gl.ARRAY_BUFFER);
+      buffer.set(built.data);
+      tpl = { buffer, vertexCount: built.vertexCount };
+      this.#solidTemplates.set(shape, tpl);
+    }
+    if (e.solid?.shape !== shape) {
+      e.solid?.vao.dispose();
+      const vao = new VertexArray(gl);
+      const vs = SOLID_VERTEX_FLOATS * 4;
+      vao.attrib(0, tpl.buffer, 3, gl.FLOAT, false, vs, 0);
+      vao.attrib(1, tpl.buffer, 3, gl.FLOAT, false, vs, 12);
+      vao.attrib(2, tpl.buffer, 1, gl.FLOAT, false, vs, 24);
+      const is = POINT_INSTANCE_FLOATS * 4;
+      vao.attrib(3, e.instances, 3, gl.FLOAT, false, is, 32);
+      vao.attrib(4, e.instances, 3, gl.FLOAT, false, is, 44);
+      vao.attrib(5, e.instances, 4, gl.FLOAT, false, is, 12);
+      vao.attrib(6, e.instances, 1, gl.FLOAT, false, is, 28);
+      gl.bindVertexArray(vao.vao);
+      for (const a of [3, 4, 5, 6]) gl.vertexAttribDivisor(a, 1);
+      VertexArray.unbind(gl);
+      e.solid = { vao, shape };
+    }
+    return { vao: e.solid.vao, count: e.count, vertexCount: tpl.vertexCount };
+  }
+
+  /** A standing solid's cut in a 2D pane (§7.2): one quad per point, at the seat the 3D pane uses. */
+  solidSliceInstances(layer: PointsLayer, meshes: readonly MeshDataset[]): PointInstances | null {
+    if (!isSolidShape(layer.shape)) return null;
+    const gl = this.#gl;
+    const e = this.#pointEntry(layer, this.#seat(layer, meshes));
+    if (e.count === 0) return null;
+    if (e.slice === null) {
+      const vao = new VertexArray(gl);
+      const is = POINT_INSTANCE_FLOATS * 4;
+      vao.attrib(0, e.quad, 2, gl.FLOAT);
+      vao.attrib(1, e.instances, 3, gl.FLOAT, false, is, 32);
+      vao.attrib(2, e.instances, 3, gl.FLOAT, false, is, 44);
+      vao.attrib(3, e.instances, 4, gl.FLOAT, false, is, 12);
+      vao.attrib(4, e.instances, 1, gl.FLOAT, false, is, 28);
+      gl.bindVertexArray(vao.vao);
+      for (const a of [1, 2, 3, 4]) gl.vertexAttribDivisor(a, 1);
+      VertexArray.unbind(gl);
+      e.slice = vao;
+    }
+    return { vao: e.slice, count: e.count };
+  }
+
+  /** The layer's current seat, asking the meshes' workers for a new one when its inputs changed. */
+  #seat(layer: PointsLayer, meshes: readonly MeshDataset[]): Seat {
+    const asked: SeatMesh[] = [];
+    for (const m of meshes) {
+      const target = m.nTris > 0 ? this.#target(m.id) : undefined;
+      if (target === undefined) continue;
+      asked.push({
+        id: m.id,
+        transform: m.transform,
+        bounds: m.bounds,
+        ask: (points, patch, centre, outermost) =>
+          target.client.call(`seat:${layer.id}:${m.id}`, 'seatPoints', {
+            handle: target.handle,
+            points,
+            patch,
+            centre,
+            reachMm: SEAT_REACH_MM,
+            outermost,
+          }),
+      });
+    }
+    return this.#seats.seat(layer.id, layer, asked);
+  }
+
+  /** The seat a solid layer is drawn at, for its ring, name and hit test in a 3D pane (§7.2). */
+  seatOf(layer: PointsLayer): Seat | null {
+    if (!isSolidShape(layer.shape)) return null;
+    const seat = this.#seats.current(layer.id);
+    return seat !== undefined && seat.distance.length === layer.points.length ? seat : null;
   }
 
   /**
@@ -971,8 +1100,11 @@ export class DerivedStore {
       this.#gl.deleteTexture(lut.table.texture);
       this.#tagLuts.delete(id);
     }
+    this.#seats.drop(id);
     const pts = this.#points.get(id);
     if (pts !== undefined) {
+      pts.solid?.vao.dispose();
+      pts.slice?.dispose();
       pts.vao.dispose();
       pts.quad.dispose();
       pts.instances.dispose();
@@ -1026,11 +1158,16 @@ export class DerivedStore {
     for (const l of this.#tagLuts.values()) this.#gl.deleteTexture(l.table.texture);
     this.#tagLuts.clear();
     for (const e of this.#points.values()) {
+      e.solid?.vao.dispose();
+      e.slice?.dispose();
       e.vao.dispose();
       e.quad.dispose();
       e.instances.dispose();
     }
     this.#points.clear();
+    this.#seats.clear();
+    for (const t of this.#solidTemplates.values()) t.buffer.dispose();
+    this.#solidTemplates.clear();
     for (const e of this.#lines.values()) {
       e.vao.dispose();
       e.strip.dispose();

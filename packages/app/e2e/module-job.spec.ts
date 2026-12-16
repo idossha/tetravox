@@ -131,6 +131,35 @@ async function runJob(
   return { ...outcome, outDir, result: JSON.parse(readFileSync(resultPath, 'utf8')) };
 }
 
+// Here for `runJob`. 0.9.1 drew every net as balls, and a job is a script: it must still.
+test('a net in a job draws balls unless the job names another shape', async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'dev', 'the dev target only');
+  test.setTimeout(180_000);
+  const dir = mkdtempSync(join(tmpdir(), 'tetravox-job-net-'));
+  temporaryDirectories.push(dir);
+  const net = join(dir, 'net.geo');
+  writeFileSync(
+    net,
+    'View"net"{\nSP(0,0,90){0};\nT3(0,0,95,0){"Cz"};\nSP(0,80,0){0};\nT3(0,85,0,0){"Fz"};\n};\n'
+  );
+  const outcome = await runJob(
+    {
+      scene: { files: [net], preset: 'plain' },
+      window: { width: 400, height: 300 },
+      actions: [
+        { type: 'save-scene', out: 'as-opened' },
+        { type: 'set', layer: 'net.geo', patch: { shape: 'stim-electrode' } },
+        { type: 'save-scene', out: 'named' },
+      ],
+    },
+    'net'
+  );
+  expect(outcome.result.errors).toEqual([]);
+  const shape = (name: string): unknown =>
+    JSON.parse(readFileSync(join(outcome.outDir, `${name}.tetravox.json`), 'utf8')).layers[0].shape;
+  expect([shape('as-opened'), shape('named')]).toEqual(['sphere', 'stim-electrode']);
+});
+
 test.describe('a module operation from a job', () => {
   // A `--job` run is not driven through Playwright and launches the dev build's `electron` either
   // way, so running it again under `packaged` would double the time for identical coverage.

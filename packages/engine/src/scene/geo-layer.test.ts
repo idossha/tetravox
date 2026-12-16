@@ -145,6 +145,11 @@ describe('a parsed view becoming a points layer', () => {
     ).toBe(false);
   });
 
+  /** A job or scene without a shape draws what 0.9.1 drew; the app picks electrodes for a person. */
+  it('opens a named net as balls', () => {
+    expect(defaultPointsLayer('l', dataset(wire())).shape).toBe('sphere');
+  });
+
   /** A net has no triangles, so its default layer must be points and not an empty surface. */
   it('is the default layer kind for a triangle-less parsed view', () => {
     expect(defaultLayerFor('l1', dataset(wire())).kind).toBe('points');

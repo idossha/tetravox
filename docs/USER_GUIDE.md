@@ -631,17 +631,45 @@ owned by an extension.
 ### Show an EEG net
 
 Open the net as a Gmsh view (`.geo` or `.pos`, such as SimNIBS's `m2m_<id>/eeg_positions/*.geo`) over the
-T1. Each electrode appears as a labelled point, on the slices it crosses and over the head in 3D.
+T1. Each electrode appears as a labelled point, on the slices it crosses and over the head in 3D. A net whose
+points have names opens with the shape **EEG electrode**.
 
 In the points editor:
 
 | Control | Does |
 |---|---|
-| **Shape** | sphere or dot |
-| **Radius mm** | the size of every point |
+| **Shape** | a row of three pictures; click one, or use the arrow keys. The name of the chosen one is beside **Shape** |
+| **Size px** | for a **Dot** layer only (sEEG contacts): how big the dot is on screen |
+| **Radius mm** | the size of every point; for a dot, how far from a slice it still shows on it |
 | **Colour by** | one **solid** colour, or by **value** when the points have values |
 | **Label size** | appears when the points have labels |
 | **Search points** | a list of every point, with a button that moves the crosshair to it, and a per-point colour and radius |
+
+### Pick a shape
+
+| Shape | Looks like | Size out of the box |
+|---|---|---|
+| **Ball** | a ball | 4 mm |
+| **Disc** | a thin coin lying on the surface | 5 mm |
+| **EEG electrode** | a cap electrode: a dark foot, a cap in the point's colour, and a ring on top | 4 mm |
+
+Two more shapes are not in the row but still draw when a scene or a job names them
+([Automation]({{ site.baseurl }}/AUTOMATION.html)): **Dot**, a flat dot that stays 4 px on screen at any zoom, which the
+sEEG contacts use, and **Stimulation electrode**, a 12.6 mm dark housing ring around a back in the point's
+colour, 6.3 mm out of the box.
+
+**EEG electrode** and **Stimulation electrode** stand on the skin in 3D: each sits upright on the outer
+surface of the head mesh, foot on the skin, even when the file puts it a few millimetres above or below.
+**Disc** lies on whichever surface is nearest, so it can mark a point on the cortex too. All three look up to
+10 mm away, and they need a head mesh, such as `m2m_<id>/<id>.msh`, to be open; it may be hidden. With several
+heads open, a net stays on the one it was made for. An electrode more than 10 mm under the skin stands on the
+nearest tissue there. Without a mesh, or for a point farther than that from every surface, the shape stays
+where the file put it and faces away from the middle of the net. In the slices **Ball** and **Dot** draw as
+circles and the other three as their own cut: a slice through an EEG electrode shows its dark foot on the skin
+and its cap on top, where the 3D view stands it.
+
+Switching shape changes the size to the new shape's own, unless you set the radius yourself; then it stays.
+A scene remembers its shape.
 
 ### Good to know
 

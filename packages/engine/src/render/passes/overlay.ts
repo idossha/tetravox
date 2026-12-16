@@ -14,6 +14,7 @@
  * file owns only the program, the dynamic buffer and the single draw call.
  */
 
+import { seatedForLabels, sliceStandIn, standingCentres } from '../../derived/point-seat';
 import { Buffer, VertexArray } from '../../gl/buffer';
 import { Program } from '../../gl/program';
 import { GL_STATE } from '../../gl/state';
@@ -275,12 +276,18 @@ function drawPointLabelsFor(
   input: DrawInput
 ): void {
   const m = overlayMetrics(rect.width, rect.height, input.uiScale);
-  for (const layer of input.scene.layers) {
-    if (layer.kind !== 'points' || !visibleIn(layer, view)) continue;
-    if (layer.showLabels !== true) continue;
+  for (const found of input.scene.layers) {
+    if (found.kind !== 'points' || !visibleIn(found, view)) continue;
+    if (found.showLabels !== true) continue;
     // §4.4's `labelSource` (2026-08-30). Absent — and every layer that predates the field — resolves
     // to `layer.labels` verbatim, so this pane draws exactly what it drew before.
-    const labels = pointLabelAnchors(layer);
+    // A standing solid's name moves with it to where it stands (§7.2); in 2D to its middle, so the
+    // slab and the lift are the drawn solid's.
+    const seat = input.derived?.store.seatOf(found) ?? null;
+    const layer = seat !== null && isSliceView(view) ? sliceStandIn(found, seat) : found;
+    const labels = pointLabelAnchors(
+      seat !== null && !isSliceView(view) ? seatedForLabels(layer, seat) : layer
+    );
     if (labels.length === 0) continue;
 
     const slabMm = Math.max(layer.radiusMm, 1);
@@ -348,11 +355,18 @@ function drawPointRings(
   const slice = isSliceView(view) ? slicePlane(view, input.scene.cursor) : null;
 
   const ringFor = (target: { layerId: LayerId; index: number }, widthPx: number): void => {
-    const layer = input.scene.layers.find((l) => l.id === target.layerId);
-    if (layer === undefined || layer.kind !== 'points' || !visibleIn(layer, view)) return;
+    const found = input.scene.layers.find((l) => l.id === target.layerId);
+    if (found === undefined || found.kind !== 'points' || !visibleIn(found, view)) return;
+    // A standing solid's ring is round the middle of what is drawn (§7.2), in 2D its bounding cut.
+    const seat = input.derived?.store.seatOf(found) ?? null;
+    const layer = seat !== null && slice !== null ? sliceStandIn(found, seat) : found;
     const point = (layer.points ?? [])[target.index];
     if (point === undefined) return;
-    const projected = worldToPane3D(viewProj, rect, point.position);
+    const at =
+      seat !== null && slice === null
+        ? standingCentres(layer, seat)[target.index]!
+        : point.position;
+    const projected = worldToPane3D(viewProj, rect, at);
     if (projected === null) return;
     // `worldToPane3D` answers top-down; overlay pixels run bottom-up. One flip, here.
     const center: [number, number] = [projected[0], rect.height - 1 - projected[1]];
@@ -365,7 +379,7 @@ function drawPointRings(
       const d = n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + slice.offset;
       discPx = discRadiusPx(layer, radiusMm, d, view.camera.mmPerPx, input.uiScale);
     } else {
-      discPx = billboardRadiusPx(viewProj, rect, point.position, radiusMm);
+      discPx = billboardRadiusPx(viewProj, rect, at, radiusMm);
     }
     if (discPx === null) return;
     drawPointRing(b, m, center, discPx, widthPx, color);

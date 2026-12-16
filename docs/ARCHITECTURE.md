@@ -561,6 +561,11 @@ export interface IsosurfaceLayer extends LayerBase {
   iso: number; color: vec4; smooth: boolean; faceMode: 'cull' | 'both';
 }
 
+// 2026-12-16 (§7.2): `sphere` and `dot` are the two markers; the other three are solids that stand on
+// a surface, the electrodes on the outermost and `disc` on the nearest. A shape this build does not
+// know draws as a `sphere`.
+export type PointShape = 'sphere' | 'dot' | 'disc' | 'eeg-electrode' | 'stim-electrode';
+
 export interface PointsLayer extends LayerBase {
   kind: 'points';
   points: { name?: string; position: vec3; color?: vec4; radiusMm?: number; value?: number;
@@ -568,8 +573,10 @@ export interface PointsLayer extends LayerBase {
             // nearestPoint) and a tool's selection is by `id`, which survives array replacement.
             id?: string;              // stable identity, unique within the layer
             group?: string;           // the set it belongs to — an sEEG electrode, a montage
-            ordinal?: number }[];     // 1-based position within `group`; 1 = deepest contact
-  shape: 'sphere' | 'dot'; radiusMm: number; color: vec4; showLabels: boolean;
+            ordinal?: number;         // 1-based position within `group`; 1 = deepest contact
+            normal?: vec3 }[];        // 2026-12-16: outward, any length; read by the solids only.
+                                      // Absent = the seat's (§7.2)
+  shape: PointShape; radiusMm: number; color: vec4; showLabels: boolean;
 
   // A Gmsh parsed view's extras (§6.2). EVERY field below is optional and absent reproduces the
   // behaviour of a plain points layer exactly, so an existing scene loads unchanged.
@@ -2207,6 +2214,18 @@ pub fn valued_surface_contours(mesh: &Mesh, plane: &Plane, mask: Option<&BitMask
 pub fn locate_point(mesh: &Mesh, grid: &PointLocator, p: [f32; 3]) -> Option<ProbeHit>;
 pub fn nearest_vertex(nodes: &[[f32; 3]], p: [f32; 3]) -> Option<(u32, [f32; 3])>;
 pub fn sphere_map(source: &[[f32; 3]], target: &[[f32; 3]]) -> Vec<u32>;
+/// 2026-12-16, §7.2's standing solids. Per point: the nearest stored triangle within `reach` — with
+/// `outermost`, a triangle of the outermost tag first when one is within reach — the foot on it, and the
+/// area-weighted normal of the same-tag triangles whose centroid lies within `patch[i]` of the foot and
+/// that face the way the nearest one does. Outermost tag: the one with the largest box diagonal, if that
+/// box grown by `reach` holds every other tag's box; else none. Outward: each tag votes once,
+/// `Σ cross·(centroid − centre)` against `Σ |cross|·|centroid − centre|`; at a share ≥ 0.05 outward is
+/// the winding times the vote's sign, below it away from `centre`. Zero-area triangles are never
+/// nearest; a point with a coordinate past 1 km (or not finite) is left unseated, and `patch` is capped at
+/// 1 km. Unseated: foot = point, normal 0, distance ∞.
+pub struct Seats { pub foot: Vec<f32>, pub normal: Vec<f32>, pub distance: Vec<f32> }   // 3, 3, 1 per point
+pub fn seat_points(nodes: &[[f32; 3]], tris: &[[u32; 3]], tags: &[i32], points: &[f32], patch: &[f32],
+                   centre: [f32; 3], reach: f32, outermost: bool) -> Seats;
 pub fn label_centroids(vol: &Volume, vol_index: usize) -> Result<Vec<LabelCentroid>>;
 pub fn tet_centroids(mesh: &Mesh, mask: Option<&BitMask>, stride: usize,
                      tags: Option<&[i32]>) -> Result<Centroids>;
@@ -2482,6 +2501,9 @@ returns with no chunk after 64 MiB, so other ops run within a chunk's time.
 #[wasm_bindgen] pub fn mesh_nearest_vertex(handle: u32, x: f32, y: f32, z: f32) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_vertices(handle: u32, indices: Option<Vec<u32>>) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn surface_sphere_map(handle: u32, target: &[f32]) -> Result<JsValue, JsValue>;
+// 2026-12-16: §6.3 `seat_points` over the handle's stored triangles; points, patches and centre in its own frame.
+#[wasm_bindgen] pub fn mesh_seat_points(handle: u32, points: &[f32], patch: &[f32], cx: f32, cy: f32, cz: f32,
+                                        reach: f32, outermost: bool) -> Result<JsValue, JsValue>;   // { foot; normal; distance }
 // 2026-09-06: §6.2's `read_node_data` onto the surface `handle` holds. `name` is the file's base name — the
 // extension hint and the field name. A same-named field is replaced, table and all. Returns the ADDITIONS,
 // `{ fields: MeshFieldMeta[]; labelTables?: Record<name, LabelEntryT[]> }`, never the whole meta.
@@ -2622,7 +2644,8 @@ export type OpName =
   | 'tractFieldChunk' | 'volumeSample' | 'meshSample'              // appended 2026-11-05: §6.3.1
   | 'tractAttach' | 'tractStructure' | 'tractFieldValues' | 'tractSetField' | 'tractRemoveField'    // appended 2026-11-06
   | 'tractScanOpen' | 'tractScanNext' | 'tractScanClose'    // appended 2026-11-05: §6.3.1's scan
-  | 'parseLut';                                             // appended 2026-11-06: §7.6's "Load names…"
+  | 'parseLut'                                              // appended 2026-11-06: §7.6's "Load names…"
+  | 'seatPoints';                                           // appended 2026-12-16: §7.2's standing solids
 
 export interface Req<K extends OpName = OpName> {
   id: number;
@@ -2784,6 +2807,7 @@ Every op runs on its dataset's worker. `handle` is that worker's single dataset 
 | `tractScanClose` | `{ scan }` | `{}` | `tract_scan_close`. Idempotent |
 | `volumeSample` | `{ handle; points /* donated */; tangents? /* donated */; volumeIndex; op; basis }` | `{ values: Float32Array; outside: number }` | §6.3.1 |
 | `meshSample` | `{ handle; points /* donated */; tangents? /* donated */; source; name; op }` | `{ values: Float32Array; outside: number }` | §6.3.1. The first call builds the grid |
+| `seatPoints` | `{ handle; points /* donated */; patch /* donated */; centre; reachMm; outermost? }` | `{ foot; normal; distance: Float32Array }` | (2026-12-16) §6.3 `seat_points`, in the mesh's own frame; `distance` is `Infinity` out of reach. Stored triangles only: a tet-only mesh is not asked |
 | `free` | `{ handle }` | `{}` | the client then calls `worker.terminate()` |
 | `freeMask` | `{ handle; maskId }` | `{}` | masks are also dropped when the mesh handle is freed |
 
@@ -2939,6 +2963,59 @@ Rules:
      dot is **flat**: the hemisphere's shading darkens the marker's own colour towards its rim, and a layer
      whose colour *is* its state (an EEG net where a hue means a channel) must not have a gradient across it.
      `uDotPx` is 0 for a `sphere`, which is the branch every existing golden was captured with.
+   * **A `sphere` writes its true depth (2026-12-16).** The billboard used to be depth-tested at its centre's
+     plane, so a ball on the skin lost its lower half to the scalp and read as a half-moon. The fragment
+     shader now offsets the world point towards the eye by `z · radiusMm` (the hemisphere's own `z`) and
+     writes that depth, so a ball sunk 2 mm into the skin still shows its cap above it, where the flat
+     billboard was under the skin everywhere. `dot` keeps `gl_FragCoord.z`.
+   * **`disc`, `eeg-electrode` and `stim-electrode` are solids (2026-12-16)** — one instanced draw per layer of
+     a profile of revolution built once in code (`derived/electrode.ts`, 32 sides): foot at the point's
+     *seat*, axis along its normal, scaled by `radiusMm`, with a skirt `0.15 R` below the skin so a seat a
+     fraction of a millimetre off never shows a gap. Per-vertex tone picks the point's colour (× 0.82 so a
+     lit cap never clips to white), a darker shade of it, a dark ring, or the housing grey `(0.17, 0.172,
+     0.19)` with a rim term so a black foot still has a silhouette. Headlight shading. Proportions: `disc`
+     0.16 R with a bevel; `eeg-electrode` a flared foot, a 0.97 R cap with a stepped rim and a dark ring
+     round a flat coloured centre, 0.95 R high; `stim-electrode` a 0.35 R housing ring of inner radius 0.86 R
+     round a 0.055 R dome. The underside carries the colour too (the point's colour inside 0.86 R, the
+     housing out to R; `disc` the colour to its edge), because through a see-through head it is all one
+     sees. A shape this build does not know draws as a `sphere`.
+   * **Where each is drawn (2026-12-16).** The solids are drawn **before** the mesh pass (`DerivedPass.runSolids`,
+     opaque state, then `passes/mesh.ts`), so a translucent surface in front of an electrode blends over
+     it with its own opacity: an electrode behind a 0.3 cortex is `0.3·cortex + 0.7·electrode`, and at
+     1.0 it is gone. Being opaque and depth-tested, their place among the pass-1 draws does not change a
+     pixel. `sphere` and `dot` stay where they were, in the derived pass after the translucent sheets, so a
+     contact inside a glass brain stays readable: a marker is a location to find, an electrode is an
+     object in the scene. A solid's layer opacity is unchanged: pass 1 does not blend, before or after. In
+     a 3D pane the ring, hover and click are at the middle of the drawn solid (foot + axis × half its
+     height), and a name moves by (foot − position) when it comes from the points' names or from labels
+     paired one to one with the points; unpaired labels stay where the file put them.
+   * **A solid in a 2D pane is its cut (2026-12-16).** The same seat and axis as in 3D, and the same profile:
+     one quad per point on the plane (`shaders/solids.ts` `SOLIDS_SLICE_*`), round the cut of the solid's
+     bounding sphere about its middle (`solidBound`, the foot's rim at the skin), and the fragment's (radius,
+     height) about the axis tested even-odd against the profile, so the slice and the 3D mesh cannot disagree.
+     Nothing below the skin: the skirt is for the 3D seam. Flat: the housing grey `(0.17, 0.172, 0.19)` where
+     `SOLID_HOUSING` says (the EEG electrode below 0.4 R, the stimulation electrode outside 0.86 R), the
+     point's colour elsewhere; a one-CSS-pixel edge, dark round the colour and in the colour × 0.8 round the
+     housing, so a foot shows on the black outside a head. A point whose bounding sphere the plane misses is
+     culled, or with `offPlaneOpacity` drawn as that sphere's full disc at that alpha. The ring, the hit test
+     and the name slab use that sphere (`sliceStandIn`), and the names move to its middle.
+   * **The seat (2026-12-16).** Per point and per open mesh with triangles, shown or hidden, in its own
+     frame: §6.3 `seat_points` (reach 10 mm, patch `max(5 mm, radiusMm)`), outward by the tag's winding
+     vote. The two electrodes ask for the outermost tag (`outermost`), so a point a few millimetres inside
+     the scalp still stands on it and not on the skull; `disc` takes the nearest surface, so a disc on a
+     cortex stays there. Across meshes the choice is per point, each only within reach: for the two
+     electrodes first a mesh that at least half of the layer's points already lie on (0.5 mm), so a net
+     stays on its own head with a larger one open; then the outermost mesh, whose world box holds every
+     other's to 1 mm; then, and for `disc` at once, the nearest. A mesh that failed takes no part. A point
+     out of every reach keeps its place and faces away from the points' centroid. `points[].normal`
+     overrides the seat's normal unless its length is 0.
+     The store asks again only when what the seat depends on changed — the meshes and their transforms,
+     the positions, the patch radii, the outermost flag — never for a colour, name, value, id or label.
+     While an answer is on its way an unmoved point keeps its seat whatever happened to the others, a
+     moved point (same id, or same index when neither has one) stands at its new place with its old
+     normal, and a new point takes the fallback. The request is tracked, so idle and `--job` wait for it.
+     The engine's default shape for a `.geo` net is `sphere`, so a job or a scene without a shape keeps
+     its balls; the app's opening look for a net a person opens is `eeg-electrode`.
 2. **Transparent, scene-wide, two phases:**
    * **2a — back faces:** `cullFace(FRONT)`, depth test on, depth write off; objects sorted back-to-front by
      the depth of their **far** extent.
@@ -4264,6 +4341,7 @@ values for the *real* dataset come from `scripts/refvalues/` and are transcribed
 | Glyphs | Against a numpy reference over `ernie_TDCS_1_scalar.msh`: set equality on the sampled element numbers, origins within 0.01 mm, directions within 1°, lengths equal to the scaling model's |
 | Surface contours | `lh.pial.gii`'s three axis-plane contours against a nibabel + numpy reference: segment counts and total contour lengths (skipped where the dataset has no `lh.pial.gii`, as the reference has not since 2026-12-12) |
 | Points ghost | A points layer at `offPlaneOpacity: 0.6` over a **known** slice pixel: the off-slice point's pixel is `src·0.6 + dst·0.4` of the layer colour over the tag colour, computed from first principles, and the SAME source over the background where the fixture hides its other tag — so a "ghost" implemented as a fixed dimmed colour passes the first and fails the second. Absent, the same point draws nothing at all. `shape: 'dot'` ghosts at its constant 4 px radius at two zooms an order apart |
+| Standing solids | `points-solids.spec.ts` (2026-12-16): a UV sphere of radius 80 mm, orthographic, 24 px/mm. Per solid, seated by the worker: along the axis the centre pixel is `(0.82·c + 0.12)·255 ± 2`; from the side the silhouette is `solidHeight · R` high within 1.5 px; no background pixel between the skin's silhouette and 0.06 R above it across 0.95 R (fails with the skirt at 0); the housing edge has a channel ≥ 25; from below with the head hidden, the base centre is `0.82·c + 0.12` and its rim the housing (the colour for `disc`). Far side of a 0.3 / 0.9 head: `a·head + (1 − a)·electrode` within 2; near side unchanged by the head's opacity. `sphere`: centre `c`, the 0.8 R ring `c·(0.25 + 0.75·0.6)`, R above the skin from the side, and a ball 2 mm sunk into the skin shows `c` at its centre with the skin at 3.8 mm, which only true depth gives. A stim electrode 9 mm off the skin: `pointAtScreen` hits the drawn solid's middle and not the file's position, the selection ring's centre is the middle within 3 px, and its name is drawn above the foot; in a slice the name is above the file's position. An unknown shape draws the ball. Goldens `points-solid-{disc,eeg-electrode,stim-electrode,sphere}`. The seat: `seat.rs` unit tests (plane, reach, sphere normals, two tags, skin over a nearer skull, what sticks out of the scalp, the winding vote with `centre` outside, mixed winding, zero-area triangles, absurd coordinates and radii), `seat-wasm.test.ts` (absurd and infinite points and radii in the real wasm32 module), `point-seat.test.ts` (per-point choice, a net's own head, outermost box, carrying a seat, the tracker's requests and frames, where ring and names go) and `seat_points_matches_simnibs_on_ernie` against `scripts/refvalues/seat_refvalues.json`: SimNIBS `project_points_on_surface` feet for GSN-HydroCel-185 displaced +4 / −3 mm (any tag) and 5 mm inwards (skin only, with `outermost`) within 1e-3 mm, and every shipped `.geo` net's normals facing the side SimNIBS's tetrahedra call outside |
 | Point selection ring | The ring's **radius is measured off the framebuffer**, the way the scale bar's length is: every pixel of `OverlayTheme.select` around the point is `disc + 2 px` from its centre, for an on-slice disc and for a ghosted one (which has no cross-section, so only its full radius can produce a ring). A culled point and a stale index draw **no** ring, and a hover ring that names the selected point is dropped |
 | Names as labels | `labelSource: 'names'` drawn and **decoded back out of the framebuffer** with §11's glyph matcher; with `labelSource` absent the same layer decodes its `labels` array instead. A ghosted point's disc is drawn and its name is not, which is the 2D-rule divergence §4.4 and §7.2 state |
 | Mark tools | `marks.spec.ts`: real drags in an axial pane of `vol_asym.nii`. The stroke colour is at named pixels along a pen stroke, a lasso's four sides and an arrow's shaft and head, and **absent** one slice off; the lasso's area equals `300·240·mmPerPx²` from the pane geometry, and its label, decoded from the framebuffer, prints that number; the arrow's label decodes to the text committed; pen and lasso are drawn in the 3D pane; a two-run pen stroke keeps ≤ 4 points. Golden `scene-marks`. Selection and hiding (2026-12-12): `annotationAt` names the stroke on it and 5 px off it, the measurement on its line and nothing between; the selected stroke is `OverlayTheme.select` at a named pixel with no pen-coloured pixel left; `marks: false` leaves no pen pixel on screen or in a screenshot, keeps the mark and answers no hit. Golden `scene-marks-selected` |

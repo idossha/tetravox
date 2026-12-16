@@ -7,7 +7,8 @@
  * the shape/radius/colour block plus per-point overrides.
  */
 
-import type { Dataset, PointsLayer, vec3, vec4 } from '@tetravox/engine';
+import type { Dataset, PointShape, PointsLayer, vec3, vec4 } from '@tetravox/engine';
+import { clampDotRadius } from '../../../modules/shared/contacts/layer';
 
 export interface PointRow {
   index: number;
@@ -53,11 +54,48 @@ export function setPointsColor(_layer: PointsLayer, color: vec4): Partial<Points
   return { color };
 }
 
-export function setPointsShape(
-  _layer: PointsLayer,
-  shape: PointsLayer['shape']
-): Partial<PointsLayer> {
-  return { shape };
+/**
+ * Every shape the engine draws, with the name a person reads and the radius each is drawn at out of
+ * the box. A stimulation electrode is 12.6 mm across; `dot` is sized in screen pixels
+ * (`dotRadiusPx`), so its radius only matters for the 2D slice and the hit test.
+ */
+export const POINT_SHAPES: readonly { id: PointShape; name: string; naturalRadiusMm: number }[] = [
+  { id: 'sphere', name: 'Ball', naturalRadiusMm: 4 },
+  { id: 'dot', name: 'Dot', naturalRadiusMm: 4 },
+  { id: 'disc', name: 'Disc', naturalRadiusMm: 5 },
+  { id: 'eeg-electrode', name: 'EEG electrode', naturalRadiusMm: 4 },
+  { id: 'stim-electrode', name: 'Stimulation electrode', naturalRadiusMm: 6.3 },
+];
+
+/**
+ * The shapes the editor's picture row offers, in its order. `dot` and `stim-electrode` are left out
+ * (2026-12-16) but still drawn and named: sEEG contacts are dots, and a scene may name either.
+ */
+export const PICKER_SHAPES = POINT_SHAPES.filter(
+  (s) => s.id !== 'dot' && s.id !== 'stim-electrode'
+);
+
+/** A shape this build does not know (a newer file's) is shown by its own id, never dropped. */
+export function pointShapeName(shape: string | undefined): string {
+  return POINT_SHAPES.find((s) => s.id === shape)?.name ?? shape ?? 'Ball';
+}
+
+/**
+ * Switch shape. A radius still at the old shape's natural size follows the new shape's; one the
+ * person set stays where they put it.
+ */
+export function setPointsShape(layer: PointsLayer, shape: PointShape): Partial<PointsLayer> {
+  const from = POINT_SHAPES.find((s) => s.id === layer.shape);
+  const to = POINT_SHAPES.find((s) => s.id === shape);
+  const follows = from !== undefined && to !== undefined && layer.radiusMm === from.naturalRadiusMm;
+  return follows && to.naturalRadiusMm !== layer.radiusMm
+    ? { shape, radiusMm: to.naturalRadiusMm }
+    : { shape };
+}
+
+/** A `dot`'s size, in CSS pixels, held to the range the sEEG contacts panel already uses. */
+export function setDotRadiusPx(_layer: PointsLayer, px: number): Partial<PointsLayer> {
+  return { dotRadiusPx: clampDotRadius(px) };
 }
 
 export function setShowLabels(_layer: PointsLayer, showLabels: boolean): Partial<PointsLayer> {

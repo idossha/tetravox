@@ -1015,6 +1015,26 @@ pub fn nearest_vertex(handle: u32, x: f32, y: f32, z: f32) -> Result<JsValue> {
     })
 }
 
+/// `{ foot, normal, distance }` for each point (§6.4's `mesh_seat_points`).
+pub fn seat_points(
+    handle: u32,
+    points: &[f32],
+    patch: &[f32],
+    centre: [f32; 3],
+    reach: f32,
+    outermost: bool,
+) -> Result<JsValue> {
+    handles::with_mesh(handle, |st| {
+        let (foot, normal, distance) =
+            geom::seat_points(&st.mesh, points, patch, centre, reach, outermost)?;
+        let o = jsv::obj();
+        jsv::set(&o, "foot", &jsv::f32s(&foot).into());
+        jsv::set(&o, "normal", &jsv::f32s(&normal).into());
+        jsv::set(&o, "distance", &jsv::f32s(&distance).into());
+        Ok(o.into())
+    })
+}
+
 /// Node coordinates by index — `{ positions }`, 3 f32 per requested index (§6.4's `mesh_vertices`).
 ///
 /// `indices = None` means **every** node, in file order, which is how the fsaverage sphere's

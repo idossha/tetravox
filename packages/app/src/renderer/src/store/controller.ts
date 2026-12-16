@@ -33,6 +33,7 @@ import type {
   MeshDataset,
   MeshLayer,
   NewLayer,
+  PointsLayer,
   PointToolEvent,
   ProbeResult,
   ScreenshotOptions,
@@ -205,7 +206,7 @@ function errorMessage(error: unknown): string {
 }
 
 /** A request plus the ticket of the card that is already on screen for it. */
-type QueuedRequest = OpenRequest & { ticket: number };
+type QueuedRequest = OpenRequest & { ticket: number; plain: boolean };
 
 /**
  * One live module (§13.10): what `activate` built, and where its panel is showing.
@@ -482,8 +483,11 @@ export class ShellController {
   // Opening
   // ------------------------------------------------------------------------------------------
 
-  /** Queue one or more datasets. Cards appear immediately, in request order. */
-  open(requests: readonly OpenRequest[]): void {
+  /**
+   * Queue one or more datasets. Cards appear immediately, in request order. `plain` is a job's: its
+   * layers start from the engine's defaults alone, without {@link openingLook}.
+   */
+  open(requests: readonly OpenRequest[], { plain = false }: { plain?: boolean } = {}): void {
     // Per-vertex data for a surface (a `.annot`, a morph file, a data-only GIfTI) is not a dataset:
     // it is attached to an open surface (§4.7's `attachSurfaceData`, 2026-09-06). Routed here so
     // that ⌘O, a drop, argv and `open-file` all take one path — the same reason `sources.ts` gives.
@@ -501,7 +505,7 @@ export class ShellController {
     const now = this.now();
     const cards = requests.map((r) => loads.newCard(++this.ticketSeq, r.name, r.path, now));
     this.queue.push(
-      ...requests.map((r, i) => ({ ...r, ticket: (cards[i] as loads.LoadCard).ticket }))
+      ...requests.map((r, i) => ({ ...r, ticket: (cards[i] as loads.LoadCard).ticket, plain }))
     );
     this.store.setState((s) => ({ loads: [...s.loads, ...cards] }));
     void this.drain();
@@ -776,7 +780,7 @@ export class ShellController {
     }
   }
 
-  private async runOne(request: OpenRequest, ticket: number): Promise<void> {
+  private async runOne(request: QueuedRequest, ticket: number): Promise<void> {
     const { store, engine } = this;
     this.inflight = { ticket, datasetId: null };
     store.setState((s) => ({ loads: loads.startCard(s.loads, ticket, this.now()) }));
@@ -801,7 +805,10 @@ export class ShellController {
       // The kind is the **dataset's own**, which `defaultLayerFor` decides: a Gmsh parsed view with
       // no triangles (every SimNIBS electrode net) is points, not an empty mesh surface. Naming a
       // kind here would have opened `GSN-HydroCel-185.geo` as a blank layer.
-      for (const kind of layerKindsFor(dataset)) engine.addLayer({ datasetId: dataset.id, kind });
+      for (const kind of layerKindsFor(dataset)) {
+        const look = request.plain ? {} : openingLook(dataset, kind);
+        engine.addLayer({ ...look, datasetId: dataset.id, kind });
+      }
       engine.requestRender();
       // Directed task 8: ask main whether a SimNIBS `toMNI/` governs this volume. Fire-and-forget —
       // a registration that is not there, or a bridge that is not there, must not fail the load.
@@ -4371,4 +4378,16 @@ export function layerKindsFor(dataset: Dataset): Layer['kind'][] {
     kinds.push('points');
   }
   return kinds.length > 0 ? kinds : ['mesh'];
+}
+
+/**
+ * What a layer starts with when a person opens the file, beyond the engine's defaults: named points
+ * are an EEG net, so they stand on the scalp as EEG electrodes (§7.2). Here and not in the engine,
+ * because a job or a scene that names no shape must keep drawing what it always drew.
+ */
+export function openingLook(dataset: Dataset, kind: Layer['kind']): Partial<PointsLayer> {
+  const geo = dataset.kind === 'mesh' ? dataset.geo : undefined;
+  const named =
+    geo !== undefined && geo.points.length > 0 && geo.labels.length === geo.points.length;
+  return kind === 'points' && named ? { shape: 'eeg-electrode' } : {};
 }

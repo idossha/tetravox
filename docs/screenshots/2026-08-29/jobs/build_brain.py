@@ -623,7 +623,7 @@ one(
 # every label, the far side's through the head (reported); with the camera in the midsagittal plane
 # every name still lands on its own side. Of el 35..65, projecting the label boxes, 65 leaves the
 # largest smallest gap between any two (23 px). Labels at scale 1 (12 px letters at 700 px wide),
-# electrodes 6 mm.
+# EEG electrodes standing on the scalp, 5 mm.
 EEG1020 = "${TETRAVOX_TESTDATA}/m2m_ernie/eeg_positions/EEG10-20_Okamoto_2004.geo"
 one(
     "feat-points-eeg",
@@ -631,7 +631,8 @@ one(
     [
         s(layer="ernie.msh", patch=SCALP_ONLY),
         s(layer="EEG10-20_Okamoto_2004.geo",
-          patch={"color": EEG_RGBA, "radiusMm": 6.0, "showLabels": True, "labelScale": 1.0}),
+          patch={"shape": "eeg-electrode", "color": EEG_RGBA, "radiusMm": 5.0, "showLabels": True,
+                 "labelScale": 1.0}),
         *camera(az=0.01, el=65, distance=470, target=(2, 15, 0)),  # az 0 is refused (orbit 0)
     ],
     "features",

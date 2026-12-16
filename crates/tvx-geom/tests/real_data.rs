@@ -1383,3 +1383,179 @@ fn physical(vol: &tvx_nifti::Volume, out: &mut [f32]) {
         *o = raw(i) * vol.scl_slope + vol.scl_inter;
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// `seat_points` (§6.3, 2026-12-16)
+// ---------------------------------------------------------------------------------------------
+
+/// `seat_points` on the whole of `ernie.msh` as the app loads it, against
+/// `scripts/refvalues/seat_refvalues.json` (`simnibs_python scripts/refvalues/seat_refvalues.py >
+/// scripts/refvalues/seat_refvalues.json`), whose numbers come from SimNIBS's projection and
+/// tetrahedra, never from this function's own rules:
+///
+/// * `nearest` — GSN-HydroCel-185 moved +4 / −3 mm: the nearest stored triangle of any tag;
+/// * `outermost` — the same net 5 mm inside the skin, where the skull is nearer for many points: with
+///   `outermost` every foot is SimNIBS's skin projection;
+/// * `nets` — every shipped `.geo`: each normal faces the side SimNIBS's tetrahedra call outside.
+///
+/// The synthetic tests in `seat.rs` pin the plane, sphere, reach, tag, vote and zero-area cases; only
+/// a real head has 1.1 M triangles of nine nested tags, which is the cost and the mixing this checks.
+#[test]
+fn seat_points_matches_simnibs_on_ernie() {
+    let mut m = require_mesh!("m2m_ernie/ernie.msh");
+    load_time(&mut m);
+    let refpath = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/refvalues/seat_refvalues.json");
+    let text = std::fs::read_to_string(&refpath).expect("seat_refvalues.json");
+    let r: serde_json::Value = serde_json::from_str(&text).expect("reference JSON");
+    let flat = |v: &serde_json::Value| -> Vec<f32> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|v| match v.as_array() {
+                Some(a) => a
+                    .iter()
+                    .map(|x| x.as_f64().unwrap() as f32)
+                    .collect::<Vec<_>>(),
+                None => vec![v.as_f64().unwrap() as f32],
+            })
+            .collect()
+    };
+    let b = tvx_geom_bounds(&m.nodes);
+    let centre: [f32; 3] = std::array::from_fn(|k| (b.0[k] + b.1[k]) / 2.0);
+    let reach = r["reachMm"].as_f64().unwrap() as f32;
+    let patch_mm = r["patchMm"].as_f64().unwrap() as f32;
+    let seat = |points: &[f32], outermost: bool| {
+        let patch = vec![patch_mm; points.len() / 3];
+        tvx_geom::seat_points(
+            &m.nodes,
+            &m.tris,
+            &m.tri_tags,
+            points,
+            &patch,
+            centre,
+            reach,
+            outermost,
+        )
+    };
+    let worst_foot = |s: &tvx_geom::Seats, foot: &[f32]| {
+        (0..foot.len() / 3)
+            .map(|i| {
+                (0..3)
+                    .map(|k| (s.foot[3 * i + k] - foot[3 * i + k]).powi(2))
+                    .sum::<f32>()
+                    .sqrt()
+            })
+            .fold(0.0f32, f32::max)
+    };
+
+    for (case, outermost) in [("nearest", false), ("outermost", true)] {
+        let c = &r[case];
+        let points = flat(&c["points"]);
+        let n = points.len() / 3;
+        assert_eq!(n, 187, "{case}: has points to check");
+        // Best of five, so a busy machine does not decide the number.
+        let mut ms = f64::INFINITY;
+        let mut s = tvx_geom::Seats::default();
+        for _ in 0..5 {
+            let t = std::time::Instant::now();
+            s = seat(&points, outermost);
+            ms = ms.min(t.elapsed().as_secs_f64() * 1e3);
+        }
+        let (foot, dist) = (flat(&c["foot"]), flat(&c["distance"]));
+        let wf = worst_foot(&s, &foot);
+        let wd = (0..n)
+            .map(|i| (s.distance[i] - dist[i]).abs())
+            .fold(0.0f32, f32::max);
+        eprintln!(
+            "[seat_points] {case}: 187 points in {ms:.1} ms (best of 5), worst foot {wf:.2e} mm"
+        );
+        // f32 nodes and feet against SimNIBS's f64: 1 µm.
+        assert!(
+            wf < 1e-3 && wd < 1e-3,
+            "{case}: worst foot {wf} mm, distance {wd} mm"
+        );
+        if outermost {
+            let nearest = seat(&points, false);
+            let off = (0..n)
+                .filter(|&i| (nearest.distance[i] - dist[i]).abs() > 1e-3)
+                .count();
+            eprintln!(
+                "[seat_points] outermost: {off} of 187 would stand on another tissue without it"
+            );
+        }
+    }
+
+    let nets = r["nets"].as_object().expect("nets");
+    assert!(nets.len() >= 10, "has nets to check");
+    let (mut total, mut decided, mut after, mut before) = (0, 0, 0, 0);
+    // Where a point sits on a crease the nearest triangle can differ from SimNIBS's by a tie, and
+    // the patch with it: the direction may then differ a little, the side may not.
+    let (mut differ, mut worst) = (0, 1.0f32);
+    for (name, net) in nets {
+        let points = flat(&net["points"]);
+        let want = flat(&net["normal"]);
+        let ok: Vec<bool> = net["decided"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_bool().unwrap())
+            .collect();
+        let s = seat(&points, true);
+        let (mut a, mut bf) = (0, 0);
+        for (i, &dec) in ok.iter().enumerate() {
+            total += 1;
+            if !dec {
+                let away: f32 = (0..3)
+                    .map(|k| s.normal[3 * i + k] * (s.foot[3 * i + k] - centre[k]))
+                    .sum();
+                eprintln!(
+                    "[seat_points] {name} point {i}: no tetrahedron on either side; the vote and the centre rule {}",
+                    if away >= 0.0 { "agree" } else { "disagree" }
+                );
+                continue;
+            }
+            decided += 1;
+            let n = &s.normal[3 * i..3 * i + 3];
+            let w = &want[3 * i..3 * i + 3];
+            let cos: f32 = (0..3).map(|k| n[k] * w[k]).sum();
+            // The rule before the vote: away from the bounding-box centre.
+            let away: f32 = (0..3).map(|k| n[k] * (s.foot[3 * i + k] - centre[k])).sum();
+            let old = if away < 0.0 { -cos } else { cos };
+            if cos > 0.0 {
+                a += 1;
+            }
+            if old > 0.0 {
+                bf += 1;
+            }
+            if cos < 0.999 {
+                differ += 1;
+            }
+            worst = worst.min(cos);
+            assert!(cos > 0.0, "{name} point {i} faces inward: cos {cos}");
+        }
+        after += a;
+        before += bf;
+        eprintln!("[seat_points] {name}: {a} outward now, {bf} with the old centre rule");
+    }
+    eprintln!(
+        "[seat_points] all nets: {total} points, {decided} decided by the tetrahedra; outward {after} now, {before} before; {differ} off by more than cos 0.999, worst cos {worst:.4}"
+    );
+    assert_eq!(after, decided);
+    assert!(
+        differ <= 1,
+        "{differ} normals are off by more than cos 0.999"
+    );
+}
+
+fn tvx_geom_bounds(nodes: &[[f32; 3]]) -> ([f32; 3], [f32; 3]) {
+    let mut lo = [f32::INFINITY; 3];
+    let mut hi = [f32::NEG_INFINITY; 3];
+    for p in nodes {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    (lo, hi)
+}

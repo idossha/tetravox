@@ -306,7 +306,7 @@ for (const leg of LEGS) {
 }
 
 /**
- * An opaque point billboard sits in each column at the column's top face minus 4 mm — for the
+ * An opaque ball's front sits in each column at the column's top face minus 4 mm — for the
  * layered column, exactly the 100.5 | 127.5 boundary. Seen from +z the ray must end there.
  */
 for (const query of ['', '?aa=on']) {
@@ -346,8 +346,9 @@ for (const query of ['', '?aa=on']) {
         engine.addLayer({
           datasetId: ds.id,
           kind: 'points',
+          // The ball's front, not its centre, is at `z` (§7.2's true depth, 2026-12-16).
           points: (centres as unknown as [number, number][]).map(([x, y]) => ({
-            position: [x, y, zz as number] as [number, number, number],
+            position: [x, y, (zz as number) - 1.5] as [number, number, number],
           })),
           radiusMm: 1.5,
           color: [0.2, 0.6, 0.9, 1],

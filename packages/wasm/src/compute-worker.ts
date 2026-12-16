@@ -435,6 +435,20 @@ async function runOp<K extends OpName>(
       const loaded = await loadSource(a.source, read);
       return call(a.handle, loaded.bytes, loaded.name) as OpResult[K];
     }
+    case 'seatPoints': {
+      const a = args as OpArgs['seatPoints'];
+      const [cx, cy, cz] = a.centre;
+      return call(
+        a.handle,
+        a.points,
+        a.patch,
+        cx,
+        cy,
+        cz,
+        a.reachMm,
+        a.outermost === true
+      ) as OpResult[K];
+    }
     case 'parseLut': {
       const a = args as OpArgs['parseLut'];
       const loaded = await loadSource(a.source, read);

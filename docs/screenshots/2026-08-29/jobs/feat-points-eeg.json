@@ -255,13 +255,14 @@
     {
       "layer": "EEG10-20_Okamoto_2004.geo",
       "patch": {
+        "shape": "eeg-electrode",
         "color": [
           0.36,
           0.84,
           0.62,
           1
         ],
-        "radiusMm": 6.0,
+        "radiusMm": 5.0,
         "showLabels": true,
         "labelScale": 1.0
       },

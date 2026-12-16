@@ -457,7 +457,7 @@
           "name": "RPA"
         }
       ],
-      "shape": "sphere",
+      "shape": "eeg-electrode",
       "radiusMm": 4,
       "color": [1, 0.85, 0.2, 1],
       "showLabels": true,

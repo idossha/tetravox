@@ -38,6 +38,8 @@ function layer(over: Partial<PointsLayer> = {}): PointsLayer {
   };
 }
 
+const F = POINT_INSTANCE_FLOATS;
+
 describe('packPoints', () => {
   it('writes centre, colour and radius per instance, in that order', () => {
     const l = layer({
@@ -53,11 +55,30 @@ describe('packPoints', () => {
       1, 2, 3, 1, 0.8500000238418579, 0.20000000298023224, 1, 4,
     ]);
     // The second carries its own.
-    expect([...a.subarray(8, 16)]).toEqual([4, 5, 6, 0, 0.5, 1, 0.25, 7]);
+    expect([...a.subarray(F, F + 8)]).toEqual([4, 5, 6, 0, 0.5, 1, 0.25, 7]);
   });
 
   it('is empty for a layer with no points', () => {
     expect(packPoints(layer()).length).toBe(0);
+  });
+
+  /** §7.2: foot and axis come from the seat, and a point's own `normal` wins over the seat's. */
+  it('stands each point on its seat, along its own normal when it has one', () => {
+    const l = layer({
+      points: [{ position: [1, 2, 3] }, { position: [4, 5, 6], normal: [0, 2, 0] }],
+    });
+    const seat = {
+      foot: Float32Array.from([1, 2, 0, 4, 5, 0]),
+      normal: Float32Array.from([0, 0, 1, 0, 0, 1]),
+      distance: Float32Array.from([3, 6]),
+    };
+    const a = packPoints(l, seat);
+    expect([...a.subarray(8, 14)]).toEqual([1, 2, 0, 0, 0, 1]);
+    expect([...a.subarray(F + 8, F + 14)]).toEqual([4, 5, 0, 0, 2, 0]);
+    const nowhere = layer({ points: [{ position: [1, 2, 3], normal: [0, 0, 0] }] });
+    expect([...packPoints(nowhere, seat).subarray(11, 14)]).toEqual([0, 0, 1]);
+    // No seat: on the point, facing +Z.
+    expect([...packPoints(l).subarray(8, 14)]).toEqual([1, 2, 3, 0, 0, 1]);
   });
 });
 
@@ -100,7 +121,7 @@ describe('point colours from a value', () => {
   it('leaves every point the layer colour in the default solid mode', () => {
     const packed = packPoints(withValues());
     // The buffer is f32, so the layer's 0.85 comes back as its nearest float.
-    for (const at of [3, 11]) {
+    for (const at of [3, F + 3]) {
       expect(packed[at]).toBeCloseTo(1, 6);
       expect(packed[at + 1]).toBeCloseTo(0.85, 6);
       expect(packed[at + 2]).toBeCloseTo(0.2, 6);
@@ -111,7 +132,7 @@ describe('point colours from a value', () => {
   it('maps the range endpoints to the colormap endpoints', () => {
     const packed = packPoints(withValues({ valueMode: 'value' }));
     const lo = [...packed.slice(3, 6)];
-    const hi = [...packed.slice(11, 14)];
+    const hi = [...packed.slice(F + 3, F + 6)];
     expect(lo).not.toEqual(hi);
     // viridis runs dark blue-purple → bright yellow-green, so the top of the range is brighter.
     expect(hi[1]).toBeGreaterThan(lo[1] as number);
@@ -133,7 +154,7 @@ describe('point colours from a value', () => {
       valueRange: { lo: 0, hi: 0 },
     });
     const packed = packPoints(flat);
-    expect([...packed.slice(3, 7)]).toEqual([...packed.slice(11, 15)]);
+    expect([...packed.slice(3, 7)]).toEqual([...packed.slice(F + 3, F + 7)]);
     expect(Number.isFinite(packed[3])).toBe(true);
     expect(packed[3]).toBeGreaterThan(0);
   });
