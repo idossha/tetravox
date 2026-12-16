@@ -320,7 +320,7 @@ export class JobRunner {
       else requests.push(request);
     }
     if (requests.length === 0) throw new Error('none of the scene files could be opened');
-    this.env.controller.open(requests);
+    this.env.controller.open(requests, { plain: true });
     await this.waitForLoads();
 
     const plan = planPreset((scene.preset ?? 'plain') as PresetName, {

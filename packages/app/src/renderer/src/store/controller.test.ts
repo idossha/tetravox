@@ -100,6 +100,38 @@ describe('opening a dataset (§8)', () => {
   });
 });
 
+describe('opening an EEG net (§7.2)', () => {
+  /** A `.geo` of two points, as many of them named as `names` says. */
+  async function shapeOf(names: string[], how?: { plain: boolean }): Promise<unknown> {
+    const { engine, store, controller } = harness();
+    const add = engine.addDataset.bind(engine);
+    engine.addDataset = async (src) => {
+      const ds = (await add(src)) as MeshDataset;
+      ds.geo = {
+        points: [
+          { position: [0, 0, 90], value: 0 },
+          { position: [0, 80, 0], value: 0 },
+        ],
+        labels: names.map((text) => ({ position: [0, 0, 95], text })),
+        lineSegments: new Float32Array(),
+      } as unknown as MeshDataset['geo'];
+      return ds;
+    };
+    controller.open([pathRequest('/d/net.msh')], how);
+    await settled(store);
+    return store.getState().layers.find((l) => l.kind === 'points');
+  }
+
+  it('gives a person EEG electrodes when every point has a name', async () => {
+    expect(await shapeOf(['Cz', 'Fz'])).toMatchObject({ shape: 'eeg-electrode' });
+    expect(await shapeOf(['Cz'])).not.toHaveProperty('shape');
+  });
+
+  it('leaves a job with the engine’s own shape, so an older job draws what it drew', async () => {
+    expect(await shapeOf(['Cz', 'Fz'], { plain: true })).not.toHaveProperty('shape');
+  });
+});
+
 describe('cancelling a load (§5 rule 6, ROADMAP Phase-1 gate 1)', () => {
   it('terminates that dataset’s worker and leaves no layer behind', async () => {
     const { engine, store, controller } = harness({ stepMs: 6 });

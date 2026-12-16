@@ -91,10 +91,17 @@ test('the points editor: five shape pictures, keys, and a round trip through a s
       await expect(page.getByRole('radio', { name, exact: true })).toHaveAttribute('title', name);
       await expect(page.getByTestId(`points-shape-name-${id}`)).toHaveText(name);
     }
-    // A dot is sized in pixels: its row is the pixel slider, and the radius slider is gone.
+    // A dot is sized in pixels, and its radius still says which slices show it.
     await page.getByTestId(`points-shape-${id}-dot`).click();
     await expect(page.getByTestId(`points-dot-px-${id}`)).toBeVisible();
-    await expect(page.getByTestId(`points-radius-${id}`)).toHaveCount(0);
+    await expect(page.getByTestId(`points-radius-${id}`)).toBeVisible();
+
+    // The shape's name and the word before it are text: a click on them leaves the names alone.
+    const labels = page.getByRole('button', { name: 'labels', exact: true });
+    await expect(labels).toHaveAttribute('aria-pressed', 'true');
+    await page.getByText('Shape', { exact: true }).click();
+    await page.getByTestId(`points-shape-name-${id}`).click();
+    await expect(labels).toHaveAttribute('aria-pressed', 'true');
 
     // Arrow keys move the choice and the focus together, wrapping at the ends.
     await page.getByTestId(`points-shape-${id}-dot`).focus();

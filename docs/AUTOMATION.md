@@ -190,8 +190,18 @@ Either a saved scene, which restores everything it carries — layers, colormaps
 { "scene": { "files": ["T1.nii.gz", "ernie.msh"], "preset": "mesh-tissues-translucent" } }
 ```
 
-Files are opened exactly as the Open… dialog opens them, so a mesh's `.msh.opt` and a label volume's
-`_LUT.txt` are found beside it and the tissues come out named and coloured rather than as `tag 1005`.
+Files are opened as the Open… dialog opens them, so a mesh's `.msh.opt` and a label volume's `_LUT.txt` are
+found beside it and the tissues come out named and coloured rather than as `tag 1005`. One thing differs: an EEG
+net (a `.geo` or `.pos` view) draws as balls in a job, as it always has, and not as electrodes. Name another
+shape with a `set`:
+
+```json
+{ "type": "set", "layer": "GSN-HydroCel-185.geo", "patch": { "shape": "eeg-electrode", "radiusMm": 4 } }
+```
+
+`shape` is `sphere`, `dot`, `disc`, `eeg-electrode` or `stim-electrode`; the last two stand on the skin of a head
+mesh in the same scene. The size is `radiusMm`, except for a dot, which is `dotRadiusPx` screen pixels. The
+[user guide]({{ site.baseurl }}/guide/points-electrodes.html#pick-a-shape) shows the five.
 
 ### 2.2 Presets
 

@@ -99,7 +99,9 @@ function PointsEditor({
           {pointsSourceText(dataset, points)}
         </p>
 
-        <Row label="Shape">
+        {/* Not a `Row`: that is a <label>, and a click on "Shape" would press the labels button. */}
+        <div className="flex items-center gap-1.5 text-[10px] text-tvx-dim">
+          <span className="w-20 shrink-0 truncate">Shape</span>
           <span
             data-testid={`points-shape-name-${points.id}`}
             className="min-w-0 flex-1 truncate text-tvx-text"
@@ -112,15 +114,15 @@ function PointsEditor({
             on={points.showLabels}
             onChange={(v) => patch(setShowLabels(points, v))}
           />
-        </Row>
+        </div>
         <ShapePicker
           testId={`points-shape-${points.id}`}
           value={points.shape}
           onChange={(shape) => patch(setPointsShape(points, shape))}
         />
 
-        {/* A dot is drawn at a constant screen size, so its slider is the pixel size, not the radius. */}
-        {points.shape === 'dot' ? (
+        {/* A dot is drawn at a constant screen size; its radius still says which slices show it. */}
+        {points.shape === 'dot' && (
           <Row label="Size px">
             <Slider
               testId={`points-dot-px-${points.id}`}
@@ -132,19 +134,18 @@ function PointsEditor({
               onChange={(v) => patch(setDotRadiusPx(points, v))}
             />
           </Row>
-        ) : (
-          <Row label="Radius mm">
-            <Slider
-              testId={`points-radius-${points.id}`}
-              value={points.radiusMm}
-              min={0.5}
-              max={20}
-              step={0.1}
-              format={(v) => v.toFixed(1)}
-              onChange={(v) => patch(setPointsRadius(points, v))}
-            />
-          </Row>
         )}
+        <Row label="Radius mm">
+          <Slider
+            testId={`points-radius-${points.id}`}
+            value={points.radiusMm}
+            min={0.5}
+            max={20}
+            step={0.1}
+            format={(v) => v.toFixed(1)}
+            onChange={(v) => patch(setPointsRadius(points, v))}
+          />
+        </Row>
 
         <Row label="Colour">
           <Swatch
