@@ -276,6 +276,22 @@ pub fn mesh_nearest_vertex(handle: u32, x: f32, y: f32, z: f32) -> Result<JsValu
     mesh::nearest_vertex(handle, x, y, z).map_err(err::map)
 }
 
+/// §6.3's `seat_points` over the stored triangles (2026-12-16): `{ foot, normal, distance }`, 3, 3
+/// and 1 f32 per point; `distance` is `Infinity` past `reach`. Points, patches and `centre` are in
+/// the mesh's own frame.
+#[wasm_bindgen]
+pub fn mesh_seat_points(
+    handle: u32,
+    points: &[f32],
+    patch: &[f32],
+    cx: f32,
+    cy: f32,
+    cz: f32,
+    reach: f32,
+) -> Result<JsValue, JsValue> {
+    mesh::seat_points(handle, points, patch, [cx, cy, cz], reach).map_err(err::map)
+}
+
 /// Node coordinates by index: `{ positions }`, 3 f32 per requested index, world mm with the file's
 /// transform already applied (§3). `indices = undefined` returns **every** node in file order.
 #[wasm_bindgen]

@@ -41,6 +41,7 @@ python3 scripts/refvalues/nifti_refvalues.py
 python3 scripts/refvalues/contour_refvalues.py
 python3 scripts/refvalues/mni_refvalues.py
 python3 scripts/refvalues/label_ids_refvalues.py > scripts/refvalues/label_ids_refvalues.json
+~/Applications/SimNIBS-4.6/bin/simnibs_python scripts/refvalues/seat_refvalues.py > scripts/refvalues/seat_refvalues.json
 python3 scripts/refvalues/mgz_refvalues.py > scripts/refvalues/mgz_refvalues.json   # TETRAVOX_MGZ; see its docstring
 python3 scripts/refvalues/tract_refvalues.py <Dataset 000> > scripts/refvalues/tract_refvalues.json   # TETRAVOX_TRACT_TESTDATA
 ```

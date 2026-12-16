@@ -71,7 +71,9 @@ export type OpName =
   | 'tractScanNext'
   | 'tractScanClose'
   // Appended 2026-11-06: §7.6's lookup file onto a label volume already open.
-  | 'parseLut'; // 23 ops
+  | 'parseLut' // 23 ops
+  // Appended 2026-12-16: §7.2's standing solids, seated on the nearest surface.
+  | 'seatPoints';
 
 export interface Req<K extends OpName = OpName> {
   id: number;
@@ -684,6 +686,17 @@ export interface OpArgs {
     name: string;
     op: TractSampleOpT;
   };
+  /**
+   * 2026-12-16, §6.3 `seat_points`. `points` (3 each) and `patch` (1 each, mm) in the mesh's own
+   * frame; `centre` is the point the normals face away from. Both arrays are donated.
+   */
+  seatPoints: {
+    handle: number;
+    points: Float32Array;
+    patch: Float32Array;
+    centre: [number, number, number];
+    reachMm: number;
+  };
 }
 
 export interface OpResult {
@@ -786,6 +799,8 @@ export interface OpResult {
   tractScanNext: { chunk?: TractScanChunkT; done?: { streamlines: number; points: number } };
   tractScanClose: Record<string, never>;
   parseLut: { entries: LabelEntryT[] };
+  /** 3, 3 and 1 per point; `distance` is `Infinity` where no stored triangle is within `reachMm`. */
+  seatPoints: { foot: Float32Array; normal: Float32Array; distance: Float32Array };
 }
 
 /**
@@ -835,6 +850,7 @@ export const OP_NAMES = [
   'tractScanNext',
   'tractScanClose',
   'parseLut',
+  'seatPoints',
 ] as const satisfies readonly OpName[];
 
 /**
@@ -884,6 +900,7 @@ export const OP_TO_EXPORT = {
   tractScanNext: 'tract_scan_take',
   tractScanClose: 'tract_scan_close',
   parseLut: 'parse_lut',
+  seatPoints: 'mesh_seat_points',
 } as const satisfies Record<OpName, string>;
 
 // ---------------------------------------------------------------------------------------------

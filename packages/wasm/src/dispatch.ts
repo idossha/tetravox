@@ -72,9 +72,11 @@ export function donatedBuffers(op: OpName, args: unknown): ArrayBuffer[] {
   const arrays =
     op === 'volumeSample' || op === 'meshSample'
       ? [a.points, a.tangents]
-      : op === 'tractFieldChunk' || op === 'tractSetField'
-        ? [a.values]
-        : [];
+      : op === 'seatPoints'
+        ? [a.points, (args as { patch?: Float32Array }).patch]
+        : op === 'tractFieldChunk' || op === 'tractSetField'
+          ? [a.values]
+          : [];
   return arrays.flatMap((v) => (v?.buffer instanceof ArrayBuffer ? [v.buffer] : []));
 }
 

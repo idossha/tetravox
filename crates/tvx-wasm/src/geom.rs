@@ -328,6 +328,34 @@ pub fn nearest_vertex(nodes: &[[f32; 3]], p: [f32; 3]) -> Result<Option<(u32, [f
     }
 }
 
+/// §6.3's [`tvx_geom::seat_points`] — where a standing solid stands.
+pub fn seat_points(
+    mesh: &Mesh,
+    points: &[f32],
+    patch: &[f32],
+    centre: [f32; 3],
+    reach: f32,
+) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)> {
+    #[cfg(feature = "geom")]
+    {
+        let s = tvx_geom::seat_points(
+            &mesh.nodes,
+            &mesh.tris,
+            &mesh.tri_tags,
+            points,
+            patch,
+            centre,
+            reach,
+        );
+        Ok((s.foot, s.normal, s.distance))
+    }
+    #[cfg(not(feature = "geom"))]
+    {
+        let _ = (mesh, points, patch, centre, reach);
+        Err(unavailable("seat_points"))
+    }
+}
+
 /// §6.3's [`tvx_geom::sphere_map`] — subject `sphere.reg` vertex → fsaverage `sphere` vertex.
 pub fn sphere_map(source: &[[f32; 3]], target: &[[f32; 3]]) -> Result<Vec<u32>> {
     #[cfg(feature = "geom")]
