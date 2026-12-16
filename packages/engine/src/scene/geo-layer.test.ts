@@ -145,6 +145,18 @@ describe('a parsed view becoming a points layer', () => {
     ).toBe(false);
   });
 
+  /** A named net stands on the skin (§7.2, 2026-12-16); an unnamed one stays a ball. */
+  it('opens a named net as EEG electrodes', () => {
+    expect(defaultPointsLayer('l', dataset(wire())).shape).toBe('eeg-electrode');
+    expect(
+      defaultPointsLayer(
+        'l',
+        dataset(wire({ labelTexts: ['only'], labelPositions: new Float32Array([1, 2, 8]) }))
+      ).shape
+    ).toBe('sphere');
+    expect(defaultPointsLayer('l', dataset(undefined)).shape).toBe('sphere');
+  });
+
   /** A net has no triangles, so its default layer must be points and not an empty surface. */
   it('is the default layer kind for a triangle-less parsed view', () => {
     expect(defaultLayerFor('l1', dataset(wire())).kind).toBe('points');

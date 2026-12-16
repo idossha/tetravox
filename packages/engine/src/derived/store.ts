@@ -36,6 +36,18 @@ import { cutKeyForPane } from '../compute/cut-manager';
 import { CONTOUR_STRIP } from '../shaders/contour';
 import { POINT_QUAD } from '../shaders/points';
 import { POINT_INSTANCE_FLOATS, packPoints } from '../layers/points';
+import { SOLID_VERTEX_FLOATS, buildSolid, isSolidShape } from './electrode';
+import type { SolidShape } from './electrode';
+import {
+  SEAT_REACH_MM,
+  chooseSeat,
+  fallbackSeat,
+  patchOf,
+  positionsOf,
+  seatToWorld,
+  toMeshFrame,
+} from './point-seat';
+import type { Seat } from './point-seat';
 import type { ComputeClient } from '@tetravox/wasm';
 import type { ComponentSel, PlaneT, SurfacePayload } from '@tetravox/protocol';
 import type {
@@ -126,11 +138,27 @@ export interface PointInstances {
   count: number;
 }
 
+/** A standing solid's draw: the shape's template, instanced over the layer's buffer (§7.2). */
+export interface SolidInstances extends PointInstances {
+  vertexCount: number;
+}
+
+/** Where one layer's points stand, and on what it was computed (§7.2). */
+interface SeatEntry {
+  points: PointsLayer['points'];
+  /** Mesh datasets, transforms and radii the seat was asked of. */
+  key: string;
+  seat: Seat;
+}
+
 interface PointEntry {
   vao: VertexArray;
+  /** The same instance buffer under the shape's template, built on first solid draw. */
+  solid: { vao: VertexArray; shape: SolidShape } | null;
   quad: Buffer;
   instances: Buffer;
   count: number;
+  seat: Seat | null;
   /** The `points` array on the GPU, so an unchanged layer is never re-uploaded. */
   source: PointsLayer['points'] | null;
   /**
@@ -303,6 +331,8 @@ export class DerivedStore {
   readonly #tagLuts = new Map<LayerId, TagLutEntry>();
   readonly #fields = new Map<string, FieldEntry>();
   readonly #points = new Map<LayerId, PointEntry>();
+  readonly #seats = new Map<LayerId, SeatEntry>();
+  readonly #solidTemplates = new Map<SolidShape, { buffer: Buffer; vertexCount: number }>();
   readonly #lines = new Map<LayerId, LineEntry>();
   readonly #surfaces = new Map<DatasetId, SurfaceTables>();
   readonly #surfacePending = new Set<DatasetId>();
@@ -653,7 +683,12 @@ export class DerivedStore {
    * replaced. Eight floats per point (`derived`/`layers/points.ts`), so a 256-electrode net is
    * 8 KB — the reason a points layer needs no worker at all.
    */
-  pointInstances(layer: PointsLayer): PointInstances | null {
+  pointInstances(layer: PointsLayer, seat: Seat | null = null): PointInstances | null {
+    const e = this.#pointEntry(layer, seat);
+    return e.count > 0 ? { vao: e.vao, count: e.count } : null;
+  }
+
+  #pointEntry(layer: PointsLayer, seat: Seat | null): PointEntry {
     const gl = this.#gl;
     let e = this.#points.get(layer.id);
     if (e === undefined) {
@@ -671,17 +706,110 @@ export class DerivedStore {
       gl.vertexAttribDivisor(2, 1);
       gl.vertexAttribDivisor(3, 1);
       VertexArray.unbind(gl);
-      e = { vao, quad, instances, count: 0, source: null, colorKey: '' };
+      e = { vao, solid: null, quad, instances, count: 0, seat: null, source: null, colorKey: '' };
       this.#points.set(layer.id, e);
     }
     const colorKey = pointColorKey(layer);
-    if (e.source !== layer.points || e.colorKey !== colorKey) {
-      e.instances.update(packPoints(layer));
+    if (
+      e.source !== layer.points ||
+      e.colorKey !== colorKey ||
+      (seat !== null && e.seat !== seat)
+    ) {
+      e.instances.update(packPoints(layer, seat));
       e.count = layer.points.length;
       e.source = layer.points;
       e.colorKey = colorKey;
+      e.seat = seat;
     }
-    return e.count > 0 ? { vao: e.vao, count: e.count } : null;
+    return e;
+  }
+
+  /**
+   * A standing solid's instanced draw (§7.2): the shape's shared template over the layer's
+   * instance buffer, with each point at its seat. Asks the worker for the seat when the points or
+   * the open meshes changed; until it lands, the points stand where they are.
+   */
+  solidInstances(layer: PointsLayer, meshes: readonly MeshDataset[]): SolidInstances | null {
+    const shape = layer.shape;
+    if (!isSolidShape(shape)) return null;
+    const gl = this.#gl;
+    const e = this.#pointEntry(layer, this.#seat(layer, meshes));
+    if (e.count === 0) return null;
+    let tpl = this.#solidTemplates.get(shape);
+    if (tpl === undefined) {
+      const built = buildSolid(shape);
+      const buffer = new Buffer(gl, gl.ARRAY_BUFFER);
+      buffer.set(built.data);
+      tpl = { buffer, vertexCount: built.vertexCount };
+      this.#solidTemplates.set(shape, tpl);
+    }
+    if (e.solid?.shape !== shape) {
+      e.solid?.vao.dispose();
+      const vao = new VertexArray(gl);
+      const vs = SOLID_VERTEX_FLOATS * 4;
+      vao.attrib(0, tpl.buffer, 3, gl.FLOAT, false, vs, 0);
+      vao.attrib(1, tpl.buffer, 3, gl.FLOAT, false, vs, 12);
+      vao.attrib(2, tpl.buffer, 1, gl.FLOAT, false, vs, 24);
+      const is = POINT_INSTANCE_FLOATS * 4;
+      vao.attrib(3, e.instances, 3, gl.FLOAT, false, is, 32);
+      vao.attrib(4, e.instances, 3, gl.FLOAT, false, is, 44);
+      vao.attrib(5, e.instances, 4, gl.FLOAT, false, is, 12);
+      vao.attrib(6, e.instances, 1, gl.FLOAT, false, is, 28);
+      gl.bindVertexArray(vao.vao);
+      for (const a of [3, 4, 5, 6]) gl.vertexAttribDivisor(a, 1);
+      VertexArray.unbind(gl);
+      e.solid = { vao, shape };
+    }
+    return { vao: e.solid.vao, count: e.count, vertexCount: tpl.vertexCount };
+  }
+
+  /** The layer's current seat, asking the meshes' workers for a new one when its inputs changed. */
+  #seat(layer: PointsLayer, meshes: readonly MeshDataset[]): Seat {
+    const usable = meshes.filter((m) => m.nTris > 0 && this.#target(m.id) !== undefined);
+    const key = [
+      ...usable.map((m) => `${m.id}:${Array.from(m.transform).join(',')}`),
+      layer.radiusMm,
+    ].join('|');
+    const have = this.#seats.get(layer.id);
+    if (have !== undefined && have.points === layer.points && have.key === key) return have.seat;
+    const positions = positionsOf(layer);
+    const entry: SeatEntry = {
+      points: layer.points,
+      key,
+      // Until the worker answers, keep the last seat when only the meshes changed.
+      seat: have?.points === layer.points ? have.seat : fallbackSeat(positions),
+    };
+    this.#seats.set(layer.id, entry);
+    if (usable.length === 0 || positions.length === 0) {
+      entry.seat = fallbackSeat(positions);
+      return entry.seat;
+    }
+    const patch = patchOf(layer);
+    const asks = usable.map((m) => {
+      const target = this.#target(m.id);
+      if (target === undefined) return Promise.resolve(null);
+      const local = toMeshFrame(m.transform, positions);
+      // Outward is away from the middle of the mesh, in its own frame (`bounds` is before `transform`).
+      const localCentre = [0, 1, 2].map(
+        (k) => ((m.bounds.min[k] ?? 0) + (m.bounds.max[k] ?? 0)) / 2
+      );
+      return target.client
+        .call(`seat:${layer.id}:${m.id}`, 'seatPoints', {
+          handle: target.handle,
+          points: local,
+          patch: patch.slice(),
+          centre: [localCentre[0] ?? 0, localCentre[1] ?? 0, localCentre[2] ?? 0],
+          reachMm: SEAT_REACH_MM,
+        })
+        .then((r) => seatToWorld(m.transform, r, positions))
+        .catch(() => null);
+    });
+    void this.#track(Promise.all(asks)).then((seats) => {
+      if (this.#seats.get(layer.id) !== entry) return;
+      entry.seat = chooseSeat(positions, seats);
+      this.#requestRender();
+    });
+    return entry.seat;
   }
 
   /**
@@ -971,8 +1099,10 @@ export class DerivedStore {
       this.#gl.deleteTexture(lut.table.texture);
       this.#tagLuts.delete(id);
     }
+    this.#seats.delete(id);
     const pts = this.#points.get(id);
     if (pts !== undefined) {
+      pts.solid?.vao.dispose();
       pts.vao.dispose();
       pts.quad.dispose();
       pts.instances.dispose();
@@ -1026,11 +1156,15 @@ export class DerivedStore {
     for (const l of this.#tagLuts.values()) this.#gl.deleteTexture(l.table.texture);
     this.#tagLuts.clear();
     for (const e of this.#points.values()) {
+      e.solid?.vao.dispose();
       e.vao.dispose();
       e.quad.dispose();
       e.instances.dispose();
     }
     this.#points.clear();
+    this.#seats.clear();
+    for (const t of this.#solidTemplates.values()) t.buffer.dispose();
+    this.#solidTemplates.clear();
     for (const e of this.#lines.values()) {
       e.vao.dispose();
       e.strip.dispose();

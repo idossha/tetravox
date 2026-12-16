@@ -1,8 +1,9 @@
 /**
  * Pass **orchestration** — §7.2's order, per view. Order, viewports, framebuffers; nothing else.
  *
- * 1. **Opaque** — volume base slices (`passes/slice.ts`), opaque meshes (`passes/mesh.ts`), and from
- *    Phase 2 the `showIn3D` planes, isosurfaces, points and the cut caps of opaque layers.
+ * 1. **Opaque** — volume base slices (`passes/slice.ts`), the standing solids (`DerivedPass.runSolids`,
+ *    before the mesh pass so a translucent sheet covers them), opaque meshes (`passes/mesh.ts`), and
+ *    from Phase 2 the `showIn3D` planes, isosurfaces, points and the cut caps of opaque layers.
  * 2. **Transparent, two phases** — 2a back faces, 2b front faces, both depth-tested with depth
  *    writes off, sorted back-to-front by the sheet each phase draws (`passes/mesh.ts`).
  * 3. **Overlay** — `passes/overlay.ts`.
@@ -125,6 +126,7 @@ export class Renderer {
       // §7.2's order. Each pass is a no-op in the pane kind it does not apply to.
       this.#slice.run(ctx);
       this.#tracts.runOpaque(ctx);
+      this.#derived.runSolids(ctx);
       this.#mesh.run(ctx);
       this.#derived.run(ctx);
       this.#tracts.runTranslucent(ctx);

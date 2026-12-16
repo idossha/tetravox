@@ -498,6 +498,8 @@ function geoSeed(ds: Dataset): Partial<PointsLayer> {
   };
   if (geo.labels.length > 0) seed.labels = geo.labels;
   if (geo.lineSegments.length > 0) seed.lineSegments = geo.lineSegments;
+  // Named points are an EEG net (§7.2): they open as cap electrodes standing on the scalp.
+  if (paired && geo.points.length > 0) seed.shape = 'eeg-electrode';
   return seed;
 }
 

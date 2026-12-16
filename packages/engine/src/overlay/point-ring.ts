@@ -29,7 +29,7 @@
  */
 
 import type { OverlayBuilder, OverlayMetrics } from './builder';
-import type { vec4 } from '../scene/types';
+import type { PointShape, vec4 } from '../scene/types';
 
 /** Segments in a ring. 32 keeps a 40 px circle visibly round inside the pass's one draw call. */
 export const POINT_RING_SEGMENTS = 32;
@@ -57,7 +57,7 @@ export const DOT_RADIUS_MAX_PX = 64;
 
 /** What a points layer needs to say how big its discs are. A structural type: §11 builds one by hand. */
 export interface DiscShape {
-  shape: 'sphere' | 'dot';
+  shape: PointShape;
   radiusMm: number;
   offPlaneOpacity?: number;
   /** §4.4's `dotRadiusPx` (2026-08-30) — CSS pixels; absent is {@link DOT_RADIUS_PX}. */

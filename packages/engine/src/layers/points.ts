@@ -24,6 +24,7 @@ import type {
   PointsDrawItem,
 } from './runtime';
 import { isColormapName, sampleColormap } from '../color/colormaps';
+import type { Seat } from '../derived/point-seat';
 import type { ProbeRow } from '../api';
 import type {
   Dataset,
@@ -42,8 +43,8 @@ import { discRadiusPx } from '../overlay/point-ring';
 import { slicePlane, worldToPane, worldToPane3D } from '../view/geometry';
 import type { PaneSize } from '../view/geometry';
 
-/** Floats per instance: `centre.xyz`, `colour.rgba`, `radiusMm`. */
-export const POINT_INSTANCE_FLOATS = 8;
+/** Floats per instance: `centre.xyz`, `colour.rgba`, `radiusMm`, then a standing solid's `foot.xyz`, `normal.xyz`. */
+export const POINT_INSTANCE_FLOATS = 14;
 
 /**
  * Pack one layer's points into the instance array.
@@ -51,7 +52,7 @@ export const POINT_INSTANCE_FLOATS = 8;
  * Pure, so the packing is unit-tested without a GL context. The per-point colour and radius fall
  * back to the layer's, which is what makes a `.csv` of bare coordinates render at all.
  */
-export function packPoints(layer: PointsLayer): Float32Array {
+export function packPoints(layer: PointsLayer, seat: Seat | null = null): Float32Array {
   const points = layer.points ?? [];
   const out = new Float32Array(points.length * POINT_INSTANCE_FLOATS);
   points.forEach((p, i) => {
@@ -65,6 +66,12 @@ export function packPoints(layer: PointsLayer): Float32Array {
     out[o + 5] = c[2];
     out[o + 6] = c[3];
     out[o + 7] = p.radiusMm ?? layer.radiusMm;
+    // §7.2: a solid stands on its seat; a point's own `normal` wins over the surface's.
+    out.set(seat === null ? p.position : seat.foot.subarray(i * 3, i * 3 + 3), o + 8);
+    out.set(
+      p.normal ?? (seat === null ? [0, 0, 1] : seat.normal.subarray(i * 3, i * 3 + 3)),
+      o + 11
+    );
   });
   return out;
 }

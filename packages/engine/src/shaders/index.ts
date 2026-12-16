@@ -27,3 +27,5 @@ export { GLYPH_FS, GLYPH_VS } from './glyph';
 export { POINTS_FS, POINTS_VS, POINT_QUAD, POINT_QUAD_VERTICES } from './points';
 // §7.3.1: the volume raycast. Appended, per the shared-file rule.
 export { RAYCAST_FS, RAYCAST_MAX_STEPS, RAYCAST_VS } from './raycast';
+// 2026-12-16: §7.2's standing solids. Appended, per the shared-file rule.
+export { SOLIDS_FS, SOLIDS_VS } from './solids';
