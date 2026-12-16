@@ -631,17 +631,37 @@ owned by an extension.
 ### Show an EEG net
 
 Open the net as a Gmsh view (`.geo` or `.pos`, such as SimNIBS's `m2m_<id>/eeg_positions/*.geo`) over the
-T1. Each electrode appears as a labelled point, on the slices it crosses and over the head in 3D.
+T1. Each electrode appears as a labelled point, on the slices it crosses and over the head in 3D. A net whose
+points have names opens with the shape **EEG electrode**.
 
 In the points editor:
 
 | Control | Does |
 |---|---|
-| **Shape** | sphere or dot |
-| **Radius mm** | the size of every point |
+| **Shape** | a row of five pictures; click one, or use the arrow keys. The name of the chosen one is beside **Shape** |
+| **Radius mm** | the size of every point; for **Dot**, **Size px** instead |
 | **Colour by** | one **solid** colour, or by **value** when the points have values |
 | **Label size** | appears when the points have labels |
 | **Search points** | a list of every point, with a button that moves the crosshair to it, and a per-point colour and radius |
+
+### Pick a shape
+
+| Shape | Looks like | Size out of the box |
+|---|---|---|
+| **Ball** | a ball | 4 mm |
+| **Dot** | a flat dot that stays the same size on screen at any zoom | 4 px |
+| **Disc** | a thin coin lying on the skin | 5 mm |
+| **EEG electrode** | a cap electrode: a dark foot, a cap in the point's colour, and a ring on top | 4 mm |
+| **Stimulation electrode** | a 12.6 mm stimulation electrode: a dark housing ring around a back in the point's colour | 6.3 mm |
+
+**Disc**, **EEG electrode** and **Stimulation electrode** stand on the skin in 3D: each sits upright on the
+nearest surface within 10 mm, foot on the skin, so none of it is buried in the head. That needs a head
+mesh, such as `m2m_<id>/<id>.msh`, to be open; it may be hidden. Without one, or for a point more than 10 mm
+from every surface, the electrode stays where the file put it and faces away from the middle of the net. In
+the slices every shape draws as a circle.
+
+Switching shape changes the size to the new shape's own, unless you set the radius yourself; then it stays.
+A scene remembers its shape.
 
 ### Good to know
 

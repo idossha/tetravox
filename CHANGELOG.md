@@ -8,7 +8,24 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Electrodes stand on the skin.** The **Shape** control in a points layer's editor is now a row of five
+  pictures: **Ball**, **Dot**, **Disc**, **EEG electrode** and **Stimulation electrode** (12.6 mm across, the
+  size of the real one). Click one or use the arrow keys. In 3D the disc and the two electrodes stand upright on
+  the nearest surface, foot on the skin, instead of being cut in half by it; this needs a head mesh open, which
+  may be hidden. An EEG net (a `.geo` or `.pos` view with named points) now opens as EEG electrodes, and so does
+  the ernie EEG sample. Switching shape gives the new shape its own size unless you set the radius yourself, and
+  for **Dot** the size slider is in screen pixels, which is how a dot is drawn. Scenes saved before open with the
+  shape they had; a scene using a new shape opens in an older Tetravox with balls.
+
+### Fixed
+
+- **Balls on the scalp are whole again.** A **Ball** on a surface used to show as a half-moon, sunk into the
+  skin along a straight line; it now shows the half that is outside the head.
+- **An electrode behind a see-through surface is behind it.** A disc or electrode on the far side of a
+  translucent head or brain used to keep its full colour, as if it stood in front; the surface now covers it
+  by its opacity. Balls and dots are drawn as before, readable through a see-through surface.
 
 ## [0.9.1] - 2026-12-15
 
