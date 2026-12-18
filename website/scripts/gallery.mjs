@@ -112,12 +112,24 @@ function head(path, n) {
   return buf;
 }
 
-/** Pixel size of a PNG (IHDR) or GIF (logical screen), or null for anything else. */
+/** Pixel size from a JPEG's start-of-frame segment, or null when there is none. */
+function jpegSize(b) {
+  for (let i = 2; i + 9 < b.length && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    }
+  }
+  return null;
+}
+
+/** Pixel size of a PNG (IHDR), GIF (logical screen) or JPEG, or null for anything else. */
 function imageSize(path) {
   if (!existsSync(path)) return null;
   const b = head(path, 24);
   if (b.toString('ascii', 1, 4) === 'PNG') return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
   if (b.toString('ascii', 0, 3) === 'GIF') return { w: b.readUInt16LE(6), h: b.readUInt16LE(8) };
+  if (b.readUInt16BE(0) === 0xffd8) return jpegSize(readFileSync(path));
   return null;
 }
 
