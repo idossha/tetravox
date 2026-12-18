@@ -8,7 +8,8 @@
  * with the words `testdata/dwi/manifest.json` requires. The engine spec
  * (`packages/engine/test/e2e/dwi-fixtures.spec.ts`) covers every fixture; this one covers the four
  * routes a refusal can take to the screen: the worker's size limit, Rust's header checks, the `.hdr`
- * name routing, and the browser's own gzip error.
+ * name routing, and the browser's own gzip error. Last, a series that does open: its editor's
+ * percentile presets read the diffusion-weighted volume on screen, not the b0 (§7.5).
  */
 
 /* eslint-disable no-empty-pattern */
@@ -126,5 +127,66 @@ test.describe('a diffusion file that will not open says why', () => {
       join(DWI, 'gz_two_members.nii.gz')
     );
     expect(toast).toBe('opened');
+  });
+
+  test("a weighted volume's percentile preset reads that volume, not the b0 (§7.5)", async () => {
+    const id = await page.evaluate(
+      async (p: string) => {
+        const tv = window.__tetravox!;
+        const allowed = await window.tetravox.allowPath(p);
+        const before = tv.store.getState().layers.length;
+        tv.controller!.open([
+          {
+            name: 'dwi_int16_las_7vol.nii.gz',
+            path: allowed!.path,
+            source: { kind: 'path', path: allowed!.path },
+          },
+        ]);
+        const started = Date.now();
+        while (Date.now() - started < 60_000) {
+          const layers = tv.store.getState().layers;
+          if (layers.length > before) return layers[layers.length - 1]!.id;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        throw new Error('the series did not open');
+      },
+      join(DWI, 'dwi_int16_las_7vol.nii.gz')
+    );
+    await page.evaluate(
+      (layerId) => window.__tetravox!.controller!.patchLayer(layerId, { volumeIndex: 6 }),
+      id
+    );
+    // The frame's Stats come with its texture; the store has them after that texture's first draw.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (layerId) => window.__tetravox!.store.getState().frameStats[layerId] !== undefined,
+          id
+        )
+      )
+      .toBe(true);
+    const { b0, dw } = await page.evaluate((layerId) => {
+      const s = window.__tetravox!.store.getState();
+      const layer = s.layers.find((l) => l.id === layerId)!;
+      const ds = s.datasets.find((d) => d.id === layer.datasetId)!;
+      if (ds.kind !== 'volume') throw new Error('not a volume');
+      const pick = (p: Record<string, number>): [number, number] => [p['1']!, p['99']!];
+      return {
+        b0: pick(ds.stats.percentiles as unknown as Record<string, number>),
+        dw: pick(s.frameStats[layerId]!.percentiles as unknown as Record<string, number>),
+      };
+    }, id);
+    // The generator attenuates every weighted volume to well under the b0 (manifest spot values).
+    expect(dw[1]).toBeLessThan(b0[1] * 0.8);
+
+    const menu = page.getByTestId(`volume-histogram-${id}-presets`);
+    await menu.scrollIntoViewIfNeeded();
+    await menu.selectOption('p1-p99');
+    const scale = await page.evaluate((layerId) => {
+      const l = window.__tetravox!.store.getState().layers.find((x) => x.id === layerId)!;
+      return l.kind === 'volume' && l.scale.kind === 'linear' ? l.scale : null;
+    }, id);
+    expect(scale?.lo).toBeCloseTo(dw[0], 6);
+    expect(scale?.hi).toBeCloseTo(dw[1], 6);
   });
 });

@@ -178,6 +178,18 @@ def build(out: Out) -> None:
               "vox_offset 0 in a single file: the data starts at 352, as FSL's tools read it (fslmeants: 1497.255859 "
               "at the marker); nibabel, FSLeyes and MRtrix3 read from byte 0, i.e. the header as voxels", open=True, data_offset=352)
 
+    # MRtrix3 `dwi2tensor` output: testdata/tensor_fsl.nii.gz's tensors in world axes, xx,yy,zz,xy,xz,yz.
+    # FSL's axes flip X when the determinant is positive; world axes do not, so xy and xz change sign.
+    src = nib.load(str(out.root.parent / "tensor_fsl.nii.gz"))
+    assert np.allclose(src.affine, np.eye(4)), "the sign flip below assumes the identity affine"
+    xx, xy, xz, yy, yz, zz = np.moveaxis(np.asarray(src.dataobj, dtype=np.float32), 3, 0)
+    m = np.stack([xx, yy, zz, -xy, -xz, yz], -1)
+    h, f = header(H1, m.shape, np.float32, sform=src.affine, qform=src.affine, pixdim=(1.0, 1.0, 1.0))
+    out.write("tensor_mrtrix_order.nii.gz", single_file(h, f, m, np.float32),
+              "MRtrix3 tensor order and axes: tensor_fsl.nii.gz in world axes as xx,yy,zz,xy,xz,yz", open=True,
+              probes=[(2, 2, 2), (4, 3, 2), (6, 5, 3)],
+              tensor={"order": "mrtrix", "basis": "world", "draws_as": "../tensor_fsl.nii.gz with order fsl, basis fsl"})
+
     raw = single_file(*header(H1, d.shape, np.float32, sform=las, qform=las), d, np.float32)
     out.write_bytes("gz_two_members.nii.gz", gz(raw[:3000]) + gz(raw[3000:]), "two concatenated gzip members (valid gzip)", open=True)
     out.write_bytes("gz_zero_padded.nii.gz", gz(raw) + b"\0" * 512, "gzip followed by zero padding", open=True)

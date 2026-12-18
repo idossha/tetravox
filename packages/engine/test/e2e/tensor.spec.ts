@@ -162,3 +162,65 @@ test('Ernie T1 and diffusion tensors load together and draw @angle', async ({ pa
   expect(r.colour).toBeGreaterThan(1000);
   expect(r.ops).toContain('volumeTensor');
 });
+
+test('an MRtrix3 tensor file draws as its FSL source, and read as FSL it says which order fits', async ({
+  page,
+}) => {
+  await page.goto('/test/pages/scene.html');
+  await page.waitForFunction(() => window.__tvxEngine !== undefined);
+  // testdata/dwi/manifest.json: the same tensors in world axes, ordered xx,yy,zz,xy,xz,yz.
+  const r = await page.evaluate(async (url) => {
+    const engine = window.__tvxEngine!;
+    const ds = await engine.addDataset({ kind: 'path', path: url });
+    const layer = engine.addLayer({ datasetId: ds.id, kind: 'volume' });
+    engine.setTheme({ background: [0, 0, 0, 1] });
+    engine.setLayout({ kind: '1x1', cells: ['axial'] });
+    engine.setView('axial', { camera: { center: [0, 0], mmPerPx: 0.005 } });
+    engine.setAnnotations({
+      crosshair: false,
+      orientationLabels: false,
+      cornerInfo: false,
+      colorbars: false,
+    });
+    engine.setCursor([2, 2, 2]);
+    engine.updateLayer(layer.id, {
+      scale: { kind: 'linear', lo: 0, hi: 0.004 },
+      interpolation: 'nearest',
+      colormap: 'gray',
+      tensor: { order: 'mrtrix', basis: 'world', stride: 1, minFA: 0 },
+    });
+    await engine.whenSettled();
+    engine.renderNow();
+    return { layer: layer.id, errors: [...window.__tvxErrors!] };
+  }, fixture('dwi/tensor_mrtrix_order.nii.gz'));
+  expect(r.errors).toEqual([]);
+  // The read-out names each component in MRtrix3's order: frame 3 is Dxy, not Dyy.
+  const fields = await page.evaluate(
+    () => window.__tvxEngine!.probe([2, 2, 2]).rows[0]?.fields?.map((f) => f.name) ?? []
+  );
+  expect(fields).toEqual(['Dxx', 'Dyy', 'Dzz', 'Dxy', 'Dxz', 'Dyz']);
+  // The FSL test's analytic ellipse, pixel for pixel.
+  for (const [x, y] of [
+    [384, 384],
+    [424, 384],
+    [384, 404],
+  ]) {
+    const dx = (x! + 0.5 - 384) * 0.005;
+    const dy = (y! + 0.5 - 384) * 0.005;
+    const q = (dx / 0.42) ** 2 + (dy / 0.14) ** 2;
+    const red = Math.round(255 * (0.4 + 0.6 * Math.sqrt(1 - q)));
+    await expectPixel(page, x!, y!, [red, 0, 0, 255], 2);
+  }
+
+  const wrong = await page.evaluate(async (id) => {
+    const e = window.__tvxEngine!;
+    e.updateLayer(id, { tensor: { order: 'fsl', basis: 'fsl', stride: 1, minFA: 0 } });
+    await e.whenSettled();
+    return [...window.__tvxErrors!];
+  }, r.layer);
+  expect(wrong).toHaveLength(1);
+  expect(wrong[0]).toMatch(
+    /^TENSOR: Only \d+ of \d+ tensors are positive definite as Tensor · FSL/
+  );
+  expect(wrong[0]).toContain('MRtrix3 dwi2tensor files are Tensor · MRtrix');
+});

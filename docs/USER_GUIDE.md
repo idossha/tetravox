@@ -308,8 +308,8 @@ drawn. The app has no button to create one; it arrives with the scene that holds
 
 1. Open the T1 and the tensor NIfTI (six components, such as SimNIBS `DTI_coregT1_tensor.nii.gz` or FSL
    `dtifit --save_tensor`).
-2. In the tensor layer's editor choose **Display ▸ Tensor · FSL / SimNIBS**. NIfTI symmetric-matrix files use
-   the other component-order option.
+2. In the tensor layer's editor choose **Display ▸ Tensor · FSL / SimNIBS**. MRtrix3 `dwi2tensor` files use
+   **Tensor · MRtrix**, and NIfTI symmetric-matrix files **Tensor · NIfTI symmetric matrix**.
 
 Ellipsoids appear on the slices, coloured by principal direction: red left/right, green anterior/posterior,
 blue superior/inferior. Zoom in to see their shapes; lengths show relative eigenvalues, not absolute
@@ -319,7 +319,7 @@ diffusivity.
 |---|---|
 | **Spacing** | sample every 1, 2, 4 or 8 voxels; raise it if the grid is too large to draw |
 | **Min FA** | hide less-anisotropic tensors (isotropic ones are grey; invalid ones are hidden) |
-| **Axes** | the frame the producer stored components in: FSL (default for FSL data), voxel axes or world RAS |
+| **Axes** | the frame the producer stored components in: FSL (chosen with FSL data), voxel axes or world RAS (chosen with MRtrix3 data) |
 | **Show tensor slices in 3D** | the same glyph slices in the 3D pane |
 
 **Display ▸ Scalar frames** goes back to the individual components. Tensor settings are saved with the scene.
@@ -512,6 +512,117 @@ The line under the colour bar states the scaling in words.
 - A mesh with no surface of its own, such as SimNIBS `grey_*.msh`, gets one extracted automatically.
 - Mesh tags are not always 1 to 10: SimNIBS simulation meshes add electrode and gel tags in the 101, 501,
   1101 and 2101 ranges.
+
+## Diffusion MRI
+
+This page follows diffusion data from the raw series to tensors and streamlines: what to open at each step,
+which option matches the tool that made the file, what Tetravox does when a file cannot be read, and how its
+reading was checked against FSL and MRtrix3.
+
+### Open a diffusion series
+
+Open the 4D NIfTI as it came from `dcm2niix` or a pipeline (`*_dwi.nii.gz`). It opens on its first volume,
+which is normally a b = 0 image; `,` and `.` step through the others, and the frame stepper in its editor
+shows which one is on screen. Tetravox does not read the `.bval` / `.bvec` beside it, so the stepper counts
+volumes, not b-values: the `.bval` file says which volume is which.
+
+- **The window stays put when you step**, so volumes compare: a b = 1000 image is darker than the b = 0 image
+  before it, as it should be. The histogram always shows the volume on screen, and **Presets ▸ 1–99%** fits the
+  window to it.
+- **A skull-stripped series** (zeros outside the brain) opens with **Clear background** on, so the brain
+  sits on the pane background instead of a black box.
+- **Integer series** (`int16`, `uint16`) open as scans, not as label maps, even when they hold few distinct
+  values.
+
+### Derived maps: FA, MD, the principal direction
+
+| File | Opens as |
+|---|---|
+| FA, MD, AD, RD (`dtifit` `_FA`, `_MD`; `tensor2metric -fa`, `-adc`) | a scan; FA is 0 to 1 |
+| FSL `dtifit` `_V1`, MRtrix `tensor2metric -vector` | a 3-frame volume. It does not open as an RGB direction map; use it as a vector for [sampling along streamlines]({{ site.baseurl }}/guide/tractograms.html#sample-a-scan-or-a-field-along-the-streamlines) |
+| a tensor: FSL `dtifit --save_tensor`, MRtrix `dwi2tensor`, SimNIBS `DTI_coregT1_tensor` | a 6-frame volume; draw it as ellipsoids (below) |
+| MRtrix FODs (`dwi2fod`) | a many-frame scan of spherical-harmonic coefficients; FOD glyphs are not drawn |
+
+### Tensors from FSL, MRtrix3 or SimNIBS
+
+Open the tensor file over the scan it was fitted on and choose its producer under **Display** in its editor;
+[Diffusion tensors]({{ site.baseurl }}/guide/volume-layers.html#diffusion-tensors) describes the glyphs and
+their controls.
+
+| Made by | **Display** | **Axes** |
+|---|---|---|
+| FSL `dtifit --save_tensor`, SimNIBS `DTI_coregT1_tensor.nii.gz` | **Tensor · FSL / SimNIBS** | **FSL** |
+| MRtrix3 `dwi2tensor` | **Tensor · MRtrix** | **World** (chosen with it) |
+| a NIfTI symmetric-matrix file (`intent` SYMMATRIX) | **Tensor · NIfTI symmetric matrix** | as its producer says |
+
+A wrong order is visible: tensors read in the wrong component order are not positive definite, so they are
+hidden, and Tetravox says so in a message that names the order each tool writes. The wrong **Axes** is subtler — glyphs still draw, tilted by tens of degrees
+in an oblique slice (see the table at the end of this page) — so set it from the table, not by eye.
+
+### Streamlines
+
+Tracking is done by MRtrix3 (`tckgen`), DSI Studio, DIPY or TRX tools; Tetravox opens the result. See
+[Tractograms]({{ site.baseurl }}/guide/tractograms.html).
+
+### When a file will not open
+
+Tetravox refuses a file it cannot place or read correctly, and the message says what to run. It never draws
+one at a guess.
+
+| Message starts with | Why | What to do |
+|---|---|---|
+| "… needs 3.92 GiB once decompressed … 146 of its 288 volumes would fit" | one file can be at most 2.00 GiB once decompressed | extract fewer volumes: the message gives the `fslroi` and `mrconvert` commands; for diffusion, the b = 0 volumes and one shell (`dwiextract -shells`) |
+| "two-file NIfTI (.hdr/.img)" or "ANALYZE 7.5" | the pair format is not read | `fslchfiletype NIFTI_GZ x.hdr` or `mrconvert x.hdr x.nii.gz` |
+| "… is incomplete: its gzip data ends early" or "truncated: the header describes …" | the file was cut short | download or copy it again |
+| "NIfTI datatype complex64" / "int64" | complex or 64-bit integer voxels | `fslcomplex -realabs` / `fslmaths in out -odt float` (or `mrcalc -abs`, `mrconvert -datatype float32`) |
+| "no usable voxel-to-world transform" | neither matrix in the header can place a voxel, and the voxel sizes are zero | repair the header (`fslorient`, or `mrtransform` with a known transform) |
+| "dim[1] is 0" | the header describes no voxels | the file is damaged; export it again |
+
+A `.nii.gz` made of several gzip members (`cat a.gz b.gz`, `bgzip`) opens as one file.
+
+### Checked against FSL and MRtrix3
+
+Tetravox was checked on 26 diffusion files from 21 OpenNeuro datasets: Siemens, GE, Philips and Bruker
+scanners from 3 T to 9.4 T; adults, a child, a tumour patient, spinal cord, macaque, rat and mouse; LAS,
+RAS and oblique storage; `int16`, `uint16`, `int32`, `float32` and `float64`, scaled and unscaled. Every
+file drew where nibabel places it: the marker voxel was within 0.1 mm of nibabel's position, the grey level
+within 0.63 of 255 of nibabel's values, and the default window at nibabel's 2nd and 98th percentiles.
+
+**Orientation of damaged or unusual headers**, against nibabel, FSLeyes's reader (fslpy) and MRtrix3:
+
+| Header | nibabel | FSLeyes | MRtrix3 | Tetravox |
+|---|---|---|---|---|
+| sform and qform disagree; sform code 2, qform code 1; sform only | sform | sform | sform | sform |
+| qform only, with `qfac` −1, 0 or 3 | qform | qform | qform | qform |
+| both codes 0 | voxel sizes, x flipped, centred | voxel sizes, from voxel 0 | voxel sizes, centred | voxel sizes, from voxel 0 |
+| sform all zeros (code 1) | the singular sform | refused | the singular sform | qform |
+| a NaN in the sform | not finite | not finite | qform | qform |
+| `vox_offset` 0 in a `.nii` | the header as voxels | the header as voxels | the header as voxels | data from byte 352, as FSL's command-line tools read it |
+
+**Tensor directions.** On nine files from seven datasets each series was fitted with FSL `dtifit` and with
+MRtrix3 `dwi2tensor` (b = 0 plus the shell nearest 1000). Two series were also stored the other way round
+(RAS), which flips the sign that FSL's convention depends on. The principal directions of the two tools
+agree to a median of 1.0–2.5°, and their FA to a median of 0.008–0.018. Tetravox then drew the `dtifit`
+tensors, and the angle of each glyph in the axial slice was measured against MRtrix3's direction in that
+voxel:
+
+| Dataset | Scanner, species | Storage | dtifit vs MRtrix3 | Tetravox, **Axes ▸ FSL** | Tetravox, wrong **Axes** (voxel) |
+|---|---|---|---|---|---|
+| ds000206 | Siemens Trio, human | LAS | 1.6° | 1.4° (99.6 % within 15°) | |
+| ds000206, flipped | | RAS | 1.6° | 1.5° | 39.6° |
+| ds001226 | Siemens Trio, human | LAS | 2.2° | 3.1° (90.6 %) | |
+| ds001226, flipped | | RAS | 2.2° | 3.1° | 43.1° |
+| ds003989 | Philips, macaque | LSP | 1.1° | 1.0° (100 %) | |
+| ds004305 | Bruker 9.4 T, rat | LSA (det > 0) | 1.1° | 1.5° (100 %) | 33.0° |
+| ds004910 | Philips Ingenia, human | LAS | 2.5° | 2.4° (96.5 %) | |
+| ds005664 | GE MR750, human | LAS | 1.6° | 1.8° (97.9 %) | |
+| ds006445 | Siemens Prisma, human, 6 directions | LAS | 0.0° | 1.3° (96.8 %) | |
+
+Medians, in degrees. With MRtrix3's own `dwi2tensor` files and **Tensor · MRtrix** the medians are 0.8–1.5°;
+read as **Tensor · FSL / SimNIBS** instead, those files draw almost no glyphs (0.0 % of them on all nine). A
+six-direction series is fitted exactly by both tools, which is why they agree to 0.0° there.
+
+Not yet compared: Freeview (FreeSurfer), and DIPY's tensor files.
 
 ## Tractograms
 

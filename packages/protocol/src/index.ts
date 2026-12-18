@@ -509,7 +509,7 @@ export interface TractScanChunkT {
 export interface OpArgs {
   volumeTensor: {
     handle: number;
-    order: 'fsl' | 'nifti';
+    order: 'fsl' | 'nifti' | 'mrtrix';
     basis: 'fsl' | 'voxel' | 'world';
     stride: number;
     max3d: number;
@@ -703,7 +703,16 @@ export interface OpArgs {
 }
 
 export interface OpResult {
-  volumeTensor: { dims: [number, number, number]; gpuBytes: ArrayBuffer };
+  /**
+   * `nonzero`: sampled tensors that are finite and not all zero; `drawn`: those that were positive
+   * definite and got a glyph. Far fewer drawn than nonzero means the component order is wrong.
+   */
+  volumeTensor: {
+    dims: [number, number, number];
+    gpuBytes: ArrayBuffer;
+    nonzero?: number;
+    drawn?: number;
+  };
   /** `data` = raw samples for probes; `gpuBytes` = the `gpu_payload` texture bytes. */
   loadVolume: {
     meta: VolumeMeta;

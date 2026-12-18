@@ -447,7 +447,7 @@ export interface LayerBase {
 export interface VolumeLayer extends LayerBase {
   kind: 'volume';
   volumeIndex: number;                                  // 0 unless nvols > 1. Changing it is a `volumeFrame` op
-  tensor?: { order: 'fsl' | 'nifti'; basis: 'fsl' | 'voxel' | 'world'; stride: 1 | 2 | 4 | 8; minFA: number };
+  tensor?: { order: 'fsl' | 'nifti' | 'mrtrix'; basis: 'fsl' | 'voxel' | 'world'; stride: 1 | 2 | 4 | 8; minFA: number };
   colormap: ColormapName | string;                      // string = user .json colormap id (§7.6)
   colormapNegative?: ColormapName | string;
   scale: Scale; threshold: Threshold;
@@ -1313,6 +1313,7 @@ export interface Engine {
   setCursorFromPick(viewId: ViewId, px: number, py: number): boolean;
   contourAtScreen(viewId: ViewId, px: number, py: number): LayerId | null;   // §7.4
   probe(world: vec3): ProbeResult;
+  layerStats(layerId: LayerId): Stats | undefined;   // §7.5: the shown 4D frame's Stats (2026-12-17)
 
   coordinateSpaces(): CoordSpaceOption[];                     // §3, §8's selector
   toSpace(ref: CoordSpaceRef, world: vec3): vec3 | null;      // null, never a fallback, when unresolvable
@@ -1897,13 +1898,16 @@ Rules:
 
 **Opt-in diffusion tensors (2026-09-19).** Six float32/float64 components can be interpreted through
 `tensor::tensor_payload(v: &Volume, order: TensorOrder, basis: TensorBasis, stride: usize,
-max_3d: usize) -> Result<TensorPayload>`. `TensorOrder::{Fsl,Nifti}` means respectively
-xx,xy,xz,yy,yz,zz and xx,xy,yy,xz,yz,zz. `TensorBasis::{Fsl,Voxel,World}` is independent:
+max_3d: usize) -> Result<TensorPayload>`. `TensorOrder::{Fsl,Nifti,Mrtrix}` means respectively
+xx,xy,xz,yy,yz,zz, xx,xy,yy,xz,yz,zz and MRtrix3 `dwi2tensor`'s xx,yy,zz,xy,xz,yz (2026-12-17), which
+MRtrix3 stores in world axes, so its natural basis is World. `TensorBasis::{Fsl,Voxel,World}` is independent:
 FSL uses normalised affine columns and flips their X column when the determinant is positive;
 Voxel uses those columns without the flip; World uses scanner RAS. Sheared voxel bases are rejected.
 Header scaling is applied once to all components. Finite positive-definite matrices yield ellipsoids;
 all other voxels yield no glyph. The source data, raw header and scalar frames remain unchanged.
-`TensorPayload { dims: [usize;3], data: Vec<f32> }` packs eight R32F z-slabs: six symmetric inverse
+`TensorPayload { dims: [usize;3], data: Vec<f32>, nonzero: usize, drawn: usize }` counts the sampled
+tensors that are finite and not all zero, and those that were positive definite and got a glyph
+(2026-12-17): a real fit is 98–100 % positive definite in its own order and 0–19 % in another. `data` packs eight R32F z-slabs: six symmetric inverse
 shape entries, an exact 24-bit RGB integer, and FA. Radius ratios are eigenvalues divided by their
 maximum, with a display-only 0.02 lower bound. Strides are 1/2/4/8; the regular grid samples voxel
 indices 0,stride,2×stride. Dimensions must fit max3d and a payload is limited to 128 MiB.
@@ -2787,7 +2791,7 @@ Every op runs on its dataset's worker. `handle` is that worker's single dataset 
 |---|---|---|---|
 | `loadVolume` | `{ source: LoadSource; caps; wantLinear }` | `{ meta: VolumeMeta; data; gpuBytes: ArrayBuffer; labelIds?; denseIndexOf? }` | `data` = raw samples for probes; `gpuBytes` = the `gpu_payload` texture bytes |
 | `loadMesh` | `{ source: LoadSource; format: 'auto'\|'msh'\|'gii'\|'fs'\|'stl'\|'ply'\|'obj'\|'geo'\|'vtk'\|'vtu'\|'vtp'\|'off'\|'medit' }` | `{ meta: MeshMeta; geo?: GeoPayloadT }` | no bulk arrays; Morton reorder + `TetBlocks` built here (the `PointLocator` by the first `locate`). `geo` present **only** for `'geo'` |
-| `volumeTensor` | `{ handle; order: "fsl" \| "nifti"; basis: "fsl" \| "voxel" \| "world"; stride; max3d }` | `{ dims: [number,number,number]; gpuBytes: ArrayBuffer }` | `volume_tensor`; opt-in tensor glyph texture, computed in the dataset worker |
+| `volumeTensor` | `{ handle; order: "fsl" \| "nifti" \| "mrtrix"; basis: "fsl" \| "voxel" \| "world"; stride; max3d }` | `{ dims: [number,number,number]; gpuBytes: ArrayBuffer; nonzero?; drawn? }` | `volume_tensor`; opt-in tensor glyph texture, computed in the dataset worker |
 | `volumeFrame` | `{ handle; volumeIndex; caps; wantLinear }` | `VolumeFrameT` | the **only** way to display a 4D index ≠ 0 |
 | `surface` | `{ handle; variant; maskId? }` | `SurfacePayload` | `tag_surfaces` when `hasTris`, else `extract_boundary` |
 | `boundary` | `{ handle; maskId?; variant }` | `SurfacePayload` | always `extract_boundary`; used after isolation/clip |
@@ -3314,6 +3318,10 @@ planes, not a free-standing glyph cloud. Tensor mode suppresses scalar colour ba
 scalar isosurfaces, retaining those settings for a return to scalar mode. Probe fields show all six
 physical tensor components. Layer settings serialize with the scene. Six-frame files never opt in
 implicitly, even when a SYMMATRIX header provides an order hint: a volume count is not a tensor intent.
+The engine does say when the chosen order is probably wrong (2026-12-17): if at least 16 sampled tensors
+are non-zero and fewer than half of them are positive definite, it emits a `TENSOR` error naming the
+order each producer writes (FSL `dtifit` and SimNIBS, MRtrix3 `dwi2tensor`, NIfTI SYMMATRIX). It never
+switches the order itself.
 
 **Thick slab (2026-12-12, §4.4's `slab`).** A third variant key of the slice program, `SLAB`, replaces the
 scalar decode with `SLAB_DECODE` (`shaders/chunks/slab.ts`); without it the preprocessed source is the
@@ -3759,7 +3767,10 @@ Input (Freeview-like):
   `h` hide/show every annotation, `Delete`/`Backspace` delete the selected annotation (only while one is
   selected), `Shift+Delete`/`Shift+Backspace` delete the newest mark or measurement, `Esc` cancel a measurement or a mark, `[`/`]` cycle the active layer, `v` toggle its visibility,
   `Shift+drag` its opacity, `Ctrl+↑/↓` reorder it, `,`/`.` step the active volume layer's 4D index (each step
-  is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`).
+  is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`; the
+  editor reads them through `Engine.layerStats`, mirrored into the shell store when the frame first draws,
+  2026-12-17). The window stays where it was, so volumes compare under one window; a percentile
+  preset applied afterwards uses the frame on screen.
 * Cut plane: sliders (normal preset + free normal + offset) and a draggable gizmo.
 
 ### 7.6 Colormaps and LUTs

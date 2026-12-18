@@ -66,6 +66,7 @@ import type {
   ScreenshotOptions,
   SliceMode,
   SliceView,
+  Stats,
   TemplateSpace,
   TractFieldInfo,
   TractogramDataset,
@@ -1137,6 +1138,12 @@ export class NoGlEngine implements Engine {
     if (hit === null) return false;
     this.setCursor(hit.world);
     return true;
+  }
+
+  layerStats(layerId: LayerId): Stats | undefined {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    const dataset = layer === undefined ? undefined : this.state.datasets.get(layer.datasetId);
+    return layer?.kind === 'volume' && dataset?.kind === 'volume' ? dataset.stats : undefined;
   }
 
   probe(world: vec3): ProbeResult {

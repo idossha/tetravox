@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { buildLabelAttrs, buildLabelPalette, fallbackLabelColor } from './volume';
+import { buildLabelAttrs, buildLabelPalette, fallbackLabelColor, tensorOrderHint } from './volume';
 import type { LabelEntry, Stats, vec4, VolumeDataset } from '../scene/types';
 
 /** Sparse ids, exactly as SimNIBS and FreeSurfer write them: 530 in a 4-label atlas. */
@@ -189,5 +189,27 @@ describe('R5 — hide, mute, recolour', () => {
     expect([...buildLabelAttrs(IDS, Uint32Array.from([2])).filter((_, i) => i % 4 === 0)]).toEqual([
       0, 0, 0, 0,
     ]);
+  });
+});
+
+describe('tensorOrderHint (§7.3)', () => {
+  it('names the likely order when most tensors are not positive definite', () => {
+    // An MRtrix3 fit of ds000206 read as FSL: 0 of 181,189 positive definite.
+    const hint = tensorOrderHint('fsl', 181_189, 0);
+    expect(hint).toContain(
+      'Only 0 of 181,189 tensors are positive definite as Tensor · FSL / SimNIBS'
+    );
+    expect(hint).toContain('MRtrix3 dwi2tensor files are Tensor · MRtrix');
+  });
+
+  it('stays quiet in the right order, which leaves a few noisy voxels undrawn', () => {
+    // ds004910's own fit: 98.1 % positive definite.
+    expect(tensorOrderHint('fsl', 445_888, 437_416)).toBeNull();
+    expect(tensorOrderHint('mrtrix', 100, 50)).toBeNull();
+  });
+
+  it('says nothing from too few tensors, or from an older worker without counts', () => {
+    expect(tensorOrderHint('fsl', 10, 0)).toBeNull();
+    expect(tensorOrderHint('fsl', undefined, undefined)).toBeNull();
   });
 });

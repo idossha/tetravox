@@ -37,6 +37,7 @@ import type {
   PointToolEvent,
   ProbeResult,
   ScreenshotOptions,
+  Stats,
   SurfaceLayer,
   TemplateSpace,
   TractSampleSpec,
@@ -374,6 +375,10 @@ export class ShellController {
         // app already receives for "the user is moving a camera", which is a scene change like any
         // other (directed task 13).
         if (frame.quality === 'interacting') this.markDirty();
+        // §7.5: a 4D frame's Stats arrive with its texture, after the step that asked for it, and
+        // that texture's first draw is the only event marking the moment; the histogram follows here.
+        const frameStats = this.frameStatsNow();
+        if (frameStats !== null) store.setState({ frameStats });
         // A right-drag re-windows a pane's own look in the engine (§4.5); the pane badge follows.
         const looks = JSON.stringify(engine.scene.compare?.map((p) => p.layerDisplay) ?? null);
         if (looks !== this.paneLooks) {
@@ -855,6 +860,27 @@ export class ShellController {
     // an error for a dataset that is not loading is one only this event knows about.
     if (this.inflight !== null) return;
     if (toasts.isToastWorthy(error.code)) this.toast(error.code, null, error.message);
+  }
+
+  /**
+   * `Engine.layerStats` for every volume layer past its first frame whose frame has arrived, or
+   * `null` when that is what the store already holds. Identity is enough: the engine keeps one
+   * `Stats` per frame.
+   */
+  private frameStatsNow(): Record<LayerId, Stats> | null {
+    const prev = this.store.getState().frameStats;
+    const next: Record<LayerId, Stats> = {};
+    let changed = false;
+    for (const layer of this.engine.scene.layers) {
+      if (layer.kind !== 'volume' || layer.volumeIndex <= 0) continue;
+      const ds = this.engine.scene.datasets.get(layer.datasetId);
+      const stats = this.engine.layerStats(layer.id);
+      if (stats === undefined || ds?.kind !== 'volume' || stats === ds.stats) continue;
+      next[layer.id] = stats;
+      if (prev[layer.id] !== stats) changed = true;
+    }
+    if (!changed && Object.keys(prev).length === Object.keys(next).length) return null;
+    return next;
   }
 
   private toast(code: string, name: string | null, detail: string): void {

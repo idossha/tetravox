@@ -497,9 +497,13 @@ export interface VolumeLayer extends LayerBase {
   kind: 'volume';
   /** 0 unless `nvols > 1`. Changing it is a `volumeFrame` op (§6.5.2): new texture bytes + new Stats. */
   volumeIndex: number;
-  /** §7.3: absent means scalar frames. Explicit opt-in avoids treating six-frame time series as DTI. */
+  /**
+   * §7.3: absent means scalar frames. Explicit opt-in avoids treating six-frame time series as DTI.
+   * `order` is the producer's component order: FSL `dtifit` / SimNIBS, NIfTI SYMMATRIX, or MRtrix3
+   * `dwi2tensor` (xx,yy,zz,xy,xz,yz, stored in world axes, so `basis: 'world'`).
+   */
   tensor?: {
-    order: 'fsl' | 'nifti';
+    order: 'fsl' | 'nifti' | 'mrtrix';
     basis: 'fsl' | 'voxel' | 'world';
     stride: 1 | 2 | 4 | 8;
     minFA: number;

@@ -31,7 +31,8 @@ export function TensorControls({
                   ? undefined
                   : {
                       order: order as Tensor['order'],
-                      basis: order === 'fsl' ? 'fsl' : 'voxel',
+                      // MRtrix3 stores tensors in world (scanner) axes; FSL in its scaled voxel axes.
+                      basis: order === 'fsl' ? 'fsl' : order === 'mrtrix' ? 'world' : 'voxel',
                       stride: t?.stride ?? 2,
                       minFA: t?.minFA ?? 0,
                     },
@@ -40,6 +41,7 @@ export function TensorControls({
         >
           <option value="scalar">Scalar frames</option>
           <option value="fsl">Tensor · FSL / SimNIBS</option>
+          <option value="mrtrix">Tensor · MRtrix</option>
           <option value="nifti">Tensor · NIfTI symmetric matrix</option>
         </select>
       </label>

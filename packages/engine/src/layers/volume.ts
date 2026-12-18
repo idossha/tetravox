@@ -154,10 +154,7 @@ export class VolumeLayerRuntime implements LayerRuntime {
     if (layer.tensor !== undefined) {
       const per = ds.dims[0] * ds.dims[1] * ds.dims[2];
       const at = (k * ds.dims[1] + j) * ds.dims[0] + i;
-      const names =
-        layer.tensor.order === 'fsl'
-          ? ['Dxx', 'Dxy', 'Dxz', 'Dyy', 'Dyz', 'Dzz']
-          : ['Dxx', 'Dxy', 'Dyy', 'Dxz', 'Dyz', 'Dzz'];
+      const names = TENSOR_FIELDS[layer.tensor.order];
       return {
         ...base,
         voxel: [i, j, k],
@@ -276,6 +273,8 @@ export class VolumeLayerRuntime implements LayerRuntime {
             null
           );
           this.#ctx.requestRender();
+          const hint = tensorOrderHint(t.order, frame.nonzero, frame.drawn);
+          if (hint !== null) this.#ctx.reportError?.(this.datasetId, hint);
         })
         .catch((error: unknown) => {
           // Remember failed keys: a redraw must not repeatedly queue a rejected allocation.
@@ -502,4 +501,39 @@ export function fallbackLabelColor(i: number): [number, number, number, number] 
   const k = (n: number): number => (n + h * 6) % 6;
   const f = (n: number): number => v - v * s * Math.max(0, Math.min(Math.min(k(n), 4 - k(n)), 1));
   return [f(5), f(3), f(1), 1];
+}
+
+/** The probe's component names in each producer's on-disk order (§7.3). */
+export const TENSOR_FIELDS: Record<NonNullable<VolumeLayer['tensor']>['order'], string[]> = {
+  fsl: ['Dxx', 'Dxy', 'Dxz', 'Dyy', 'Dyz', 'Dzz'],
+  nifti: ['Dxx', 'Dxy', 'Dyy', 'Dxz', 'Dyz', 'Dzz'],
+  mrtrix: ['Dxx', 'Dyy', 'Dzz', 'Dxy', 'Dxz', 'Dyz'],
+};
+
+const ORDER_NAMES: Record<NonNullable<VolumeLayer['tensor']>['order'], string> = {
+  fsl: 'Tensor · FSL / SimNIBS',
+  nifti: 'Tensor · NIfTI symmetric matrix',
+  mrtrix: 'Tensor · MRtrix',
+};
+
+/**
+ * §7.3: what to tell the user when most tensors read in `order` are not positive definite, and so
+ * draw nothing. A real tensor file is 98–100 % positive definite in its own order and 0–19 % in
+ * another (nine OpenNeuro fits, DECISIONS 2026-12-17), so half is a wide margin either way. `null`
+ * when the order looks right, or when there are too few tensors to tell.
+ */
+export function tensorOrderHint(
+  order: NonNullable<VolumeLayer['tensor']>['order'],
+  nonzero: number | undefined,
+  drawn: number | undefined
+): string | null {
+  if (nonzero === undefined || drawn === undefined || nonzero < 16 || drawn * 2 >= nonzero) {
+    return null;
+  }
+  return (
+    `Only ${drawn.toLocaleString('en-US')} of ${nonzero.toLocaleString('en-US')} tensors are ` +
+    `positive definite as ${ORDER_NAMES[order]}, so the rest draw nothing: the file is probably in ` +
+    `another component order. MRtrix3 dwi2tensor files are ${ORDER_NAMES.mrtrix}; FSL dtifit and ` +
+    `SimNIBS files are ${ORDER_NAMES.fsl}; NIfTI symmetric-matrix files are ${ORDER_NAMES.nifti}.`
+  );
 }

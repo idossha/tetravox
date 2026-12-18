@@ -6510,3 +6510,13 @@ Twenty-six OpenNeuro diffusion files opened correctly in v0.9.1, and a survey of
 **gzip as gzip readers do.** Every member is read and zero padding is ignored, as `gzip -d` and Python do. `DecompressionStream` stops after the first member, so on that one error the worker hands the undecoded file to `flate2`. Every stream error is `io`; one used to arrive as `panic`, which poisons the worker.
 
 Rejected: *a warning that still opens a >2 GiB file* (it cannot open); *nibabel's reading of `vox_offset 0`* (it draws the header); *guessing an affine when none is usable* (a picture in the wrong place is worse than none); *silently keeping only the first gzip member* (a truncated volume that looks whole).
+
+## 2026-12-17 — MRtrix3 tensors open as such, a wrong order says so, and a 4D frame's editor reads that frame (§4.4, §6.1, §7.3, §7.5)
+
+**MRtrix3's order is an option, not a conversion.** `dwi2tensor` writes xx,yy,zz,xy,xz,yz in world axes. Read as FSL, nine real fits drew 0–19 % of their tensors, so a user of MRtrix3 had to run `mrconvert` or see a nearly empty slice. `order: 'mrtrix'` reads the file as written, and the editor pairs it with the world basis. `testdata/dwi/tensor_mrtrix_order.nii.gz` is `tensor_fsl.nii.gz` in that order and those axes, and it draws texel for texel as its source.
+
+**Say when the order is probably wrong; do not switch it.** A real fit is 98–100 % positive definite in its own order and 0–19 % in another, so "fewer than half of at least 16 non-zero tensors" separates them with room either side. The engine then names the order each producer writes. Choosing an order for the user from the same count was rejected. A noisy or masked fit near the threshold would change interpretation on its own, and a six-frame time series must never become tensors because its numbers happen to look like them (§7.3).
+
+**The editor reads the frame on screen.** The histogram, the percentile presets and the threshold editor were given volume 0's `Stats` whatever frame was shown, so 1–99 % on a diffusion-weighted volume took the b0's range, well above the weighted volume's own, and drew it dim. `Engine.layerStats` returns the frame's own; the shell mirrors it into the store when the frame first draws, because its `Stats` arrive with its texture after the step that asked for it. The window is not refitted on a step. Refitting would make every volume look alike and hide the attenuation a user steps through a series to see; a preset applied afterwards fits the frame on screen.
+
+Rejected: *auto-detecting the order* (above); *refitting the window on every frame step* (volumes no longer compare); *a frame-stats field on `VolumeLayer`* (a derived value the scene would serialize and could hold stale).

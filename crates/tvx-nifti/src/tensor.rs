@@ -1,6 +1,7 @@
 //! §6.1 / §7.3: opt-in six-component diffusion tensors; raw frames are never changed.
 //! FSL: xx,xy,xz,yy,yz,zz in scaled voxel axes, with X flipped for positive determinant.
-//! NIfTI SYMMATRIX: xx,xy,yy,xz,yz,zz. Component order does not specify a coordinate basis.
+//! NIfTI SYMMATRIX: xx,xy,yy,xz,yz,zz. MRtrix3 `dwi2tensor`: xx,yy,zz,xy,xz,yz, in world (scanner)
+//! axes. Component order does not specify a coordinate basis.
 
 use crate::{Volume, VolumeData};
 use tvx_core::{Error, Result};
@@ -9,6 +10,7 @@ use tvx_core::{Error, Result};
 pub enum TensorOrder {
     Fsl,
     Nifti,
+    Mrtrix,
 }
 #[derive(Clone, Copy, Debug)]
 pub enum TensorBasis {
@@ -21,6 +23,12 @@ pub enum TensorBasis {
 pub struct TensorPayload {
     pub dims: [usize; 3],
     pub data: Vec<f32>,
+    /// Sampled tensors that are finite and not all zero.
+    pub nonzero: usize,
+    /// Of those, the positive-definite ones that got a glyph. Far fewer than `nonzero` means the
+    /// component order is wrong: in that order a real tensor file is 0–19 % positive definite, in its
+    /// own 98–100 % (nine OpenNeuro fits, DECISIONS 2026-12-17).
+    pub drawn: usize,
 }
 
 fn sample(v: &Volume, i: usize) -> f64 {
@@ -203,15 +211,23 @@ pub fn tensor_payload(
     let rotation = basis_rotation(&v.affine, basis)?;
     let per = v.dims.iter().product::<usize>();
     let mut data = vec![0.; n * 8];
+    let (mut nonzero, mut drawn) = (0, 0);
     for z in 0..dims[2] {
         for y in 0..dims[1] {
             for x in 0..dims[0] {
                 let at = (z * stride * v.dims[1] + y * stride) * v.dims[0] + x * stride;
-                let mut c = std::array::from_fn(|k| sample(v, at + k * per));
-                if matches!(order, TensorOrder::Nifti) {
-                    c.swap(2, 3);
-                }
+                let raw: [f64; 6] = std::array::from_fn(|k| sample(v, at + k * per));
+                let c = match order {
+                    TensorOrder::Fsl => raw,
+                    TensorOrder::Nifti => [raw[0], raw[1], raw[3], raw[2], raw[4], raw[5]],
+                    TensorOrder::Mrtrix => [raw[0], raw[3], raw[4], raw[1], raw[5], raw[2]],
+                };
                 let g = glyph(c, rotation);
+                if c.iter().all(|x| x.is_finite()) && c.iter().any(|x| *x != 0.) {
+                    nonzero += 1;
+                    // A glyph's inverse shape has a positive diagonal; a rejected tensor is all zero.
+                    drawn += usize::from(g[0] > 0.);
+                }
                 let i = (z * dims[1] + y) * dims[0] + x;
                 for k in 0..8 {
                     data[i + k * n] = g[k];
@@ -222,5 +238,7 @@ pub fn tensor_payload(
     Ok(TensorPayload {
         dims: [dims[0], dims[1], dims[2] * 8],
         data,
+        nonzero,
+        drawn,
     })
 }

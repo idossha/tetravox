@@ -148,3 +148,51 @@ fn nonfinite_components_never_produce_glyphs() {
     }
     assert!(payload.data.iter().all(|v| v.is_finite()));
 }
+
+/// The FSL fixture's frames rearranged into another producer's order: frame `k` of the result is
+/// FSL frame `from[k]`.
+fn reordered(v: &Volume, from: [usize; 6]) -> Volume {
+    let mut out = v.clone();
+    let per = v.dims.iter().product::<usize>();
+    if let (tvx_nifti::VolumeData::F32(src), tvx_nifti::VolumeData::F32(dst)) =
+        (&v.data, &mut out.data)
+    {
+        for (k, f) in from.iter().enumerate() {
+            dst[k * per..(k + 1) * per].copy_from_slice(&src[f * per..(f + 1) * per]);
+        }
+    } else {
+        panic!("fixture must be float32");
+    }
+    out
+}
+
+#[test]
+fn mrtrix_order_reads_the_same_tensors_as_fsl() {
+    // MRtrix3 `dwi2tensor` writes xx,yy,zz,xy,xz,yz: FSL frames 0,3,5,1,2,4.
+    let fsl = load(&repo().join("testdata/tensor_fsl.nii.gz"));
+    let mrtrix = reordered(&fsl, [0, 3, 5, 1, 2, 4]);
+    for basis in [TensorBasis::Fsl, TensorBasis::World] {
+        let want = tensor_payload(&fsl, TensorOrder::Fsl, basis, 1, 2048).unwrap();
+        let got = tensor_payload(&mrtrix, TensorOrder::Mrtrix, basis, 1, 2048).unwrap();
+        assert_eq!(got.data, want.data);
+        assert_eq!((got.nonzero, got.drawn), (want.nonzero, want.drawn));
+    }
+}
+
+#[test]
+fn the_wrong_order_draws_few_of_the_tensors_it_reads() {
+    let fsl = load(&repo().join("testdata/tensor_fsl.nii.gz"));
+    let right = tensor_payload(&fsl, TensorOrder::Fsl, TensorBasis::Fsl, 1, 2048).unwrap();
+    let n = right.data.len() / 8;
+    assert_eq!(right.drawn, (0..n).filter(|&i| right.data[i] > 0.).count());
+    assert!(right.drawn <= right.nonzero && right.drawn * 2 > right.nonzero);
+    let mrtrix = reordered(&fsl, [0, 3, 5, 1, 2, 4]);
+    let wrong = tensor_payload(&mrtrix, TensorOrder::Fsl, TensorBasis::Fsl, 1, 2048).unwrap();
+    assert_eq!(wrong.nonzero, right.nonzero);
+    assert!(
+        wrong.drawn * 2 < wrong.nonzero,
+        "{} of {}",
+        wrong.drawn,
+        wrong.nonzero
+    );
+}

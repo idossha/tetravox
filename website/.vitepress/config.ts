@@ -150,6 +150,7 @@ export default defineConfig({
             { text: 'Atlases & regions', link: '/guide/atlases-regions' },
             { text: 'Surfaces & annotations', link: '/guide/surfaces-annotations' },
             { text: 'Meshes', link: '/guide/meshes' },
+            { text: 'Diffusion MRI', link: '/guide/diffusion' },
             { text: 'Tractograms', link: '/guide/tractograms' },
             { text: 'Points & electrodes', link: '/guide/points-electrodes' },
             { text: 'Compare', link: '/guide/compare' },

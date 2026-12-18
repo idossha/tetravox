@@ -271,6 +271,8 @@ export function VolumeProperties({
 }: LayerPropertiesProps): React.JSX.Element | null {
   const controller = useController();
   const caps = useUi((s) => s.caps);
+  // §7.5: the histogram and its presets describe the 4D frame on screen, not always volume 0.
+  const frameStats = useUi((s) => s.frameStats[layer.id]);
   // §4.5: the Compare panes that show this layer in a look of their own, which this editor does not set.
   const lookPanes = useUi((s) =>
     s.layoutKind !== 'compare'
@@ -344,7 +346,7 @@ export function VolumeProperties({
               kind="volume"
               id={vl.id}
               colormap={vl.colormap}
-              stats={ds.stats}
+              stats={frameStats ?? ds.stats}
               window={scaleWindow(vl.scale)}
               threshold={vl.threshold}
               heading={null}
@@ -470,7 +472,7 @@ export function VolumeProperties({
               <ThresholdControls
                 kind="volume"
                 id={vl.id}
-                stats={ds.stats}
+                stats={frameStats ?? ds.stats}
                 window={scaleWindow(vl.scale)}
                 threshold={vl.threshold}
                 onThreshold={(next) => patch({ threshold: hideThreshold(vl, next) })}

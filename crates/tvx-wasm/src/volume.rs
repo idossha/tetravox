@@ -265,6 +265,7 @@ pub fn tensor(
     let order = match order {
         "fsl" => TensorOrder::Fsl,
         "nifti" => TensorOrder::Nifti,
+        "mrtrix" => TensorOrder::Mrtrix,
         _ => {
             return Err(tvx_core::Error::Parse(
                 "unknown tensor component order".into(),
@@ -296,6 +297,8 @@ pub fn tensor(
                 .buffer()
                 .into(),
         );
+        jsv::set(&out, "nonzero", &(payload.nonzero as f64).into());
+        jsv::set(&out, "drawn", &(payload.drawn as f64).into());
         Ok(out.into())
     })
 }

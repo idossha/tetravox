@@ -667,23 +667,31 @@ The real-data case skips explicitly when the files are absent. No real data are 
 
 ### Diffusion series and damaged headers (§3, §5, §6.1, §9.2)
 
-`python3 scripts/gen-dwi-fixtures.py` writes `testdata/dwi/` (27 files, about 0.5 MB) and its
+`python3 scripts/gen-dwi-fixtures.py` writes `testdata/dwi/` (28 files, about 0.5 MB) and its
 `manifest.json`. Each file either opens, at the affine and voxel values nibabel reads back, or is refused
 with the substrings its `error` entry lists. Four suites read the manifest, so adding a case there tests
 it everywhere:
 
-* `cargo test -p tvx-nifti --test dwi_fixtures`: the reader on every file.
+* `cargo test -p tvx-nifti --test dwi_fixtures`: the reader on every file. A case with a `tensor` entry
+  (`tensor_mrtrix_order.nii.gz`, MRtrix3's order and axes) must give the same glyph texture as
+  `testdata/tensor_fsl.nii.gz`, and too few drawn tensors in FSL's order to pass the engine's hint.
 * `packages/wasm/src/size-limit.test.ts`: the worker's header preflight, size cap and gzip error wording.
 * `packages/engine/test/e2e/dwi-fixtures.spec.ts`: each file as a `File` through Chromium's real
   `DecompressionStream`, the worker and the GPU. The pixel under the cursor is the analytic grey of
   nibabel's value at the marker voxel, in the first and last frame. A dev-server URL would not work here,
   because Vite answers `.gz` with `content-encoding: gzip`.
 * `packages/app/e2e/dwi-refusals.spec.ts`: the toast a user reads for each of the four ways a refusal
-  reaches the screen, opened by path through `tetravox://`.
+  reaches the screen, opened by path through `tetravox://`; and on a series that opens, that a percentile
+  preset on volume 6 fits volume 6, not the b0 (§7.5).
+
+`packages/engine/test/e2e/tensor.spec.ts` draws the MRtrix file with **Tensor · MRtrix** to the FSL test's
+analytic ellipse, then reads it as FSL and expects the one `TENSOR` message naming the right order.
 
 Real files: `TETRAVOX_DWI_TESTDATA=<openneuro-dwi root> cargo test --release -p tvx-nifti --test
 dwi_realdata` reads 25 OpenNeuro diffusion files against nibabel's affine and voxel values
-(`scripts/refvalues/dwi_refvalues.py`). It skips when the variable is unset.
+(`scripts/refvalues/dwi_refvalues.py`). It skips when the variable is unset. The comparison with FSL and
+MRtrix3 that `docs/USER_GUIDE.md` § Diffusion MRI reports was run once by hand, with those tools, and is not a
+suite: rerun it before changing what that section claims.
 
 The generator packs headers field by field; `Nifti1Image.to_filename` would rewrite the forms. A case
 where Tetravox deliberately differs from nibabel names its reader in the manifest (`affine_from`,
