@@ -122,14 +122,14 @@ test('a click on the volume render, MIP or Translucent, puts the cursor on the c
     const min = Number(await level.getAttribute('min'));
     const step = Number(await level.getAttribute('step'));
     await level.fill(String(min + Math.round((2000 - min) / step) * step));
-    await page.waitForFunction(
-      (lid) => {
-        const s = window.__tetravox!.store.getState().iso3dPending[lid];
-        return s === undefined || s.pending === 0;
-      },
-      id,
-      { timeout: 60_000 }
-    );
+    // The build is requested by the next draw, so `iso3dStatus` alone says "none pending" before it
+    // starts and the click would land on the surface of the level before. `whenSettled` draws first.
+    const built = await page.evaluate(async (lid) => {
+      const engine = window.__tetravox!.engine!;
+      await engine.whenSettled();
+      return engine.iso3dStatus(lid);
+    }, id);
+    expect(built).toEqual({ pending: 0, total: 1 });
     await setCursor(page, away);
     const surf = await clickWorld(page, B01[0], B01[1]);
     expectNear(surf, B01, 0.8, 'surface beside the render');
