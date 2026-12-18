@@ -184,7 +184,7 @@ test.describe('a diffusion file that will not open says why', () => {
     await menu.selectOption('p1-p99');
     const scale = await page.evaluate((layerId) => {
       const l = window.__tetravox!.store.getState().layers.find((x) => x.id === layerId)!;
-      return l.kind === 'volume' ? l.scale : null;
+      return l.kind === 'volume' && l.scale.kind === 'linear' ? l.scale : null;
     }, id);
     expect(scale?.lo).toBeCloseTo(dw[0], 6);
     expect(scale?.hi).toBeCloseTo(dw[1], 6);
