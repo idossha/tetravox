@@ -194,6 +194,11 @@ test('an MRtrix3 tensor file draws as its FSL source, and read as FSL it says wh
     return { layer: layer.id, errors: [...window.__tvxErrors!] };
   }, fixture('dwi/tensor_mrtrix_order.nii.gz'));
   expect(r.errors).toEqual([]);
+  // The read-out names each component in MRtrix3's order: frame 3 is Dxy, not Dyy.
+  const fields = await page.evaluate(
+    () => window.__tvxEngine!.probe([2, 2, 2]).rows[0]?.fields?.map((f) => f.name) ?? []
+  );
+  expect(fields).toEqual(['Dxx', 'Dyy', 'Dzz', 'Dxy', 'Dxz', 'Dyz']);
   // The FSL test's analytic ellipse, pixel for pixel.
   for (const [x, y] of [
     [384, 384],

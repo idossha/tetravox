@@ -154,10 +154,7 @@ export class VolumeLayerRuntime implements LayerRuntime {
     if (layer.tensor !== undefined) {
       const per = ds.dims[0] * ds.dims[1] * ds.dims[2];
       const at = (k * ds.dims[1] + j) * ds.dims[0] + i;
-      const names =
-        layer.tensor.order === 'fsl'
-          ? ['Dxx', 'Dxy', 'Dxz', 'Dyy', 'Dyz', 'Dzz']
-          : ['Dxx', 'Dxy', 'Dyy', 'Dxz', 'Dyz', 'Dzz'];
+      const names = TENSOR_FIELDS[layer.tensor.order];
       return {
         ...base,
         voxel: [i, j, k],
@@ -505,6 +502,13 @@ export function fallbackLabelColor(i: number): [number, number, number, number] 
   const f = (n: number): number => v - v * s * Math.max(0, Math.min(Math.min(k(n), 4 - k(n)), 1));
   return [f(5), f(3), f(1), 1];
 }
+
+/** The probe's component names in each producer's on-disk order (§7.3). */
+export const TENSOR_FIELDS: Record<NonNullable<VolumeLayer['tensor']>['order'], string[]> = {
+  fsl: ['Dxx', 'Dxy', 'Dxz', 'Dyy', 'Dyz', 'Dzz'],
+  nifti: ['Dxx', 'Dxy', 'Dyy', 'Dxz', 'Dyz', 'Dzz'],
+  mrtrix: ['Dxx', 'Dyy', 'Dzz', 'Dxy', 'Dxz', 'Dyz'],
+};
 
 const ORDER_NAMES: Record<NonNullable<VolumeLayer['tensor']>['order'], string> = {
   fsl: 'Tensor · FSL / SimNIBS',
