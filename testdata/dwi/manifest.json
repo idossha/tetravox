@@ -1,0 +1,1993 @@
+{
+ "conventions": {
+  "affine": "4x4 row-major; voxel (i,j,k,1) -> world RAS mm (ARCHITECTURE.md \u00a73)",
+  "spotValues": "physical = raw * scl_slope + scl_inter, as nibabel scales it",
+  "error": "kind = tvx_core::Error variant; contains = substrings the message must carry"
+ },
+ "cases": {
+  "bad_analyze.hdr": {
+   "why": "an ANALYZE 7.5 header",
+   "error": {
+    "kind": "Unsupported",
+    "contains": [
+     "ANALYZE",
+     "mrconvert"
+    ]
+   }
+  },
+  "bad_complex64.nii.gz": {
+   "why": "datatype complex64",
+   "error": {
+    "kind": "Unsupported",
+    "contains": [
+     "complex64",
+     "magnitude"
+    ]
+   }
+  },
+  "bad_dim0_zero.nii.gz": {
+   "why": "dim[0] = 0",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "dim[0] is 0"
+    ]
+   }
+  },
+  "bad_dim1_zero.nii.gz": {
+   "why": "dim[1] = 0",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "dim[1] is 0"
+    ]
+   }
+  },
+  "bad_empty.nii.gz": {
+   "why": "a zero-byte file",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "empty"
+    ]
+   }
+  },
+  "bad_int64.nii.gz": {
+   "why": "datatype int64",
+   "error": {
+    "kind": "Unsupported",
+    "contains": [
+     "int64",
+     "float32"
+    ]
+   }
+  },
+  "bad_no_transform.nii.gz": {
+   "why": "sform singular, no qform, pixdim 0",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "no usable voxel-to-world transform"
+    ]
+   }
+  },
+  "bad_pair.hdr": {
+   "why": "the header half of a NIfTI pair",
+   "error": {
+    "kind": "Unsupported",
+    "contains": [
+     "two-file",
+     "fslchfiletype"
+    ]
+   }
+  },
+  "bad_sizeof_hdr.nii.gz": {
+   "why": "sizeof_hdr 400 with an n+1 magic",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "damaged NIfTI-1 header",
+     "400"
+    ]
+   }
+  },
+  "bad_trailing_garbage.nii.gz": {
+   "why": "gzip followed by bytes that are not gzip",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "past the end of its gzip data"
+    ]
+   }
+  },
+  "bad_truncated.nii": {
+   "why": "voxel data shorter than the header says",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "truncated"
+    ]
+   }
+  },
+  "big_claim_3p9GiB.nii.gz": {
+   "why": "a header claiming 145x174x145x288 float32 (3.9 GiB) over a 33 KB body: the worker refuses it from the header (size limit), the Rust reader as truncated",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "truncated"
+    ]
+   },
+   "worker_error": {
+    "contains": [
+     "3.92 GiB",
+     "2.00 GiB",
+     "146 of its 288 volumes",
+     "fslroi",
+     "mrconvert"
+    ]
+   }
+  },
+  "dwi_5d_vector.nii.gz": {
+   "why": "dim[0] = 5 with nt = 1, nu = 3 (the NIfTI vector layout)",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 0.998171,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 0.50736,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 0.407501,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 0.43477,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 0.234226,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 0.193189,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "dwi_float32_ras.nii.gz": {
+   "why": "float32, RAS storage (det > 0)",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     -11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "dwi_int16_las_7vol.nii.gz": {
+   "why": "b0 + 6 directions, int16, LAS (FSL's usual)",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 7,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 2994.0,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 1522.0,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 1222.0,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 6,
+     "physical": 1780.0,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 6,
+     "physical": 892.0,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 6,
+     "physical": 755.0,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "dwi_int16_slope_inter.nii.gz": {
+   "why": "int16 with scl_slope 0.0025, scl_inter -10",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 64.862498,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 28.049999,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 20.562499,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 22.607499,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 7.565,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 4.4875,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "dwi_masked_int16.nii.gz": {
+   "why": "skull-stripped int16 DWI: 0..2000 with a zero background \u2014 must be a scalar, not a label volume",
+   "open": true,
+   "scalar": true,
+   "dims": [
+    24,
+    28,
+    20
+   ],
+   "nvols": 7,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     -23.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -27.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -19.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      12,
+      14,
+      10
+     ],
+     "volume": 0,
+     "physical": 1296.0,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      12,
+      20,
+      10
+     ],
+     "volume": 0,
+     "physical": 1360.0,
+     "world": [
+      1.0,
+      13.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      2,
+      2,
+      2
+     ],
+     "volume": 0,
+     "physical": 0.0,
+     "world": [
+      -19.0,
+      -23.0,
+      -15.0
+     ]
+    },
+    {
+     "voxel": [
+      12,
+      14,
+      10
+     ],
+     "volume": 6,
+     "physical": 433.0,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      12,
+      20,
+      10
+     ],
+     "volume": 6,
+     "physical": 500.0,
+     "world": [
+      1.0,
+      13.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      2,
+      2,
+      2
+     ],
+     "volume": 6,
+     "physical": 0.0,
+     "world": [
+      -19.0,
+      -23.0,
+      -15.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "dwi_nifti2.nii.gz": {
+   "why": "NIfTI-2",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "dwi_uint16_bigendian.nii": {
+   "why": "big-endian uint16, uncompressed",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 39926.0,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 20294.0,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 16300.0,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 17390.0,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 9369.0,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 7727.0,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "gz_two_members.nii.gz": {
+   "why": "two concatenated gzip members (valid gzip)",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "gz_zero_padded.nii.gz": {
+   "why": "gzip followed by zero padding",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "hdr_no_forms.nii.gz": {
+   "why": "both codes 0: diag(pixdim), as FSLeyes reads it (nibabel flips x)",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "diag(nibabel header.get_zooms())",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      6.0,
+      20.0,
+      14.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      12.0,
+      14.0,
+      10.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      16.0,
+      8.0,
+      6.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      6.0,
+      20.0,
+      14.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      12.0,
+      14.0,
+      10.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      16.0,
+      8.0,
+      6.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "hdr_qform_only_qfac3.nii.gz": {
+   "why": "qform only, pixdim[0] = 3 as Bruker writes it: qfac is +1",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     -11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "hdr_qform_sform_disagree.nii.gz": {
+   "why": "qform axis-aligned, sform rotated 30 deg: the sform wins",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     -11.0
+    ],
+    [
+     0.0,
+     1.732051,
+     -1.0,
+     -6.75833
+    ],
+    [
+     0.0,
+     1.0,
+     1.732051,
+     -14.294229
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      -5.0,
+      3.562177,
+      7.830127
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      1.0,
+      0.366025,
+      1.366025
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      5.0,
+      -2.830127,
+      -5.098076
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      -5.0,
+      3.562177,
+      7.830127
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      1.0,
+      0.366025,
+      1.366025
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      5.0,
+      -2.830127,
+      -5.098076
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "hdr_sform_nan.nii.gz": {
+   "why": "a NaN in the sform: the qform is used",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     -11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel header.get_qform()",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "hdr_sform_singular.nii.gz": {
+   "why": "sform_code 1 with an all-zero sform: the qform is used",
+   "open": true,
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     2.0,
+     0.0,
+     0.0,
+     -11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel header.get_qform()",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      -5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  },
+  "hdr_vox_offset_0.nii": {
+   "why": "vox_offset 0 in a single file: the data starts at 352, as FSL's tools read it (fslmeants: 1497.255859 at the marker); nibabel, FSLeyes and MRtrix3 read from byte 0, i.e. the header as voxels",
+   "open": true,
+   "data_from": "nibabel ArrayProxy at byte 352",
+   "dims": [
+    12,
+    14,
+    10
+   ],
+   "nvols": 3,
+   "affine": [
+    [
+     -2.0,
+     0.0,
+     0.0,
+     11.0
+    ],
+    [
+     0.0,
+     2.0,
+     0.0,
+     -13.0
+    ],
+    [
+     0.0,
+     0.0,
+     2.0,
+     -9.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "affine_from": "nibabel img.affine",
+   "spotValues": [
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 0,
+     "physical": 1497.255859,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 0,
+     "physical": 761.03949,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 0,
+     "physical": 611.25116,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    },
+    {
+     "voxel": [
+      3,
+      10,
+      7
+     ],
+     "volume": 2,
+     "physical": 652.15564,
+     "world": [
+      5.0,
+      7.0,
+      5.0
+     ]
+    },
+    {
+     "voxel": [
+      6,
+      7,
+      5
+     ],
+     "volume": 2,
+     "physical": 351.339142,
+     "world": [
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "voxel": [
+      8,
+      4,
+      3
+     ],
+     "volume": 2,
+     "physical": 289.78418,
+     "world": [
+      -5.0,
+      -5.0,
+      -3.0
+     ]
+    }
+   ],
+   "reader": "nibabel 5.4.2"
+  }
+ }
+}

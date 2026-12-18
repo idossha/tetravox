@@ -109,6 +109,13 @@ Rules:
   ```
   else `diag(pixdim[1..3], 1)`. **`qfac` applies to the third column only.** Every volume in the reference
   dataset has `pixdim[0] = −1`; dropping `qfac` costs 2.0 mm/voxel of affine error and an A↔P flip.
+  **A form that cannot place voxels is skipped** (2026-12-17): an sform or qform with a non-finite entry or a
+  singular 3×3 (`|det| ≤ 1e-12`) falls through to the next source, and `header_json` names it in
+  `affineSkipped` beside the one-word `affineSource`. With no usable source (`pixdim` zero or non-finite
+  too) the file is `Error::Parse("no usable voxel-to-world transform…")`, never drawn nowhere. nibabel keeps a
+  singular sform and FSLeyes refuses it; MRtrix3 falls back to the qform for a NaN, as here
+  (`testdata/dwi/hdr_sform_*`). With both codes 0 this is FSLeyes's reading; MRtrix3 centres the grid,
+  and nibabel's Analyze fallback also flips x.
 * **Matrix layout, once, for the whole contract.** A Rust `[[f64; 4]; 4]` is **row-major** (`m[row][col]`, so
   `m[i][3]` is the translation). A wire `Mat4x4` (§6.5.1) is **flat, length 16, column-major**, so
   `w[12..15]` is the translation: `w[col * 4 + row] = m[row][col]`. Every crossing of that boundary
@@ -1529,7 +1536,10 @@ Rules:
    fetches `tetravox://file/…` itself.
 4. **Gzip in the worker.** `.gz` is inflated with a streaming `DecompressionStream('gzip')` piped from the
    fetch body. The Rust readers *also* sniff `1f 8b` and inflate with `flate2`, so the crates stay usable
-   natively and in plain-browser mode.
+   natively and in plain-browser mode. Chromium's stream stops at the end of the first member and errors
+   on whatever follows; on that error alone the worker reads the file again **undecoded** and lets
+   `flate2` inflate every member (§6.1). A stream that ends early is an `io` error worded as an incomplete
+   file. Every read error is `io`, never the `panic` that poisons a worker.
 5. **Input bytes are copied into WASM once** and the input buffer is dropped before the parser returns; the
    inflate output is dropped too.
 6. **Latest-wins and cancellation.** Latest-wins is keyed on the caller-supplied opaque `key`
@@ -1805,8 +1815,16 @@ Rules:
 
 * **Formats:** NIfTI-1 (348) and NIfTI-2 (540), `.nii`/`.nii.gz` (magic sniff), little- and big-endian.
   Accepted datatypes: uint8, int8, uint16, int16, uint32, int32, float32, float64 (→ f32 at GPU time only),
-  RGB24, RGBA32. `Error::Unsupported` **by name** for complex64/128, int64, uint64. Two-file `ni1` ⇒
-  `Error::Unsupported("two-file NIfTI")`.
+  RGB24, RGBA32. `Error::Unsupported` **by name** for complex64/128, int64, uint64, each naming the
+  conversion (`fslmaths … -odt float`, `fslcomplex -realabs`, their MRtrix3 spellings). Two-file `ni1` ⇒
+  `Error::Unsupported("two-file NIfTI")`, and an ANALYZE 7.5 header (no magic) ⇒ `Unsupported("ANALYZE
+  7.5")`, both naming `fslchfiletype NIFTI_GZ` / `mrconvert`; the engine routes `.hdr`/`.img` names to
+  the volume reader so the message is this one, not "unrecognised mesh format" (`looksLikeVolume`).
+  `dim[0] = 0` or a declared spatial `dim ≤ 0` is `Error::Parse`, never an empty volume. A single-file
+  `vox_offset` below 352 (NIfTI-2: 544) reads from 352, as FSL's command-line tools do; nibabel, FSLeyes
+  and MRtrix3 read 0 from byte 0. gzip is **every member** (`cat a.gz b.gz`, bgzip) with zero padding after the last ignored, as
+  `gzip -d` does; other trailing bytes are `Error::Parse` naming them. Inflating past
+  `MAX_INFLATED` (2³¹ − 2²¹, §9.2) is `Error::Unsupported`, which does not poison the instance.
 * **One `Volume` from every reader.** `read_mgh`, `read_nrrd` and `read_metaimage` share `read_nifti`'s
   datatype decode, slope/inter rule, `is_label` test and stats (`common::finish`); each carries
   `scl_slope/inter = (1, 0)`, `cal_min/max = 0`, `intent_code = 0`, a short `descrip` (`"MGH"`, the NRRD
@@ -4236,7 +4254,17 @@ because §6.2's identity rule applies to every reference `.msh`; a file that *do
 47.2 MB here and 126.3 MB on `ernie-seeg`, and both still fit.
 
 One 512×512×416 volume costs 208 MB as R16 (416 MB as R32F) in VRAM **and the same again** on the CPU for
-probes. Files over 2 GiB get a warning at open.
+probes.
+
+**One file's decompressed bytes are at most 2³¹ − 2²¹ = 2,145,386,496 bytes** (2026-12-17,
+`packages/wasm/src/size-limit.ts`). The worker reads a file into one `ArrayBuffer` (§5), and Chromium
+allocates none larger than PartitionAlloc's direct-map ceiling: on the packaged app a 2,144,000,352-byte
+NIfTI opened and a 2,148,000,352-byte one failed with "Array buffer allocation failed" — after reading
+all of it, at about 5× its size in peak memory. So `drain` reads the NIfTI-1/-2 or MGH header from the
+first 544 decompressed bytes and refuses at once, `unsupported`, when the size it declares is over the
+limit — naming the size, the grid and dtype, how many volumes fit and the `fslroi`/`mrconvert` that
+extracts them — and refuses any stream that grows past the limit regardless. `tvx-nifti`'s inflate
+stops at the same number. Lifting it means streaming frames into wasm, not a bigger buffer (ROADMAP).
 
 ---
 

@@ -23,6 +23,20 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A file Tetravox cannot open correctly is refused, with what to do about it.** These files used to open as a
+  layer that showed nothing: a header with a zero size, and a NIfTI whose voxel-to-world matrix is empty or
+  holds NaN. The second kind now opens through its other matrix, as MRtrix3 opens it; the first is refused.
+  A NIfTI that says its data starts at byte 0 now opens as FSL reads it, not with the header drawn as voxels.
+- **A file too large to open is refused at once, with what would fit.** A diffusion series over 2 GiB once
+  decompressed used to read for a minute and then fail with "Array buffer allocation failed". Tetravox now
+  refuses it from its header straight away, says how many of its volumes fit, and gives the `fslroi` or
+  `mrconvert` command that extracts them.
+- **Clearer reasons when a file will not open.** An Analyze or NIfTI `.hdr`/`.img` pair is refused with the
+  command that converts it, not "unrecognised mesh format". A gzip file cut short says it is incomplete. A
+  NIfTI stored as complex or 64-bit integers names the conversion. The message now starts with the reason,
+  without the internal `loadVolume: parse:` in front of it.
+- **Concatenated gzip files open.** A `.nii.gz` made of several gzip members (`cat a.gz b.gz`, `bgzip`) or
+  padded with zeros used to fail with "Junk found after end of compressed data"; it now opens whole.
 - **Balls on the scalp are whole again.** A **Ball** on a surface used to show as a half-moon, sunk into the
   skin along a straight line; it now shows the half that is outside the head.
 - **An electrode behind a see-through surface is behind it.** A disc or electrode on the far side of a

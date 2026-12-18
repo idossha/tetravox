@@ -104,9 +104,21 @@ interior ones — §6.3's surface invariant at a size a human can check by hand.
 Tensor eigenvalue/shape references are read back with nibabel and NumPy in
 `scripts/refvalues/tensor_refvalues.py` → `tensors.json`.
 
+## `dwi/` — diffusion series and damaged headers
+
+`scripts/gen-dwi-fixtures.py` writes them, and its own `dwi/manifest.json` (nibabel read-back; refusal
+substrings by hand). Files that must open are `dwi_*` (int16/uint16/float32, LAS and RAS, big-endian,
+NIfTI-2, 5D vector, slope/inter, a masked int16 series that must stay a scalar), `hdr_*` (forms that
+disagree, qform only with `qfac 3`, no forms, a singular or NaN sform, `vox_offset 0`) and `gz_*` (two
+members, zero padding). Files that must be refused are `bad_*` (dims 0, truncated, empty, a damaged
+`sizeof_hdr`, int64, complex64, a `.hdr`/`.img` pair, ANALYZE, trailing garbage, no usable transform)
+and `big_claim_3p9GiB.nii.gz`, a 33 KB file whose header claims 3.9 GiB. The worker refuses it from the
+header alone, under `worker_error`. `dwi_int16_las_7vol` carries `.bval`/`.bvec` beside it.
+
 ## What is deliberately absent
 
 See the manifest's `notGenerated` section: a `>= 2**21`-node mesh (built in memory by
-`crates/tvx-geom/tests/fixtures.rs` instead — it would blow the 2 MB budget), a two-file
-`.hdr`/`.img` NIfTI and a GIfTI `ExternalFileBinary` (both rejected by name, so the tests patch
-a good file in memory rather than committing a bad one).
+`crates/tvx-geom/tests/fixtures.rs` instead — it would blow the 2 MB budget) and a GIfTI
+`ExternalFileBinary` (rejected by name, so the tests patch a good file in memory rather than
+committing a bad one). The two-file `.hdr`/`.img` NIfTI is now committed under `dwi/`, because what
+the user reads depends on the engine routing that name to the volume reader.

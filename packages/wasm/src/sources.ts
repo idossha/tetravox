@@ -14,6 +14,8 @@
 
 import type { LoadSource, Phase } from '@tetravox/protocol';
 
+import { MAX_SOURCE_BYTES, describeImageHeader, tooLargeError } from './size-limit';
+
 /** Bytes-so-far reporter; `total` is 0 when the length is unknown. */
 export type ReadProgress = (phase: Phase, done: number, total: number) => void;
 
@@ -64,27 +66,78 @@ function concat(chunks: Uint8Array[], total: number): Uint8Array {
   return out;
 }
 
+/** The NIfTI-2 header plus its extension flag: enough of the head to read any supported header. */
+const HEAD_BYTES = 544;
+
+/**
+ * The one exception `loadSource` recovers from: `DecompressionStream` stops at the end of the first
+ * gzip member, so a file of several members (or with padding after one) is read again undecoded and
+ * inflated whole in wasm.
+ */
+class TrailingGzipData extends Error {}
+
+/** A failed `read()` as the user should see it — `io`, never the `panic` that poisons a worker. */
+function readError(name: string, cause: unknown): Error {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const code = String((cause as { code?: unknown }).code ?? '');
+  // Chromium: "Junk found after end of compressed data." / "Compressed input was truncated."
+  // Node: ERR_TRAILING_JUNK_AFTER_STREAM_END / Z_BUF_ERROR.
+  if (/junk found after/i.test(message) || code === 'ERR_TRAILING_JUNK_AFTER_STREAM_END') {
+    return new TrailingGzipData(message);
+  }
+  if (/compressed input was truncated|unexpected end/i.test(message) || code === 'Z_BUF_ERROR') {
+    return ioError(
+      `${name} is incomplete: its gzip data ends early, so the file was cut short ` +
+        `(an interrupted download or copy). \`gzip -t\` reports the same; get the file again.`
+    );
+  }
+  if (code === 'io') return cause as Error;
+  return ioError(`${name}: ${message}`);
+}
+
 async function drain(
   stream: ReadableStream<Uint8Array>,
   phase: Phase,
   total: number,
-  onProgress?: ReadProgress
+  onProgress?: ReadProgress,
+  name = 'file',
+  limit = MAX_SOURCE_BYTES
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let done = 0;
   let reported = 0;
+  let checked = false;
+  const refuse = async (needed: number): Promise<never> => {
+    const head = concat(chunks, done).subarray(0, HEAD_BYTES);
+    await reader.cancel().catch(() => {});
+    throw tooLargeError(name, needed, describeImageHeader(head));
+  };
   // `Content-Length` is the length **on the wire**. A transport that sets `content-encoding: gzip`
   // (vite's static middleware does exactly that for a `.nii.gz`) hands `fetch` more decoded bytes
   // than it announced, and a progress bar that runs past 100 % is worse than one with no total at
   // all — so the moment `done` passes it, the denominator becomes "unknown".
   let bound = total;
   for (;;) {
-    const step = await reader.read();
+    let step: ReadableStreamReadResult<Uint8Array>;
+    try {
+      step = await reader.read();
+    } catch (cause) {
+      throw readError(name, cause);
+    }
     if (step.done) break;
     const chunk = step.value;
     chunks.push(chunk);
     done += chunk.byteLength;
+    // The header says how big the file will be before the bytes do: refuse at once, not after
+    // reading gigabytes into memory. Past the limit without a recognisable header, refuse anyway.
+    if (!checked && done >= HEAD_BYTES) {
+      checked = true;
+      const shape = describeImageHeader(concat(chunks, done).subarray(0, HEAD_BYTES));
+      if (shape !== null && shape.needed > limit) await refuse(shape.needed);
+      if (total > limit) await refuse(total);
+    }
+    if (done > limit) await refuse(done);
     if (done > bound) bound = 0;
     // Throttled so a 492 MB read does not post ten thousand messages; the first chunk always
     // reports, which is what makes progress visible inside §9.1 row 6's 200 ms.
@@ -93,6 +146,7 @@ async function drain(
       onProgress(phase, done, bound);
     }
   }
+  if (!checked && total > limit) await refuse(total);
   if (onProgress) onProgress(phase, done, bound);
   return concat(chunks, done);
 }
@@ -105,10 +159,13 @@ export async function readStream(
   name: string,
   body: ReadableStream<Uint8Array>,
   total: number,
-  onProgress?: ReadProgress
+  onProgress?: ReadProgress,
+  opts: { inflate?: boolean; limit?: number } = {}
 ): Promise<Uint8Array> {
-  if (!name.toLowerCase().endsWith('.gz')) {
-    return drain(body, 'read', total, onProgress);
+  const label = baseName(name);
+  const limit = opts.limit ?? MAX_SOURCE_BYTES;
+  if (!name.toLowerCase().endsWith('.gz') || opts.inflate === false) {
+    return drain(body, 'read', total, onProgress, label, limit);
   }
   const reader = body.getReader();
   const first = await reader.read();
@@ -128,7 +185,7 @@ export async function readStream(
     },
   });
   const gzipped = head.byteLength >= 2 && head[0] === 0x1f && head[1] === 0x8b;
-  if (!gzipped) return drain(rest, 'read', total, onProgress);
+  if (!gzipped) return drain(rest, 'read', total, onProgress, label, limit);
   // The DOM lib types `DecompressionStream.writable` as `WritableStream<BufferSource>`, which is
   // wider than the `Uint8Array` this pipe carries, so `pipeThrough` will not unify them. The cast
   // narrows the declaration, not the data — every chunk written really is a `Uint8Array`.
@@ -136,7 +193,12 @@ export async function readStream(
     Uint8Array,
     Uint8Array
   >;
-  return drain(rest.pipeThrough(gunzip), 'inflate', 0, onProgress);
+  return drain(rest.pipeThrough(gunzip), 'inflate', 0, onProgress, label, limit);
+}
+
+/** The last path segment, for messages: a `bytes` source's name may still carry a directory. */
+function baseName(name: string): string {
+  return name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
 }
 
 /** A source as a fresh stream, inflated when it is gzip. `length` is null when it cannot be known. */
@@ -196,7 +258,13 @@ export async function openStream(
   return { stream: rest.pipeThrough(gunzip), length: null };
 }
 
-async function fetchBytes(url: string, onProgress?: ReadProgress): Promise<Uint8Array> {
+type ReadOpts = { inflate?: boolean };
+
+async function fetchBytes(
+  url: string,
+  onProgress?: ReadProgress,
+  opts: ReadOpts = {}
+): Promise<Uint8Array> {
   let response: Response;
   try {
     response = await fetch(url);
@@ -210,7 +278,7 @@ async function fetchBytes(url: string, onProgress?: ReadProgress): Promise<Uint8
     const buffer = await response.arrayBuffer();
     return new Uint8Array(buffer);
   }
-  return readStream(urlName(url), body, Number.isFinite(length) ? length : 0, onProgress);
+  return readStream(urlName(url), body, Number.isFinite(length) ? length : 0, onProgress, opts);
 }
 
 function urlName(url: string): string {
@@ -228,8 +296,12 @@ export function ioError(message: string): Error & { code: 'io' } {
   return Object.assign(new Error(message), { code: 'io' as const });
 }
 
-async function fileBytes(file: File, onProgress?: ReadProgress): Promise<Uint8Array> {
-  return readStream(file.name, file.stream(), file.size, onProgress);
+async function fileBytes(
+  file: File,
+  onProgress?: ReadProgress,
+  opts: ReadOpts = {}
+): Promise<Uint8Array> {
+  return readStream(file.name, file.stream(), file.size, onProgress, opts);
 }
 
 /**
@@ -272,16 +344,26 @@ export async function loadSource(
   onProgress?: ReadProgress
 ): Promise<LoadedBytes> {
   const name = sourceName(source);
-  let bytes: Uint8Array;
-  if (source.kind === 'url') bytes = await fetchBytes(source.url, onProgress);
-  else if (source.kind === 'file') bytes = await fileBytes(source.file, onProgress);
-  else
-    bytes = await readStream(
+  const read = (opts: ReadOpts): Promise<Uint8Array> => {
+    if (source.kind === 'url') return fetchBytes(source.url, onProgress, opts);
+    if (source.kind === 'file') return fileBytes(source.file, onProgress, opts);
+    return readStream(
       source.name,
       blobStream(source.bytes),
       source.bytes.byteLength,
-      onProgress
+      onProgress,
+      opts
     );
+  };
+  let bytes: Uint8Array;
+  try {
+    bytes = await read({});
+  } catch (cause) {
+    if (!(cause instanceof TrailingGzipData)) throw cause;
+    // Several gzip members, or padding after one: wasm inflates every member and ignores trailing
+    // zeros, so hand it the file undecoded.
+    bytes = await read({ inflate: false });
+  }
 
   const out: LoadedBytes = { name, bytes };
   const lut = await sidecar(source, 'lut');

@@ -44,6 +44,7 @@ python3 scripts/refvalues/label_ids_refvalues.py > scripts/refvalues/label_ids_r
 ~/Applications/SimNIBS-4.6/bin/simnibs_python scripts/refvalues/seat_refvalues.py > scripts/refvalues/seat_refvalues.json
 python3 scripts/refvalues/mgz_refvalues.py > scripts/refvalues/mgz_refvalues.json   # TETRAVOX_MGZ; see its docstring
 python3 scripts/refvalues/tract_refvalues.py <Dataset 000> > scripts/refvalues/tract_refvalues.json   # TETRAVOX_TRACT_TESTDATA
+python3 -P -E scripts/refvalues/dwi_refvalues.py <openneuro-dwi root> > scripts/refvalues/dwi_refvalues.json   # TETRAVOX_DWI_TESTDATA
 ```
 
 The files that matter and why:
