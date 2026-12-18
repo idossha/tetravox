@@ -45,6 +45,7 @@ import type {
   Res,
   ToWorker,
   TractScanChunkT,
+  VolumeFrameT,
   VolumeMeta,
 } from '@tetravox/protocol';
 import { OP_TO_EXPORT, isCancel } from '@tetravox/protocol';
@@ -53,6 +54,8 @@ import init, { CutOut } from '../pkg/tvx_wasm.js';
 import * as tvx from '../pkg/tvx_wasm.js';
 import type { Pool } from './dispatch';
 import { collectTransfers, grownPool, makePool, requiredFrom, toWorkerError } from './dispatch';
+import { asSeries, singleFrame } from './framed';
+import type { FramedBytes } from './framed';
 import { ioError, loadSource, openStream, sourceName } from './sources';
 
 export { collectTransfers, makePool, requiredFrom, toWorkerError } from './dispatch';
@@ -63,6 +66,37 @@ export type IncomingMessage = MessageEvent<ToWorker>;
 type AnyExport = (...args: unknown[]) => unknown;
 
 const exportsByName = tvx as unknown as Record<string, AnyExport>;
+
+// ---------------------------------------------------------------------------------------------
+// Series read one volume at a time (§9.2)
+// ---------------------------------------------------------------------------------------------
+
+/** Handle → the series' frames and which of them wasm holds. */
+const framedVolumes = new Map<number, { f: FramedBytes; resident: number }>();
+
+/**
+ * The volume index to hand wasm for `index` of `handle`: unchanged for an ordinary volume; for a
+ * series held frame by frame, 0, after `volume_load_frame` has put frame `index` there.
+ */
+function residentIndex(handle: number, index: number): number {
+  const fr = framedVolumes.get(handle);
+  if (fr === undefined) return index;
+  if (fr.resident !== index) loadFrame(handle, fr, index);
+  return 0;
+}
+
+/** Swap frame `index` in; returns its raw samples for the UI thread. */
+function loadFrame(
+  handle: number,
+  fr: { f: FramedBytes; resident: number },
+  index: number
+): ArrayBuffer {
+  const out = exportsByName['volume_load_frame']!(handle, singleFrame(fr.f, index)) as {
+    data: ArrayBuffer;
+  };
+  fr.resident = index;
+  return out.data;
+}
 
 function wasmExport(op: OpName): AnyExport {
   const name = OP_TO_EXPORT[op];
@@ -343,10 +377,11 @@ async function runOp<K extends OpName>(
           { code: 'unsupported' as const }
         );
       }
-      const loaded = await loadSource(a.source, read);
+      const loaded = await loadSource(a.source, read, { framed: true });
       const [floatLinear, norm16, max3d] = capsOf(a.caps);
+      const f = loaded.framed;
       const result = call(
-        loaded.bytes,
+        f === undefined ? loaded.bytes : singleFrame(f, 0),
         loaded.lut,
         floatLinear,
         norm16,
@@ -354,7 +389,12 @@ async function runOp<K extends OpName>(
         a.wantLinear,
         onProgress
       ) as OpResult['loadVolume'];
-      (result.meta as VolumeMeta).name = loaded.name;
+      const meta = result.meta as VolumeMeta;
+      meta.name = loaded.name;
+      if (f !== undefined) {
+        asSeries(meta, f);
+        framedVolumes.set(meta.handle, { f, resident: 0 });
+      }
       return result as OpResult[K];
     }
     case 'loadMesh': {
@@ -431,7 +471,8 @@ async function runOp<K extends OpName>(
     }
     case 'volumeSample': {
       const a = args as OpArgs['volumeSample'];
-      return call(a.handle, a.points, a.tangents, a.volumeIndex, a.op, a.basis) as OpResult[K];
+      const index = residentIndex(a.handle, a.volumeIndex);
+      return call(a.handle, a.points, a.tangents, index, a.op, a.basis) as OpResult[K];
     }
     case 'meshSample': {
       const a = args as OpArgs['meshSample'];
@@ -466,11 +507,28 @@ async function runOp<K extends OpName>(
     }
     case 'volumeTensor': {
       const a = args as OpArgs['volumeTensor'];
+      if (framedVolumes.has(a.handle)) {
+        throw Object.assign(
+          new Error(
+            'tensor glyphs need all six components at once, and this file is read one volume ' +
+              'at a time because it is larger than 2 GiB'
+          ),
+          { code: 'unsupported' as const }
+        );
+      }
       return call(a.handle, a.order, a.basis, a.stride, a.max3d) as OpResult[K];
     }
     case 'volumeFrame': {
       const a = args as OpArgs['volumeFrame'];
       const [floatLinear, norm16, max3d] = capsOf(a.caps);
+      const fr = framedVolumes.get(a.handle);
+      if (fr !== undefined) {
+        // The UI thread needs the frame's samples for its probes, so the frame is read even if
+        // an earlier op left it resident: those samples went to the UI with that op's result.
+        const data = loadFrame(a.handle, fr, a.volumeIndex);
+        const frame = call(a.handle, 0, floatLinear, norm16, max3d, a.wantLinear) as VolumeFrameT;
+        return { ...frame, volumeIndex: a.volumeIndex, data } as OpResult[K];
+      }
       return call(a.handle, a.volumeIndex, floatLinear, norm16, max3d, a.wantLinear) as OpResult[K];
     }
     case 'surface': {
@@ -527,7 +585,7 @@ async function runOp<K extends OpName>(
       const a = args as OpArgs['marchingCubes'];
       return call(
         a.handle,
-        a.volumeIndex,
+        residentIndex(a.handle, a.volumeIndex),
         a.iso,
         a.smooth,
         onProgress,
@@ -536,7 +594,8 @@ async function runOp<K extends OpName>(
     }
     case 'marchingCubesLabel': {
       const a = args as OpArgs['marchingCubesLabel'];
-      return call(a.handle, a.volumeIndex, a.label, a.smooth, onProgress) as OpResult[K];
+      const index = residentIndex(a.handle, a.volumeIndex);
+      return call(a.handle, index, a.label, a.smooth, onProgress) as OpResult[K];
     }
     case 'marchingTets': {
       const a = args as OpArgs['marchingTets'];
@@ -569,7 +628,7 @@ async function runOp<K extends OpName>(
     }
     case 'labelCentroids': {
       const a = args as OpArgs['labelCentroids'];
-      return call(a.handle, a.volumeIndex) as OpResult[K];
+      return call(a.handle, residentIndex(a.handle, a.volumeIndex)) as OpResult[K];
     }
     case 'meshCentroids': {
       const a = args as OpArgs['meshCentroids'];
@@ -599,6 +658,7 @@ async function runOp<K extends OpName>(
         if (session.handle === a.handle) closeScan(scan);
       }
       call(a.handle);
+      framedVolumes.delete(a.handle);
       return {} as OpResult[K];
     }
     case 'freeMask': {

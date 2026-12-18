@@ -14,6 +14,8 @@
 
 import type { LoadSource, Phase } from '@tetravox/protocol';
 
+import { FrameCollector, framedCap } from './framed';
+import type { FramedBytes } from './framed';
 import { MAX_SOURCE_BYTES, describeImageHeader, tooLargeError } from './size-limit';
 
 /** Bytes-so-far reporter; `total` is 0 when the length is unknown. */
@@ -22,7 +24,9 @@ export type ReadProgress = (phase: Phase, done: number, total: number) => void;
 /** One dataset's bytes plus whatever role-keyed sidecars came with it (§6.5.1). */
 export interface LoadedBytes {
   name: string;
+  /** Empty when the file was read frame by frame: then `framed` holds it (§9.2). */
   bytes: Uint8Array;
+  framed?: FramedBytes;
   lut?: Uint8Array;
   opt?: Uint8Array;
 }
@@ -101,17 +105,19 @@ async function drain(
   total: number,
   onProgress?: ReadProgress,
   name = 'file',
-  limit = MAX_SOURCE_BYTES
-): Promise<Uint8Array> {
+  limit = MAX_SOURCE_BYTES,
+  framed = false
+): Promise<Uint8Array | FramedBytes> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
+  let collector: FrameCollector | null = null;
   let done = 0;
   let reported = 0;
   let checked = false;
-  const refuse = async (needed: number): Promise<never> => {
+  const refuse = async (needed: number, cap?: number): Promise<never> => {
     const head = concat(chunks, done).subarray(0, HEAD_BYTES);
     await reader.cancel().catch(() => {});
-    throw tooLargeError(name, needed, describeImageHeader(head));
+    throw tooLargeError(name, needed, describeImageHeader(head), cap);
   };
   // `Content-Length` is the length **on the wire**. A transport that sets `content-encoding: gzip`
   // (vite's static middleware does exactly that for a `.nii.gz`) hands `fetch` more decoded bytes
@@ -123,21 +129,34 @@ async function drain(
     try {
       step = await reader.read();
     } catch (cause) {
-      throw readError(name, cause);
+      const error = readError(name, cause);
+      if (collector === null || !(error instanceof TrailingGzipData)) throw error;
+      // Chromium stops at the end of the first gzip member. With every frame read, what follows
+      // is padding or more members past the voxels; without, the voxels are in members it skips.
+      if (!collector.complete) throw severalMembers(name);
+      break;
     }
     if (step.done) break;
     const chunk = step.value;
-    chunks.push(chunk);
     done += chunk.byteLength;
+    if (collector !== null) collect(collector, chunk, name);
+    else chunks.push(chunk);
     // The header says how big the file will be before the bytes do: refuse at once, not after
     // reading gigabytes into memory. Past the limit without a recognisable header, refuse anyway.
+    // A 4D NIfTI or MGH whose frames each fit is read frame by frame instead (§9.2).
     if (!checked && done >= HEAD_BYTES) {
       checked = true;
       const shape = describeImageHeader(concat(chunks, done).subarray(0, HEAD_BYTES));
-      if (shape !== null && shape.needed > limit) await refuse(shape.needed);
-      if (total > limit) await refuse(total);
+      if (shape !== null && shape.needed > limit) {
+        const cap = framed ? framedCap(shape, limit) : null;
+        if (cap === null || shape.needed > cap) await refuse(shape.needed, cap ?? undefined);
+        collector = new FrameCollector(shape);
+        collect(collector, concat(chunks, done), name);
+        chunks.length = 0;
+      }
+      if (collector === null && total > limit) await refuse(total);
     }
-    if (done > limit) await refuse(done);
+    if (collector === null && done > limit) await refuse(done);
     if (done > bound) bound = 0;
     // Throttled so a 492 MB read does not post ten thousand messages; the first chunk always
     // reports, which is what makes progress visible inside §9.1 row 6's 200 ms.
@@ -148,7 +167,36 @@ async function drain(
   }
   if (!checked && total > limit) await refuse(total);
   if (onProgress) onProgress(phase, done, bound);
-  return concat(chunks, done);
+  return collector !== null ? collector.finish() : concat(chunks, done);
+}
+
+/** A frame that cannot be allocated is the computer's memory, said as such (§9.2). */
+function collect(collector: FrameCollector, chunk: Uint8Array, name: string): void {
+  try {
+    collector.push(chunk);
+  } catch (cause) {
+    if (!(cause instanceof RangeError)) throw cause;
+    const gib = (collector.shape.needed / 2 ** 30).toFixed(2);
+    throw Object.assign(
+      new Error(
+        `${name} needs ${gib} GiB of memory to open one volume at a time, and this computer ` +
+          `could not give it after ${(collector.length / 2 ** 30).toFixed(2)} GiB; close other ` +
+          'datasets or extract fewer volumes first (`fslroi`, `mrconvert -coord 3`)'
+      ),
+      { code: 'unsupported' as const }
+    );
+  }
+}
+
+function severalMembers(name: string): Error & { code: 'unsupported' } {
+  return Object.assign(
+    new Error(
+      `${name} is made of several gzip members, which Tetravox can only read from a file under ` +
+        `2 GiB once decompressed; recompress it as one, e.g. \`gunzip -c ${name} | gzip > ` +
+        'one.nii.gz`'
+    ),
+    { code: 'unsupported' as const }
+  );
 }
 
 /**
@@ -160,12 +208,13 @@ export async function readStream(
   body: ReadableStream<Uint8Array>,
   total: number,
   onProgress?: ReadProgress,
-  opts: { inflate?: boolean; limit?: number } = {}
-): Promise<Uint8Array> {
+  opts: ReadOpts = {}
+): Promise<Uint8Array | FramedBytes> {
   const label = baseName(name);
   const limit = opts.limit ?? MAX_SOURCE_BYTES;
+  const framed = opts.framed === true;
   if (!name.toLowerCase().endsWith('.gz') || opts.inflate === false) {
-    return drain(body, 'read', total, onProgress, label, limit);
+    return drain(body, 'read', total, onProgress, label, limit, framed);
   }
   const reader = body.getReader();
   const first = await reader.read();
@@ -185,7 +234,7 @@ export async function readStream(
     },
   });
   const gzipped = head.byteLength >= 2 && head[0] === 0x1f && head[1] === 0x8b;
-  if (!gzipped) return drain(rest, 'read', total, onProgress, label, limit);
+  if (!gzipped) return drain(rest, 'read', total, onProgress, label, limit, framed);
   // The DOM lib types `DecompressionStream.writable` as `WritableStream<BufferSource>`, which is
   // wider than the `Uint8Array` this pipe carries, so `pipeThrough` will not unify them. The cast
   // narrows the declaration, not the data — every chunk written really is a `Uint8Array`.
@@ -193,7 +242,7 @@ export async function readStream(
     Uint8Array,
     Uint8Array
   >;
-  return drain(rest.pipeThrough(gunzip), 'inflate', 0, onProgress, label, limit);
+  return drain(rest.pipeThrough(gunzip), 'inflate', 0, onProgress, label, limit, framed);
 }
 
 /** The last path segment, for messages: a `bytes` source's name may still carry a directory. */
@@ -258,13 +307,14 @@ export async function openStream(
   return { stream: rest.pipeThrough(gunzip), length: null };
 }
 
-type ReadOpts = { inflate?: boolean };
+/** `framed`: a series over `limit` may come back frame by frame (§9.2); only volumes ask. */
+type ReadOpts = { inflate?: boolean; limit?: number; framed?: boolean };
 
 async function fetchBytes(
   url: string,
   onProgress?: ReadProgress,
   opts: ReadOpts = {}
-): Promise<Uint8Array> {
+): Promise<Uint8Array | FramedBytes> {
   let response: Response;
   try {
     response = await fetch(url);
@@ -300,7 +350,7 @@ async function fileBytes(
   file: File,
   onProgress?: ReadProgress,
   opts: ReadOpts = {}
-): Promise<Uint8Array> {
+): Promise<Uint8Array | FramedBytes> {
   return readStream(file.name, file.stream(), file.size, onProgress, opts);
 }
 
@@ -322,11 +372,11 @@ async function sidecar(source: LoadSource, role: 'lut' | 'opt'): Promise<Uint8Ar
   try {
     if (source.kind === 'url') {
       const url = (cars as { lut?: string; opt?: string })[role];
-      return url === undefined ? undefined : await fetchBytes(url);
+      return url === undefined ? undefined : whole(await fetchBytes(url));
     }
     if (source.kind === 'file') {
       const f = (cars as { lut?: File; opt?: File })[role];
-      return f === undefined ? undefined : await fileBytes(f);
+      return f === undefined ? undefined : whole(await fileBytes(f));
     }
     const b = (cars as { lut?: ArrayBuffer; opt?: ArrayBuffer })[role];
     return b === undefined ? undefined : new Uint8Array(b);
@@ -341,36 +391,47 @@ async function sidecar(source: LoadSource, role: 'lut' | 'opt'): Promise<Uint8Ar
  */
 export async function loadSource(
   source: LoadSource,
-  onProgress?: ReadProgress
+  onProgress?: ReadProgress,
+  opts: { framed?: boolean } = {}
 ): Promise<LoadedBytes> {
   const name = sourceName(source);
-  const read = (opts: ReadOpts): Promise<Uint8Array> => {
-    if (source.kind === 'url') return fetchBytes(source.url, onProgress, opts);
-    if (source.kind === 'file') return fileBytes(source.file, onProgress, opts);
+  const read = (more: ReadOpts): Promise<Uint8Array | FramedBytes> => {
+    const opts2: ReadOpts = { ...more, framed: opts.framed === true };
+    if (source.kind === 'url') return fetchBytes(source.url, onProgress, opts2);
+    if (source.kind === 'file') return fileBytes(source.file, onProgress, opts2);
     return readStream(
       source.name,
       blobStream(source.bytes),
       source.bytes.byteLength,
       onProgress,
-      opts
+      opts2
     );
   };
-  let bytes: Uint8Array;
+  let got: Uint8Array | FramedBytes;
   try {
-    bytes = await read({});
+    got = await read({});
   } catch (cause) {
     if (!(cause instanceof TrailingGzipData)) throw cause;
     // Several gzip members, or padding after one: wasm inflates every member and ignores trailing
     // zeros, so hand it the file undecoded.
-    bytes = await read({ inflate: false });
+    got = await read({ inflate: false });
   }
 
-  const out: LoadedBytes = { name, bytes };
+  const out: LoadedBytes =
+    got instanceof Uint8Array
+      ? { name, bytes: got }
+      : { name, bytes: new Uint8Array(0), framed: got };
   const lut = await sidecar(source, 'lut');
   if (lut !== undefined) out.lut = lut;
   const opt = await sidecar(source, 'opt');
   if (opt !== undefined) out.opt = opt;
   return out;
+}
+
+/** A read that never asked for frames. */
+function whole(got: Uint8Array | FramedBytes): Uint8Array {
+  if (got instanceof Uint8Array) return got;
+  throw new Error('a sidecar came back frame by frame');
 }
 
 /** An already-resident `ArrayBuffer` as a one-chunk stream, so every branch shares one reader. */

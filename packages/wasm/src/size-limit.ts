@@ -125,15 +125,24 @@ function nifti(
 const gib = (bytes: number): string => (bytes / 2 ** 30).toFixed(2);
 
 /** The refusal a user reads: how big, the limit, and — for a series — how many volumes would fit. */
-export function tooLargeMessage(name: string, needed: number, shape: ImageShape | null): string {
-  const limit = `Tetravox can hold at most ${gib(MAX_SOURCE_BYTES)} GiB of one file`;
+export function tooLargeMessage(
+  name: string,
+  needed: number,
+  shape: ImageShape | null,
+  cap = MAX_SOURCE_BYTES
+): string {
+  // `cap` is larger only for a series read one volume at a time (§9.2, `framed.ts`).
+  const limit =
+    cap === MAX_SOURCE_BYTES
+      ? `Tetravox can hold at most ${gib(MAX_SOURCE_BYTES)} GiB of one file`
+      : `Tetravox reads a series of at most ${gib(cap)} GiB, one volume at a time`;
   if (shape === null) {
     return `${name} is larger than ${gib(MAX_SOURCE_BYTES)} GiB once decompressed; ${limit}.`;
   }
   const grid = shape.dims.join('×') + (shape.nvols > 1 ? `×${shape.nvols}` : '');
   const head = `${name} needs ${gib(needed)} GiB once decompressed (${grid} ${shape.dtype}); ${limit}.`;
   const perVolume = shape.dims[0] * shape.dims[1] * shape.dims[2] * shape.bytesPerVoxel;
-  const fit = Math.floor((MAX_SOURCE_BYTES - shape.dataOffset) / perVolume);
+  const fit = Math.floor((cap - shape.dataOffset) / perVolume);
   if (shape.nvols > 1 && fit >= 1) {
     const fsl = shape.format === 'MGH' ? '' : `\`fslroi ${name} part.nii.gz 0 ${fit}\` or `;
     const out = shape.format === 'MGH' ? 'part.mgz' : 'part.nii.gz';
@@ -150,9 +159,10 @@ export function tooLargeMessage(name: string, needed: number, shape: ImageShape 
 export function tooLargeError(
   name: string,
   needed: number,
-  shape: ImageShape | null
+  shape: ImageShape | null,
+  cap?: number
 ): Error & { code: 'unsupported' } {
-  return Object.assign(new Error(tooLargeMessage(name, needed, shape)), {
+  return Object.assign(new Error(tooLargeMessage(name, needed, shape, cap)), {
     code: 'unsupported' as const,
   });
 }

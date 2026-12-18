@@ -15,6 +15,9 @@ python3 scripts/refvalues/voxelbox_refvalues.py                                 
 `argv[1]` (the paths are in its `FILES`), and `crates/tvx-nifti/tests/dwi_realdata.rs` reads the same files from
 `$TETRAVOX_DWI_TESTDATA`. Run it with `python3 -P -E`, because it opens downloaded files. Run the test with
 `--release`; a debug build inflates the larger series (up to 355 M voxels) far more slowly.
+`dwi_large_refvalues.py` takes the same root: it first writes one ds007398 series as float64 (3.21 GiB, over
+§9.2's 2 GiB) under `large/`, then reads it back. `$TETRAVOX_DWI_LARGE` names that file for
+`packages/engine/test/e2e/dwi-large-realdata.spec.ts`.
 
 Both take an optional testdata root as `argv[1]`, defaulting to `$TETRAVOX_TESTDATA` and then to
 `/Users/idohaber/datasets/000/derivatives/SimNIBS/sub-ernie`.

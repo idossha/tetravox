@@ -404,6 +404,15 @@ export class GpuStore {
     return v;
   }
 
+  /** Drop one frame's texture: a framed series (§9.2) keeps only the frames it holds samples for. */
+  dropVolumeFrame(key: string): void {
+    const v = this.#volumes.get(key);
+    if (v === undefined) return;
+    this.#gl.deleteTexture(v.texture);
+    if (v.palette !== null) this.#gl.deleteTexture(v.palette);
+    this.#volumes.delete(key);
+  }
+
   /** Drop every frame of one dataset. */
   dropVolume(datasetId: DatasetId): void {
     for (const [k, v] of [...this.#volumes]) {

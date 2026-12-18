@@ -34,7 +34,9 @@ const words = (name: string): string[] =>
   CASES[name]!.worker_error?.contains ?? CASES[name]!.error!.contains;
 
 const ROUTES: [file: string, title: string, needles: string[]][] = [
-  ['big_claim_3p9GiB.nii.gz', 'Unsupported file', words('big_claim_3p9GiB.nii.gz')],
+  ['big_claim_16p4GiB.nii.gz', 'Unsupported file', words('big_claim_16p4GiB.nii.gz')],
+  // Over 2 GiB is read one volume at a time (§9.2): this one gets past the size gate, then is short.
+  ['big_claim_3p9GiB.nii.gz', 'Could not parse the file', words('big_claim_3p9GiB.nii.gz')],
   ['bad_dim1_zero.nii.gz', 'Could not parse the file', words('bad_dim1_zero.nii.gz')],
   ['bad_pair.hdr', 'Unsupported file', words('bad_pair.hdr')],
   ['bad_trailing_garbage.nii.gz', 'Could not parse the file', words('bad_trailing_garbage.nii.gz')],
@@ -46,7 +48,8 @@ async function openByPath(page: Page, path: string): Promise<{ title: string; de
     if (tv?.controller == null) throw new Error('no shell');
     const allowed = await window.tetravox.allowPath(p);
     if (allowed === null) throw new Error(`main refused ${p}`);
-    const before = tv.store.getState().toasts.length;
+    // The list keeps the newest four (`MAX_TOASTS`), so a new toast is a new id, not a longer list.
+    const seen = Math.max(0, ...tv.store.getState().toasts.map((t) => t.id));
     tv.controller.open([
       {
         name: allowed.path.split('/').pop() ?? allowed.path,
@@ -56,11 +59,8 @@ async function openByPath(page: Page, path: string): Promise<{ title: string; de
     ]);
     const started = Date.now();
     while (Date.now() - started < 60_000) {
-      const toasts = tv.store.getState().toasts;
-      if (toasts.length > before) {
-        const t = toasts[toasts.length - 1]!;
-        return { title: t.title, detail: t.detail };
-      }
+      const t = tv.store.getState().toasts.at(-1);
+      if (t !== undefined && t.id > seen) return { title: t.title, detail: t.detail };
       await new Promise((r) => setTimeout(r, 20));
     }
     return { title: 'no toast', detail: '' };

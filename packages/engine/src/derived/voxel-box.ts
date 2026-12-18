@@ -33,6 +33,7 @@
 import { transformPoint } from '../view/m4';
 import { worldToVoxel } from '../view/geometry';
 import type { VolumeDataset, vec3 } from '../scene/types';
+import { frameSamples } from '../datasets/frames';
 
 /**
  * The most voxels a bounded local read may span on one axis — §4.3's cap, and the reason this is a
@@ -101,8 +102,10 @@ export function sampleVoxelBox(
   volumeIndex = 0
 ): VoxelBox | null {
   if (ds.dtype === 'rgb24' || ds.dtype === 'rgba32') return null;
-  const data = ds.data;
-  if (data === undefined || data.length === 0) return null;
+  if (ds.data === undefined || ds.data.length === 0) return null;
+  const samples = frameSamples(ds, volumeIndex);
+  if (samples === null) return null;
+  const { data, base } = samples;
   const nx = Math.trunc(ds.dims[0]);
   const ny = Math.trunc(ds.dims[1]);
   const nz = Math.trunc(ds.dims[2]);
@@ -136,9 +139,6 @@ export function sampleVoxelBox(
   const dj = j1 - j0 + 1;
   const dk = k1 - k0 + 1;
 
-  const frame = Math.min(Math.max(0, Math.trunc(volumeIndex)), Math.max(0, ds.nvols - 1));
-  const perVol = nx * ny * nz;
-  const base = frame * perVol;
   const slope = ds.sclSlope;
   const inter = ds.sclInter;
 

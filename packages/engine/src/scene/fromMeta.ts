@@ -86,7 +86,7 @@ export function volumeLabelTable(entries: LabelEntryT[]): LabelTable {
   );
 }
 
-function typedArrayFor(dtype: VolumeMeta['dtype'], data: ArrayBuffer): TypedArray {
+export function typedArrayFor(dtype: VolumeMeta['dtype'], data: ArrayBuffer): TypedArray {
   switch (dtype) {
     case 'u8':
     case 'rgb24':
@@ -205,6 +205,7 @@ export function volumeDatasetFromMeta(
     bounds: volumeBounds(meta.dims, affine),
     dtype: meta.dtype,
     data: typedArrayFor(meta.dtype, data),
+    ...(meta.framed === true ? { framed: true } : {}),
     sclSlope: meta.sclSlope,
     sclInter: meta.sclInter,
     isLabel: meta.isLabel,

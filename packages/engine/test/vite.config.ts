@@ -23,10 +23,13 @@ const realData = process.env.TETRAVOX_TESTDATA;
 const roiOverlay = process.env.TETRAVOX_ROI_OVERLAY;
 /** `volume-iso3d-ct.spec.ts`'s CT: one file, anywhere. */
 const ct = process.env.TETRAVOX_CT_TESTDATA;
+/** `dwi-large-realdata.spec.ts`'s series over 2 GiB: one file, anywhere. */
+const large = process.env.TETRAVOX_DWI_LARGE;
 const allow = [repoRoot];
 if (realData) allow.push(realData);
 if (roiOverlay) allow.push(dirname(roiOverlay));
 if (ct) allow.push(dirname(ct));
+if (large) allow.push(dirname(large));
 
 export default {
   root: fileURLToPath(new URL('..', import.meta.url)),

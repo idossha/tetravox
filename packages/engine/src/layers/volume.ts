@@ -27,7 +27,8 @@ import type {
   VolumeDrawItem,
   VolumePickItem,
 } from './runtime';
-import { statsFromWire } from '../scene/fromMeta';
+import { frameSamples, setFrameSamples } from '../datasets/frames';
+import { statsFromWire, typedArrayFor } from '../scene/fromMeta';
 import { isSliceView } from '../scene/store';
 import { worldToVoxel } from '../view/geometry';
 import type { ProbeRow } from '../api';
@@ -147,13 +148,10 @@ export class VolumeLayerRuntime implements LayerRuntime {
     if (i < 0 || j < 0 || k < 0 || i >= ds.dims[0] || j >= ds.dims[1] || k >= ds.dims[2]) {
       return base;
     }
-    const idx =
-      (k * ds.dims[1] + j) * ds.dims[0] +
-      i +
-      layer.volumeIndex * ds.dims[0] * ds.dims[1] * ds.dims[2];
-    if (layer.tensor !== undefined) {
+    const at = (k * ds.dims[1] + j) * ds.dims[0] + i;
+    // A framed series (§9.2) draws no glyphs, and holds one component here: it probes as a scalar.
+    if (layer.tensor !== undefined && ds.framed !== true) {
       const per = ds.dims[0] * ds.dims[1] * ds.dims[2];
-      const at = (k * ds.dims[1] + j) * ds.dims[0] + i;
       const names = TENSOR_FIELDS[layer.tensor.order];
       return {
         ...base,
@@ -164,7 +162,10 @@ export class VolumeLayerRuntime implements LayerRuntime {
         })),
       };
     }
-    const raw = Number(ds.data[idx] ?? 0);
+    // A framed series' frame arrives with its texture; until then this voxel has no value.
+    const frame = frameSamples(ds, layer.volumeIndex);
+    if (frame === null) return { ...base, voxel: [i, j, k] };
+    const raw = Number(frame.data[frame.base + at] ?? 0);
     const value = raw * ds.sclSlope + ds.sclInter;
     const row: ProbeRow = { ...base, voxel: [i, j, k], value };
     if (ds.isLabel) {
@@ -299,7 +300,9 @@ export class VolumeLayerRuntime implements LayerRuntime {
     if (layer.tensor !== undefined) return;
     const index = layer.volumeIndex;
     const key = volumeKey(layer);
-    if (this.#ctx.gpu.hasVolume(key) || this.#framesRequested.has(index)) return;
+    // A framed series' samples are kept for only a few frames; its probes need them back.
+    const sampled = frameSamples(this.#ds, index) !== null;
+    if ((this.#ctx.gpu.hasVolume(key) && sampled) || this.#framesRequested.has(index)) return;
     if (index <= 0 || index >= this.#ds.nvols) return;
     const client = this.#ctx.client(this.datasetId);
     if (client === undefined) return;
@@ -321,6 +324,12 @@ export class VolumeLayerRuntime implements LayerRuntime {
           // becomes §4.2's `Stats` in `scene/fromMeta.ts` and nowhere else.
           this.#frameStats.set(frame.volumeIndex, statsFromWire(frame.stats));
           this.#frameLabelIds.set(frame.volumeIndex, frame.labelIds);
+          if (frame.data !== undefined) {
+            const samples = typedArrayFor(this.#ds.dtype, frame.data);
+            for (const k of setFrameSamples(this.#ds, frame.volumeIndex, samples)) {
+              this.#ctx.gpu.dropVolumeFrame(`${this.datasetId}|${k}`);
+            }
+          }
           this.#ctx.gpu.uploadVolume(
             `${this.datasetId}|${frame.volumeIndex}`,
             this.#ds,

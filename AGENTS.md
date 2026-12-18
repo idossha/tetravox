@@ -45,6 +45,7 @@ python3 scripts/refvalues/label_ids_refvalues.py > scripts/refvalues/label_ids_r
 python3 scripts/refvalues/mgz_refvalues.py > scripts/refvalues/mgz_refvalues.json   # TETRAVOX_MGZ; see its docstring
 python3 scripts/refvalues/tract_refvalues.py <Dataset 000> > scripts/refvalues/tract_refvalues.json   # TETRAVOX_TRACT_TESTDATA
 python3 -P -E scripts/refvalues/dwi_refvalues.py <openneuro-dwi root> > scripts/refvalues/dwi_refvalues.json   # TETRAVOX_DWI_TESTDATA
+python3 -P -E scripts/refvalues/dwi_large_refvalues.py <openneuro-dwi root> > scripts/refvalues/dwi_large_refvalues.json   # TETRAVOX_DWI_LARGE
 ```
 
 The files that matter and why:

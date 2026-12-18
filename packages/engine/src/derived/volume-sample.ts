@@ -26,6 +26,7 @@
 
 import { worldToVoxel } from '../view/geometry';
 import type { VolumeDataset } from '../scene/types';
+import { frameSamples } from '../datasets/frames';
 
 /**
  * The most points one call may sample — the bound that makes this a *bounded* read (§4.3).
@@ -92,16 +93,16 @@ export function sampleVolumeAt(
 
   const out = new Float32Array(count).fill(Number.NaN);
   if (ds.dtype === 'rgb24' || ds.dtype === 'rgba32') return out;
-  const data = ds.data;
-  if (data === undefined || data.length === 0) return out;
+  if (ds.data === undefined || ds.data.length === 0) return out;
+  const samples = frameSamples(ds, opts.volumeIndex ?? 0);
+  if (samples === null) return out;
+  const { data, base } = samples;
   const nx = Math.trunc(ds.dims[0]);
   const ny = Math.trunc(ds.dims[1]);
   const nz = Math.trunc(ds.dims[2]);
   if (nx <= 0 || ny <= 0 || nz <= 0) return out;
 
   const order: SampleOrder = opts.order === 0 ? 0 : 1;
-  const frame = Math.min(Math.max(0, Math.trunc(opts.volumeIndex ?? 0)), Math.max(0, ds.nvols - 1));
-  const base = frame * nx * ny * nz;
   const slope = ds.sclSlope;
   const inter = ds.sclInter;
   const stride = nx * ny;

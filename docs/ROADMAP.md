@@ -189,9 +189,9 @@ macOS, with the packaging matrix carried in the workflow.
 
 ### Diffusion MRI, after the 2026-12-17 audit (§3, §6.1, §9.2; DECISIONS 2026-12-17)
 
-- **Files over 2 GiB decompressed.** They are refused with the volumes that fit (§9.2). Opening one means
-  streaming frames into wasm and keeping one frame on the GPU at a time, not a bigger buffer: every reader
-  and `VolumeDataset.data` assume one resident array today.
+- **Tensor glyphs from a tensor file over 2 GiB.** A series that large is read one volume at a time
+  (§9.2), and a glyph needs six volumes at a voxel. Assembling the six components per voxel in the worker
+  would lift it. A `.mgz` over 2 GiB stays refused while wasm inflates it.
 - **The principal direction (V1) as an RGB map, and FOD/peaks display.** dtifit's `V1` opens as a three-frame
   scalar, and MRtrix's SH coefficients as a many-frame scalar.
 - **Glyphs on an oblique grid.** Tensor glyphs on a voxel grid that is not axis-aligned are cut off at the edges.

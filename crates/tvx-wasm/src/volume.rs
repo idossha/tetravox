@@ -167,6 +167,36 @@ pub fn load(
     Ok(out.into())
 }
 
+/// `volume_load_frame` (§6.4, §9.2): a series too large for one buffer is read one volume at a
+/// time. `bytes` is a single-volume file the worker built from the series' header and one frame;
+/// it replaces the volume behind `handle`, which keeps its handle and its label classification.
+/// Returns `{ data }`, the frame's raw samples for the UI thread's probes.
+pub fn load_frame(
+    handle: u32,
+    bytes: Vec<u8>,
+    p: &mut dyn tvx_core::ProgressSink,
+) -> Result<JsValue> {
+    let mut vol = tvx_nifti::read_volume(bytes, None, p)?;
+    let is_label = handles::with_volume(handle, |old| {
+        if vol.nvols != 1 || vol.dims != old.dims || vol.datatype != old.datatype {
+            return Err(tvx_core::Error::Parse(format!(
+                "a frame of {:?} × {} {} cannot replace a frame of {:?} {}",
+                vol.dims,
+                vol.nvols,
+                dtype_name(vol.datatype),
+                old.dims,
+                dtype_name(old.datatype)
+            )));
+        }
+        Ok(old.is_label)
+    })?;
+    vol.is_label = is_label;
+    let out = jsv::obj();
+    jsv::set(&out, "data", &raw_samples(&vol.data).into());
+    handles::replace_volume(handle, vol)?;
+    Ok(out.into())
+}
+
 /// `volume_frame` (§6.4) — §6.5.1 `VolumeFrameT`, everything that is per-4D-index.
 pub fn frame(handle: u32, vol_index: usize, caps: GpuCaps, want_linear: bool) -> Result<JsValue> {
     handles::with_volume(handle, |v| {
