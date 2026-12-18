@@ -51,6 +51,7 @@ import type {
   ViewId,
   ViewSpec,
   SliceMode,
+  Stats,
 } from './scene/types';
 import type { Capabilities } from './gl/caps';
 // Directed task 9 (2026-08-28): the pass-3 chrome palette `setTheme` carries.
@@ -564,6 +565,12 @@ export interface Engine {
   contourAtScreen(viewId: ViewId, px: number, py: number): LayerId | null;
   setCursorFromPick(viewId: ViewId, px: number, py: number): boolean;
   probe(world: vec3): ProbeResult;
+  /**
+   * §7.5: the `Stats` of the frame a volume layer shows, so a histogram, its percentile presets and
+   * a colour bar describe the volume on screen. Volume 0's (`VolumeDataset.stats`) until another
+   * frame's have arrived; `undefined` for a layer that is not a volume. Added 2026-12-17.
+   */
+  layerStats(layerId: LayerId): Stats | undefined;
 
   // -- measurements (directed task 11; §4.5, §7.5, §8; `docs/DECISIONS.md` 2026-08-28) ----------
   /**
@@ -993,6 +1000,10 @@ export class MockEngine implements Engine {
   }
   probe(world: vec3): ProbeResult {
     void world;
+    throw new Error('phase 1');
+  }
+  layerStats(layerId: LayerId): Stats | undefined {
+    void layerId;
     throw new Error('phase 1');
   }
   setMeasureMode(on: boolean): void {

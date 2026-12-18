@@ -643,6 +643,7 @@ const GUIDE_PAGES = [
   { heading: 'Volume layers', slug: 'volume-layers' },
   { heading: 'Atlases & regions', slug: 'atlases-regions' },
   { heading: 'Meshes', slug: 'meshes' },
+  { heading: 'Diffusion MRI', slug: 'diffusion' },
   { heading: 'Tractograms', slug: 'tractograms' },
   { heading: 'Surfaces & annotations', slug: 'surfaces-annotations' },
   { heading: 'Points & electrodes', slug: 'points-electrodes' },

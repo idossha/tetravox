@@ -169,3 +169,53 @@ fn an_unusable_sform_is_skipped_by_name_and_the_source_stays_one_word() {
         "absent when nothing was skipped"
     );
 }
+
+#[test]
+fn a_tensor_file_draws_as_the_file_it_was_made_from() {
+    use tvx_nifti::tensor::{tensor_payload, TensorBasis, TensorOrder};
+    let mut seen = 0;
+    for (name, case) in cases() {
+        let Some(t) = case.get("tensor") else {
+            continue;
+        };
+        let order = match t["order"].as_str() {
+            Some("mrtrix") => TensorOrder::Mrtrix,
+            Some("nifti") => TensorOrder::Nifti,
+            other => panic!("{name}: no tensor order {other:?}"),
+        };
+        let basis = match t["basis"].as_str() {
+            Some("world") => TensorBasis::World,
+            Some("voxel") => TensorBasis::Voxel,
+            other => panic!("{name}: no tensor basis {other:?}"),
+        };
+        let got = tensor_payload(&read(&name).unwrap(), order, basis, 1, 2048).unwrap();
+        let fsl = read("../tensor_fsl.nii.gz").unwrap();
+        let want = tensor_payload(&fsl, TensorOrder::Fsl, TensorBasis::Fsl, 1, 2048).unwrap();
+        assert_eq!(got.dims, want.dims, "{name}");
+        for (i, (a, b)) in got.data.iter().zip(&want.data).enumerate() {
+            assert!((a - b).abs() <= 1e-6, "{name}: texel {i}: {a} vs {b}");
+        }
+        assert_eq!(
+            (got.nonzero, got.drawn),
+            (want.nonzero, want.drawn),
+            "{name}"
+        );
+        // Read as FSL's order instead, most of it is not positive definite: the engine's hint.
+        let wrong = tensor_payload(
+            &read(&name).unwrap(),
+            TensorOrder::Fsl,
+            TensorBasis::Fsl,
+            1,
+            2048,
+        )
+        .unwrap();
+        assert!(
+            wrong.drawn * 2 < wrong.nonzero,
+            "{name}: {} of {}",
+            wrong.drawn,
+            wrong.nonzero
+        );
+        seen += 1;
+    }
+    assert!(seen > 0, "no tensor case in the manifest");
+}

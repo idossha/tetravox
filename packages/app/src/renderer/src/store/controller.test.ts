@@ -827,3 +827,29 @@ describe('the Compare layout (§4.5, §8, 2026-12-12)', () => {
     expect(engine.scene.layers.find((l) => l.id === ct)).toBe(layer);
   });
 });
+
+describe("a 4D frame's Stats reach its editor (§7.5)", () => {
+  it('mirrors Engine.layerStats into the store once the frame has drawn, and drops it at frame 0', async () => {
+    const { engine, store, controller } = harness();
+    controller.open([pathRequest('/d/sub-01_dwi.nii.gz')]);
+    await settled(store);
+    const layer = store.getState().layers[0]!;
+    const ds = engine.scene.datasets.get(layer.datasetId)!;
+    expect(ds.kind === 'volume' && ds.nvols).toBe(3);
+    const dw = { ...(ds as { stats: object }).stats, max: 1234 };
+    // The stand-in has one Stats per dataset; a real engine answers with the frame's own.
+    engine.layerStats = (id) =>
+      id === layer.id &&
+      engine.scene.layers.some((l) => l.id === id && l.kind === 'volume' && l.volumeIndex > 0)
+        ? (dw as never)
+        : undefined;
+
+    controller.patchLayer(layer.id, { volumeIndex: 1 });
+    controller.requestRender();
+    expect(store.getState().frameStats[layer.id]).toBe(dw);
+
+    controller.patchLayer(layer.id, { volumeIndex: 0 });
+    controller.requestRender();
+    expect(store.getState().frameStats[layer.id]).toBeUndefined();
+  });
+});

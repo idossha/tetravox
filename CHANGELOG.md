@@ -20,8 +20,18 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   scene or a job can also name a **Stimulation electrode** (12.6 mm across, the size of the real one) or a
   **Dot**. Scenes saved before open with the shape they had, and a job file draws balls unless it names a shape
   ([docs/AUTOMATION.md](docs/AUTOMATION.md)). A scene using a new shape opens in an older Tetravox with balls.
+- **MRtrix3 tensors.** **Display ▸ Tensor · MRtrix** in a six-component volume's editor draws a `dwi2tensor` file as it
+  is written, with no `mrconvert` first. If most tensors cannot be drawn in the order you chose, Tetravox says
+  so and names the order each tool writes.
+- **A Diffusion MRI page in the guide**: opening a series, tensors from FSL, MRtrix3 and SimNIBS, what each
+  refusal means, and how Tetravox compares with FSL and MRtrix3 on 26 OpenNeuro files.
 
 ### Fixed
+
+- **A diffusion-weighted volume's histogram is its own.** Stepping through a 4D series, the histogram, the
+  percentile presets and the threshold editor kept showing the first volume (usually the b0), so **1–99%** on a
+  weighted volume set the b0's range and drew it dim. They now follow the volume on screen. The window itself
+  still stays put when you step, so volumes compare.
 
 - **A file Tetravox cannot open correctly is refused, with what to do about it.** These files used to open as a
   layer that showed nothing: a header with a zero size, and a NIfTI whose voxel-to-world matrix is empty or

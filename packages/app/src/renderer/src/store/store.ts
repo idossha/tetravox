@@ -34,6 +34,7 @@ import type {
   QualityLevel,
   ScreenshotOptions,
   SliceView,
+  Stats,
   ViewId,
   ViewSpec,
   vec3,
@@ -412,6 +413,12 @@ export interface UiState {
   comparePanes: SliceView[];
   /** §8's Compare strip thumbnails, layer id → object URL; only filled while in Compare. */
   thumbnails: Readonly<Record<LayerId, string>>;
+  /**
+   * §7.5: `Engine.layerStats` for each volume layer showing a frame past the first, once that frame
+   * has arrived, so its editor's histogram and percentile presets describe the volume on screen.
+   * Absent = `VolumeDataset.stats` (volume 0). (2026-12-17; appended.)
+   */
+  frameStats: Readonly<Record<LayerId, Stats>>;
 
   // -- Pane link (2026-12-12, §4.5/§8; appended) --------------------------------------------------
   /** Every **unlinked** slice pane's own point (`SliceView.cursor`); a linked pane has no entry. */
@@ -583,6 +590,7 @@ export const INITIAL_UI: UiState = {
   checkForUpdates: true,
   comparePanes: [],
   thumbnails: {},
+  frameStats: {},
   paneCursors: {},
 };
 

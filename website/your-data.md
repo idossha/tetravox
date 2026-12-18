@@ -64,6 +64,13 @@ TI-Toolbox's `mesh/surfaces/`). To show only its strongest part, see
 [Meshes](/guide/meshes#colour-by-a-field-and-threshold-it); for the `E` vector field as arrows, see
 [Vector fields](/guide/meshes#vector-fields).
 
+## A diffusion series, or tensors from FSL or MRtrix
+
+Open the 4D `*_dwi.nii.gz`; `,` and `.` step through its volumes under one window, so they compare. Tensors
+from FSL `dtifit --save_tensor` or MRtrix `dwi2tensor` draw as ellipsoids once you tell Tetravox which tool
+made them. A file too large to open, or one Tetravox cannot place, is refused with the command that fixes it.
+See [Diffusion MRI](/guide/diffusion), which also shows how Tetravox's reading compares with FSL and MRtrix3.
+
 ## A tractogram from MRtrix or DSI Studio
 
 Open a `.tck` (MRtrix), `.trk` (TrackVis, which DSI Studio can export) or `.trx` file over the scan it
