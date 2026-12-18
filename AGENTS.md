@@ -46,6 +46,7 @@ python3 scripts/refvalues/mgz_refvalues.py > scripts/refvalues/mgz_refvalues.jso
 python3 scripts/refvalues/tract_refvalues.py <Dataset 000> > scripts/refvalues/tract_refvalues.json   # TETRAVOX_TRACT_TESTDATA
 python3 -P -E scripts/refvalues/dwi_refvalues.py <openneuro-dwi root> > scripts/refvalues/dwi_refvalues.json   # TETRAVOX_DWI_TESTDATA
 python3 -P -E scripts/refvalues/dwi_large_refvalues.py <openneuro-dwi root> > scripts/refvalues/dwi_large_refvalues.json   # TETRAVOX_DWI_LARGE
+python3 -P -E scripts/refvalues/dwi_fsleyes_compare.py <scenes dir> ds000206 ds005664 ernie > scripts/refvalues/dwi_fsleyes_refvalues.json   # USER_GUIDE's FSLeyes table
 ```
 
 The files that matter and why:

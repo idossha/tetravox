@@ -626,7 +626,35 @@ Medians, in degrees. With MRtrix3's own `dwi2tensor` files and **Tensor · MRtri
 read as **Tensor · FSL / SimNIBS** instead, those files draw almost no glyphs (0.0 % of them on all nine). A
 six-direction series is fitted exactly by both tools, which is why they agree to 0.0° there.
 
-Not yet compared: Freeview (FreeSurfer), and DIPY's tensor files.
+**Beside FSLeyes.** The same tensor file was opened in Tetravox and in FSLeyes 1.20.2 (FSL's viewer), over
+the same background image, at the same crosshair, field of view and orientation, and every tensor drawn (no FA
+cutoff). The crosshair sits on the corpus callosum in the axial slice, the brainstem in the coronal and the left
+cingulum in the sagittal. FSLeyes draws tensors in 2D views only, and sizes each ellipsoid against the
+largest tensor in the image, so CSF draws large there; Tetravox fits each ellipsoid to its voxel.
+
+![Tetravox (left) and FSLeyes (right) showing the same FSL dtifit tensor of OpenNeuro ds000206 over its b = 0 volume, in axial, coronal and sagittal slices: the same ellipsoids in the same colours, the corpus callosum red, the corticospinal tract blue and the cingulum green](screenshots/2026-08-29/features/feat-dti-vs-fsleyes-ds000206.jpg)
+
+The two disagree on colour only where they mean different things by it. Tetravox colours by direction in the
+world (red left–right, green front–back, blue up–down); FSLeyes colours by the file's voxel axes. In a file
+stored close to RAS or LAS, as most scanner output is, the two are the same. The SimNIBS ernie tensor is stored
+P–S–R (its voxel axes run posterior, superior and right), so in FSLeyes the brainstem is green and the corpus
+callosum blue, though every ellipsoid has the same shape and direction as in Tetravox:
+
+![Tetravox (left) and FSLeyes (right) showing the SimNIBS ernie tensor over its T1, to which it was registered: the same ellipsoids, but FSLeyes colours the brainstem green and Tetravox blue, because the file's voxel axes run posterior, superior and right](screenshots/2026-08-29/features/feat-dti-vs-fsleyes-ernie.jpg)
+
+Measured on every voxel with FA > 0.4 in the axial slice: the colour each viewer drew at the voxel's centre
+against the direction NumPy computes from the same file.
+
+| Scan | Storage | Voxels | Tetravox = world direction | FSLeyes = voxel direction | Same colour in both | After mapping FSLeyes's axes to the world |
+|---|---|---|---|---|---|---|
+| ds000206, Siemens Trio | LAS | 834 | 99.5 % | 97.0 % | 96.5 % | 96.5 % |
+| ds005664, GE MR750 | LAS | 2,869 | 98.5 % | 98.5 % | 97.5 % | 97.5 % |
+| SimNIBS ernie | P–S–R | 2,133 | 99.0 % | 98.5 % | 0.4 % | 97.7 % |
+
+Sampled three voxels off target (ds000206 and ernie), the match to the computed direction falls to 55–72 %, so the figures measure
+the voxel itself. `scripts/refvalues/dwi_fsleyes_compare.py` regenerates them.
+
+Not yet compared: DIPY's tensor files.
 
 ## Tractograms
 

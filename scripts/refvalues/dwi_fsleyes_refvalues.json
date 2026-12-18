@@ -1,0 +1,29 @@
+{
+ "ds000206": {
+  "tensor": "ds000206_dtifit_tensor.nii.gz",
+  "storage": "LAS",
+  "voxels": 834,
+  "tetravox_matches_world_direction_pct": 99.5,
+  "fsleyes_matches_voxel_direction_pct": 97.0,
+  "same_colour_pct": 96.5,
+  "same_colour_fsleyes_axes_mapped_to_world_pct": 96.5
+ },
+ "ds005664": {
+  "tensor": "ds005664_tensor_brain.nii.gz",
+  "storage": "LAS",
+  "voxels": 2869,
+  "tetravox_matches_world_direction_pct": 98.5,
+  "fsleyes_matches_voxel_direction_pct": 98.5,
+  "same_colour_pct": 97.5,
+  "same_colour_fsleyes_axes_mapped_to_world_pct": 97.5
+ },
+ "ernie": {
+  "tensor": "ernie_tensor_brain.nii.gz",
+  "storage": "PSR",
+  "voxels": 2133,
+  "tetravox_matches_world_direction_pct": 99.0,
+  "fsleyes_matches_voxel_direction_pct": 98.5,
+  "same_colour_pct": 0.4,
+  "same_colour_fsleyes_axes_mapped_to_world_pct": 97.7
+ }
+}

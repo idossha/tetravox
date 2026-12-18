@@ -15,6 +15,10 @@ python3 scripts/refvalues/voxelbox_refvalues.py                                 
 `argv[1]` (the paths are in its `FILES`), and `crates/tvx-nifti/tests/dwi_realdata.rs` reads the same files from
 `$TETRAVOX_DWI_TESTDATA`. Run it with `python3 -P -E`, because it opens downloaded files. Run the test with
 `--release`; a debug build inflates the larger series (up to 355 M voxels) far more slowly.
+`dwi_fsleyes_compare.py` reads pictures, not files Tetravox opens: a Tetravox 2×2 job capture and an FSLeyes 1.20.2
+`render` of the same tensor per scan (its docstring lists what the scenes folder holds). It produces the
+FSLeyes table in `docs/USER_GUIDE.md` § "Checked against FSL and MRtrix3":
+`python3 -P -E scripts/refvalues/dwi_fsleyes_compare.py <scenes dir> ds000206 ds005664 ernie > scripts/refvalues/dwi_fsleyes_refvalues.json`.
 `dwi_large_refvalues.py` takes the same root: it first writes one ds007398 series as float64 (3.21 GiB, over
 §9.2's 2 GiB) under `large/`, then reads it back. `$TETRAVOX_DWI_LARGE` names that file for
 `packages/engine/test/e2e/dwi-large-realdata.spec.ts`.
