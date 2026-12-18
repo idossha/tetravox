@@ -59,7 +59,17 @@ const flag = (name) => {
 };
 const has = (name) => argv.includes(name);
 
-const TIMEOUT_MS = Number(process.env['TETRAVOX_SMOKE_TIMEOUT_MS'] ?? 180_000);
+/**
+ * The x64 mac slice runs under Rosetta 2 on the arm64 runner: 40-164 s across `main`'s runs of
+ * 2026-12-13 to 12-18, and one was killed at 180 s. The arm64 slice takes under 10 s there.
+ */
+function timeoutMs(exe) {
+  const override = process.env['TETRAVOX_SMOKE_TIMEOUT_MS'];
+  if (override !== undefined) return Number(override);
+  const rosetta =
+    process.platform === 'darwin' && process.arch === 'arm64' && exe.includes('/mac/Tetravox.app/');
+  return rosetta ? 360_000 : 180_000;
+}
 
 function die(message) {
   console.error(`[smoke] FAIL: ${message}`);
@@ -136,7 +146,9 @@ const exes =
   explicit !== null ? [explicit] : has('--all') ? discoverAllExecutables() : [discoverExecutable()];
 for (const exe of exes) {
   if (!existsSync(exe)) die(`no such executable: ${exe}`);
-  console.log(`[smoke] binary: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB)`);
+  console.log(
+    `[smoke] binary: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB, limit ${timeoutMs(exe) / 1000} s)`
+  );
 }
 
 /**
@@ -151,6 +163,7 @@ const GL_ARGS = SOFTWARE_GL ? ['--software-gl'] : [];
 if (SOFTWARE_GL) console.log('[smoke] software GL: ANGLE/SwiftShader requested');
 
 function run(exe, args, env) {
+  const limit = timeoutMs(exe);
   return new Promise((done) => {
     const child = spawn(exe, args, {
       env: { ...process.env, ...env },
@@ -162,8 +175,8 @@ function run(exe, args, env) {
     child.stderr.on('data', (d) => (stderr += String(d)));
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      stderr += `\n[smoke] killed after ${TIMEOUT_MS} ms`;
-    }, TIMEOUT_MS);
+      stderr += `\n[smoke] killed after ${limit} ms`;
+    }, limit);
     child.on('error', (error) => {
       clearTimeout(timer);
       done({ code: 127, stdout, stderr: `${stderr}\n${String(error)}` });
