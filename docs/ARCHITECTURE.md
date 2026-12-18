@@ -3779,7 +3779,9 @@ Input (Freeview-like):
   is a `volumeFrame` op, so the read-out, the colour bar and the histogram all follow the new `Stats`; the
   editor reads them through `Engine.layerStats`, mirrored into the shell store when the frame first draws,
   2026-12-17). The window stays where it was, so volumes compare under one window; a percentile
-  preset applied afterwards uses the frame on screen.
+  preset applied afterwards uses the frame on screen. When the active layer has no 4D index to step (one
+  volume, or drawn as tensors) they step the topmost visible 4D volume; an active mesh keeps them for its
+  fields. They also work while a slider, checkbox or menu has the focus, unlike the other keys (2026-12-18).
 * Cut plane: sliders (normal preset + free normal + offset) and a draggable gizmo.
 
 ### 7.6 Colormaps and LUTs

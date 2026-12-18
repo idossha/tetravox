@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CoordSpaceRef, Engine, MeshDataset, MeshLayer } from '@tetravox/engine';
+import type { CoordSpaceRef, Engine, MeshDataset, MeshLayer, VolumeLayer } from '@tetravox/engine';
 import { NoGlEngine } from '../engine/mockEngine';
 import { allLooks } from '../lib/looks';
 import { ShellController } from './controller';
@@ -271,6 +271,36 @@ describe('layers (§8 left panel, §7.5 keys)', () => {
     h.controller.runCommand({ kind: 'stepVolumeIndex', delta: 1 });
     expect((h.store.getState().layers[0] as { volumeIndex: number }).volumeIndex).toBe(2);
     expect(layerId).toBeTruthy();
+  });
+
+  it('steps the topmost visible 4D scan when the active layer has no frames to step (§7.5)', async () => {
+    const h = harness();
+    for (const p of ['/d/low_4d.nii.gz', '/d/rest_4d.nii.gz', '/d/T1.nii.gz']) {
+      h.controller.open([pathRequest(p)]);
+      await settled(h.store);
+    }
+    const [low, rest, t1] = h.store.getState().layers.map((l) => l.id) as [string, string, string];
+    const index = (): number[] =>
+      h.store.getState().layers.map((l) => (l as VolumeLayer).volumeIndex);
+    const step = (): void => h.controller.runCommand({ kind: 'stepVolumeIndex', delta: 1 });
+
+    h.controller.setActiveLayer(t1);
+    step();
+    expect(index()).toEqual([0, 1, 0]);
+    expect(h.store.getState().activeLayerId).toBe(t1);
+
+    // Tensor glyphs draw every component at once: the layer under them is the one to step.
+    h.controller.patchLayer<VolumeLayer>(rest, {
+      tensor: { order: 'fsl', basis: 'fsl', stride: 1, minFA: 0 },
+    });
+    h.controller.setActiveLayer(rest);
+    step();
+    expect(index()).toEqual([1, 1, 0]);
+
+    h.controller.toggleVisible(low);
+    h.controller.setActiveLayer(rest);
+    step();
+    expect(index()).toEqual([1, 1, 0]);
   });
 
   it('`,` / `.` switch the active mesh layer’s field, each field keeping its own window (§4.4)', async () => {

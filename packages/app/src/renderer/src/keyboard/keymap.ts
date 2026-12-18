@@ -147,6 +147,18 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
+/**
+ * True when the focused control keeps `key` for itself. `,` / `.` mean nothing to a slider, a
+ * checkbox or a menu, so stepping a 4D volume still works after one was used; a text or number
+ * field keeps them, as it keeps every key.
+ */
+export function controlKeepsKey(target: EventTarget | null, key: string): boolean {
+  if (!isEditableTarget(target)) return false;
+  if (key !== ',' && key !== '.') return true;
+  if (target instanceof HTMLSelectElement) return false;
+  return !(target instanceof HTMLInputElement && /^(range|checkbox|radio)$/.test(target.type));
+}
+
 export function resolveKey(event: KeyEventLike): Command | null {
   if (event.editable) return null;
   // Anything with a platform modifier is a menu accelerator or a browser shortcut, except the one
