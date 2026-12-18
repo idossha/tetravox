@@ -189,4 +189,34 @@ test.describe('a diffusion file that will not open says why', () => {
     expect(scale?.lo).toBeCloseTo(dw[0], 6);
     expect(scale?.hi).toBeCloseTo(dw[1], 6);
   });
+
+  test('`.` steps the series after a menu or a slider was used, but not from a text field (§7.5)', async () => {
+    const id = await page.evaluate(() => {
+      const tv = window.__tetravox!;
+      const l = tv.store.getState().layers.find((x) => x.name === 'dwi_int16_las_7vol.nii.gz')!;
+      tv.controller!.setActiveLayer(l.id);
+      tv.controller!.patchLayer(l.id, { volumeIndex: 0 });
+      return l.id;
+    });
+    const index = (): Promise<number> =>
+      page.evaluate((layerId) => {
+        const l = window.__tetravox!.store.getState().layers.find((x) => x.id === layerId)!;
+        return l.kind === 'volume' ? l.volumeIndex : -1;
+      }, id);
+    await expect.poll(index).toBe(0);
+
+    await page.getByTestId(`volume-histogram-${id}-presets`).focus();
+    await page.keyboard.press('.');
+    await expect.poll(index).toBe(1);
+
+    await page.getByTestId(`layer-opacity-${id}`).focus();
+    await page.keyboard.press('.');
+    await expect.poll(index).toBe(2);
+    await page.keyboard.press(',');
+    await expect.poll(index).toBe(1);
+
+    await page.getByTestId('coord-input').focus();
+    await page.keyboard.press('.');
+    expect(await index()).toBe(1);
+  });
 });

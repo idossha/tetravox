@@ -48,6 +48,9 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   without the internal `loadVolume: parse:` in front of it.
 - **Concatenated gzip files open.** A `.nii.gz` made of several gzip members (`cat a.gz b.gz`, `bgzip`) or
   padded with zeros used to fail with "Junk found after end of compressed data"; it now opens whole.
+- **`,` and `.` step the 4D scan you are looking at.** They did nothing you could see while a T1 or a tensor layer
+  was active, and nothing at all after you used a slider, a checkbox or a menu until you clicked elsewhere. They
+  now step the topmost visible 4D scan when the active layer has no volumes to step.
 - **Balls on the scalp are whole again.** A **Ball** on a surface used to show as a half-moon, sunk into the
   skin along a straight line; it now shows the half that is outside the head.
 - **An electrode behind a see-through surface is behind it.** A disc or electrode on the far side of a

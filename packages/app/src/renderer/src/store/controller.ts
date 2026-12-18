@@ -91,6 +91,7 @@ import {
   activeLayer,
   collapseAllAction,
   datasetOf,
+  layersTopFirst,
   pruneCollapsed,
   readoutPoint,
   sameSpace,
@@ -999,12 +1000,17 @@ export class ShellController {
       if (key !== null) void this.selectMeshField(layer.id, key);
       return;
     }
-    if (layer === null || layer.kind !== 'volume') return;
-    const dataset = datasetOf(state, layer);
-    if (dataset === null || dataset.kind !== 'volume') return;
-    const next = layer.volumeIndex + delta;
-    if (next < 0 || next >= dataset.nvols) return;
-    this.engine.updateLayer<VolumeLayer>(layer.id, { volumeIndex: next });
+    // Tensor glyphs read all six components at once, so stepping them would change nothing on screen.
+    const frames = (l: Layer | null): number => {
+      const ds = datasetOf(state, l);
+      return l?.kind === 'volume' && l.tensor === undefined && ds?.kind === 'volume' ? ds.nvols : 1;
+    };
+    const target =
+      frames(layer) > 1 ? layer : layersTopFirst(state).find((l) => l.visible && frames(l) > 1);
+    if (target?.kind !== 'volume') return;
+    const next = target.volumeIndex + delta;
+    if (next < 0 || next >= frames(target)) return;
+    this.engine.updateLayer<VolumeLayer>(target.id, { volumeIndex: next });
     this.engine.requestRender();
   }
 

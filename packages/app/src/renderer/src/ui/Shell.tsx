@@ -23,7 +23,7 @@ import { createEngine, engineImpl, webgl2Available } from '../engine/factory';
 import { ShellController } from '../store/controller';
 import { rightPanelWidthNow, uiStore } from '../store/store';
 import type { UiStore } from '../store/store';
-import { isEditableTarget, resolveKey } from '../keyboard/keymap';
+import { controlKeepsKey, isEditableTarget, resolveKey } from '../keyboard/keymap';
 import { requestFromDroppedFile, requestFromPath } from '../open/sources';
 import { isScenePath } from '../lib/scene';
 import type { OpenRequest } from '../open/sources';
@@ -422,7 +422,7 @@ export function Shell({ store = uiStore }: ShellProps): React.JSX.Element {
         metaKey: event.metaKey,
         shiftKey: event.shiftKey,
         altKey: event.altKey,
-        editable: isEditableTarget(event.target),
+        editable: controlKeepsKey(event.target, event.key),
         compare: store.getState().layoutKind === 'compare',
         annotationSelected: store.getState().annotationSelection !== null,
       });

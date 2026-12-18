@@ -208,7 +208,7 @@ right-drag, `Shift+drag` and the layer keys act on it.
 | `[` / `]` | make the previous / next layer active |
 | `v` | hide or show the active layer |
 | `Ctrl+↑` / `Ctrl+↓` (or `⌘↑` / `⌘↓`) | move the active layer up or down |
-| `,` / `.` | step through the frames of a 4D volume |
+| `,` / `.` | step through the frames of the active 4D volume; if the active layer is a 3D scan or drawn as tensors, of the topmost visible 4D volume |
 
 **Settings ▸ Appearance ▸ Show one layer at a time** keeps only one editor open.
 
@@ -1264,7 +1264,7 @@ button (or `?`, or `F1`) shows this list in the app.
 | `[` / `]` | Previous / next layer becomes active |
 | `v` | Toggle the active layer's visibility |
 | `⌃↑` / `⌃↓` (or `⌘↑` / `⌘↓`) | Move the active layer up / down the stack |
-| `,` / `.` | Previous / next 4D volume, or previous / next field of the active mesh layer |
+| `,` / `.` | Previous / next volume of the active 4D scan (or of the topmost visible one, when the active layer has none to step), or previous / next field of the active mesh layer |
 
 **Crosshair**
 
