@@ -99,6 +99,31 @@ test.describe('a diffusion file that will not open says why', () => {
     });
   }
 
+  test('an error message is opaque over the panes: 15 % danger in the panel colour (§8)', async () => {
+    await openByPath(page, join(DWI, 'bad_dim1_zero.nii.gz'));
+    const got = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const rgba = (color: string): number[] => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      };
+      const toast = document.querySelector('[data-testid^="toast-"][data-tone="error"]')!;
+      return {
+        toast: rgba(getComputedStyle(toast).backgroundColor),
+        danger: rgba(style.getPropertyValue('--color-tvx-danger')),
+        panel: rgba(style.getPropertyValue('--color-tvx-panel')),
+      };
+    });
+    expect(got.toast[3]).toBe(255);
+    for (const k of [0, 1, 2]) {
+      const want = 0.15 * got.danger[k]! + 0.85 * got.panel[k]!;
+      expect(Math.abs(got.toast[k]! - want)).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('the multi-member gzip the browser stops short on still opens', async () => {
     const toast = await page.evaluate(
       async (p: string) => {
