@@ -24,7 +24,8 @@ export function Toasts(): React.JSX.Element | null {
           className={
             'pointer-events-auto rounded border p-2 text-xs shadow-lg ' +
             (toast.tone === 'error'
-              ? 'border-tvx-danger/60 bg-tvx-danger/15'
+              ? // Mixed with the panel colour, not see-through: it sits over the panes' own text.
+                'border-tvx-danger/60 bg-[color-mix(in_srgb,var(--color-tvx-danger)_15%,var(--color-tvx-panel))]'
               : 'border-tvx-line bg-tvx-panel')
           }
         >
