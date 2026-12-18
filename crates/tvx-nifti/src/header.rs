@@ -262,13 +262,20 @@ impl RawHeader {
         })
     }
 
-    /// §6.1: the two-file `ni1` / `ni2` pair is `Error::Unsupported("two-file NIfTI")`.
+    /// §6.1: the two-file `ni1` / `ni2` pair is `Error::Unsupported("two-file NIfTI")`, and so is an
+    /// ANALYZE 7.5 header (no magic at all); both name the conversion to one file.
     fn check_magic(&self) -> Result<()> {
+        const CONVERT: &str = "convert the pair to one file, e.g. `fslchfiletype NIFTI_GZ x.hdr` \
+                               or `mrconvert x.hdr x.nii.gz`";
         match (self.version, self.magic.as_str()) {
             (1, "n+1") | (2, "n+2") => Ok(()),
-            (1, "ni1") | (2, "ni2") => Err(Error::Unsupported(
-                "two-file NIfTI (.hdr/.img); only the single-file form is supported".into(),
-            )),
+            (1, "ni1") | (2, "ni2") => Err(Error::Unsupported(format!(
+                "two-file NIfTI (.hdr/.img): the voxels are in the .img, and only the single-file \
+                 form is read; {CONVERT}"
+            ))),
+            (1, "") => Err(Error::Unsupported(format!(
+                "ANALYZE 7.5 (.hdr/.img), which has no orientation of its own; {CONVERT}"
+            ))),
             (v, m) => Err(Error::Parse(format!(
                 "NIfTI-{v} magic is {m:?}, expected \"n+{v}\" or \"ni{v}\""
             ))),
@@ -281,17 +288,26 @@ impl RawHeader {
         self.dim[0].clamp(0, 7) as usize
     }
 
-    /// The three spatial extents, with the standard's "0 means 1" normalisation.
+    /// The three spatial extents. An axis past `dim[0]` is 1; a declared axis of length 0 holds no
+    /// voxels, so it is refused rather than drawn as an empty volume.
     pub fn spatial_dims(&self) -> Result<[usize; 3]> {
         let nd = self.ndim();
+        if nd == 0 {
+            return Err(Error::Parse(
+                "dim[0] is 0: the header declares no axes, so the image has no voxels".into(),
+            ));
+        }
         let mut out = [1usize; 3];
         for (i, o) in out.iter_mut().enumerate() {
             if i < nd {
                 let d = self.dim[i + 1];
-                if d < 0 {
-                    return Err(Error::Parse(format!("dim[{}] is {d}", i + 1)));
+                if d <= 0 {
+                    return Err(Error::Parse(format!(
+                        "dim[{}] is {d}: a spatial axis needs at least one voxel",
+                        i + 1
+                    )));
                 }
-                *o = if d == 0 { 1 } else { d as usize };
+                *o = d as usize;
             }
         }
         Ok(out)

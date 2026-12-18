@@ -333,6 +333,16 @@ async function runOp<K extends OpName>(
   switch (req.op) {
     case 'loadVolume': {
       const a = args as OpArgs['loadVolume'];
+      if (/\.img(\.gz)?$/i.test(sourceName(a.source))) {
+        // A pair's .img is bare voxels: its header, and so its shape and orientation, is the .hdr.
+        throw Object.assign(
+          new Error(
+            `${sourceName(a.source)} holds only the voxels of an ANALYZE/NIfTI pair; convert the ` +
+              'pair to one file, e.g. `fslchfiletype NIFTI_GZ x.hdr` or `mrconvert x.hdr x.nii.gz`'
+          ),
+          { code: 'unsupported' as const }
+        );
+      }
       const loaded = await loadSource(a.source, read);
       const [floatLinear, norm16, max3d] = capsOf(a.caps);
       const result = call(

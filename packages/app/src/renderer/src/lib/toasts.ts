@@ -33,6 +33,20 @@ export function titleForCode(code: string): string {
   return TITLES[code] ?? `Load failed (${code})`;
 }
 
+/**
+ * A failed load's message as the user reads it. A worker error arrives as `<op>: <code>: <text>`
+ * (`ComputeError` adds the op, `tvx_core::Error`'s `Display` the code); the toast title already
+ * names the code, so the detail starts at the text — "two-file NIfTI (.hdr/.img)…", not
+ * "loadVolume: unsupported: two-file NIfTI…".
+ */
+export function loadErrorText(message: string, op?: string, code?: string): string {
+  let text = message;
+  if (op !== undefined && text.startsWith(`${op}: `)) text = text.slice(op.length + 2);
+  const label = code === 'oom' ? 'out of memory' : code;
+  if (label !== undefined && text.startsWith(`${label}: `)) text = text.slice(label.length + 2);
+  return text;
+}
+
 /** `cancelled` is the user's own doing — the load card reports it, a toast would be nagging. */
 export function isToastWorthy(code: string): boolean {
   return code !== 'cancelled';

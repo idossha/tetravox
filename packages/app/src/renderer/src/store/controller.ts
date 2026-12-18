@@ -821,7 +821,12 @@ export class ShellController {
       if (dataset.kind === 'mesh') void this.attachFsaverage(dataset.id, dataset.path);
     } catch (error: unknown) {
       const code = errorCode(error);
-      const message = errorMessage(error);
+      const op = (error as { op?: unknown } | null)?.op;
+      const message = toasts.loadErrorText(
+        errorMessage(error),
+        typeof op === 'string' ? op : undefined,
+        code
+      );
       store.setState((s) => ({
         loads: loads.failCard(s.loads, ticket, message, this.now(), code === 'cancelled'),
       }));

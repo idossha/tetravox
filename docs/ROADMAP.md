@@ -187,6 +187,17 @@ macOS, with the packaging matrix carried in the workflow.
 - macOS signing is live in `release.yml`; in-app updates (ARCHITECTURE §12.4) ride on it since 2026-08-31.
 
 
+### Diffusion MRI, after the 2026-12-17 audit (§3, §6.1, §9.2; DECISIONS 2026-12-17)
+
+- **Files over 2 GiB decompressed.** They are refused with the volumes that fit (§9.2). Opening one means
+  streaming frames into wasm and keeping one frame on the GPU at a time, not a bigger buffer: every reader
+  and `VolumeDataset.data` assume one resident array today.
+- **The principal direction (V1) as an RGB map, and FOD/peaks display.** dtifit's `V1` opens as a three-frame
+  scalar, and MRtrix's SH coefficients as a many-frame scalar.
+- **Glyphs on an oblique grid.** Tensor glyphs on a voxel grid that is not axis-aligned are cut off at the edges.
+- **`.hdr`/`.img` pairs.** These are refused with the command to convert them. Reading them would mean
+  `LoadSource` carrying two files.
+
 ### Job schema: what the clinical viewing tools still cannot be told (2026-12-12)
 
 `docs/AUTOMATION.md` §2.3 documents what a job can set. Not yet reachable from a job file:

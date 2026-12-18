@@ -120,9 +120,29 @@ pub fn sniff_volume(bytes: &[u8], hint_ext: Option<&str>) -> Result<VolumeFormat
     };
     sniff_raw(&head[..n])
         .or_else(|| by_extension(hint_ext))
-        .ok_or_else(|| {
-            Error::Parse("unrecognised volume format: not NIfTI, MGH/MGZ, NRRD or MetaImage".into())
-        })
+        .ok_or_else(|| unrecognised(&head[..n]))
+}
+
+/// Why bytes that sniff as nothing are not a volume, as specifically as the head allows.
+fn unrecognised(head: &[u8]) -> Error {
+    if head.is_empty() {
+        return Error::Parse("the file is empty (0 bytes)".into());
+    }
+    for (at, magic, v, want) in [
+        (344, b"n+1", 1, 348),
+        (344, b"ni1", 1, 348),
+        (4, b"n+2", 2, 540),
+    ] {
+        if head.get(at..at + 3) == Some(&magic[..]) {
+            let a = [head[0], head[1], head[2], head[3]];
+            return Error::Parse(format!(
+                "damaged NIfTI-{v} header: sizeof_hdr is {} (must be {want}), although the \
+                 magic says NIfTI-{v}",
+                i32::from_le_bytes(a)
+            ));
+        }
+    }
+    Error::Parse("unrecognised volume format: not NIfTI, MGH/MGZ, NRRD or MetaImage".into())
 }
 
 /// Read a volume of `format`, or of whatever the bytes sniff as when `format` is `None`. Every
@@ -136,9 +156,7 @@ pub fn read_volume(
     let raw = take_inflated(bytes, p)?;
     let format = match format {
         Some(f) => f,
-        None => sniff_raw(&raw).ok_or_else(|| {
-            Error::Parse("unrecognised volume format: not NIfTI, MGH/MGZ, NRRD or MetaImage".into())
-        })?,
+        None => sniff_raw(&raw).ok_or_else(|| unrecognised(&raw))?,
     };
     match format {
         VolumeFormat::Nifti => crate::read::read_nifti_raw(raw, p),

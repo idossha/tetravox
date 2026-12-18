@@ -36,7 +36,7 @@ import {
   startCard,
 } from './loads';
 import { PRESET_KEYS, resolveKey } from '../keyboard/keymap';
-import { isToastWorthy, pruneToasts, pushToast, titleForCode } from './toasts';
+import { isToastWorthy, loadErrorText, pruneToasts, pushToast, titleForCode } from './toasts';
 import { encodePng } from './png';
 
 // ------------------------------------------------------------------------------------------------
@@ -445,6 +445,20 @@ describe('resolveKey', () => {
 // ------------------------------------------------------------------------------------------------
 
 describe('toasts', () => {
+  it('starts a load failure at the words, not at the op and code the title already names', () => {
+    const pair = 'loadVolume: unsupported: two-file NIfTI (.hdr/.img): convert it';
+    expect(loadErrorText(pair, 'loadVolume', 'unsupported')).toBe(
+      'two-file NIfTI (.hdr/.img): convert it'
+    );
+    // A refusal the worker raised itself carries no code prefix.
+    expect(loadErrorText('loadVolume: x.nii needs 3.92 GiB', 'loadVolume', 'unsupported')).toBe(
+      'x.nii needs 3.92 GiB'
+    );
+    expect(loadErrorText('loadVolume: out of memory: grow', 'loadVolume', 'oom')).toBe('grow');
+    // Anything else is left alone, colons included.
+    expect(loadErrorText('fetch failed: 404', undefined, 'io')).toBe('fetch failed: 404');
+  });
+
   it('titles the protocol error codes and never toasts a cancel', () => {
     expect(titleForCode('unsupported')).toBe('Unsupported file');
     expect(titleForCode('parse')).toBe('Could not parse the file');

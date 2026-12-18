@@ -665,6 +665,30 @@ golden and runs both real files through the worker and WebGL renderer on both co
 The real-data case skips explicitly when the files are absent. No real data are committed.
 
 
+### Diffusion series and damaged headers (§3, §5, §6.1, §9.2)
+
+`python3 scripts/gen-dwi-fixtures.py` writes `testdata/dwi/` (27 files, about 0.5 MB) and its
+`manifest.json`. Each file either opens, at the affine and voxel values nibabel reads back, or is refused
+with the substrings its `error` entry lists. Four suites read the manifest, so adding a case there tests
+it everywhere:
+
+* `cargo test -p tvx-nifti --test dwi_fixtures`: the reader on every file.
+* `packages/wasm/src/size-limit.test.ts`: the worker's header preflight, size cap and gzip error wording.
+* `packages/engine/test/e2e/dwi-fixtures.spec.ts`: each file as a `File` through Chromium's real
+  `DecompressionStream`, the worker and the GPU. The pixel under the cursor is the analytic grey of
+  nibabel's value at the marker voxel, in the first and last frame. A dev-server URL would not work here,
+  because Vite answers `.gz` with `content-encoding: gzip`.
+* `packages/app/e2e/dwi-refusals.spec.ts`: the toast a user reads for each of the four ways a refusal
+  reaches the screen, opened by path through `tetravox://`.
+
+Real files: `TETRAVOX_DWI_TESTDATA=<openneuro-dwi root> cargo test --release -p tvx-nifti --test
+dwi_realdata` reads 25 OpenNeuro diffusion files against nibabel's affine and voxel values
+(`scripts/refvalues/dwi_refvalues.py`). It skips when the variable is unset.
+
+The generator packs headers field by field; `Nifti1Image.to_filename` would rewrite the forms. A case
+where Tetravox deliberately differs from nibabel names its reader in the manifest (`affine_from`,
+`data_from`).
+
 ### Native scene API regression coverage
 
 `pnpm exec vitest run --project app packages/app/src/main/scene-api.test.ts packages/app/src/renderer/src/store/controller.scene.test.ts`

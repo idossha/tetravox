@@ -33,17 +33,33 @@ fn isize_hint(b: &[u8]) -> u64 {
     u32::from_le_bytes([t[0], t[1], t[2], t[3]]) as u64
 }
 
-/// Drain a decoder in [`CHUNK`]-sized reads so `Phase::Inflate` and cancellation are observable.
-fn drain(mut dec: impl Read, hint: u64, what: &str, p: &mut dyn ProgressSink) -> Result<Vec<u8>> {
-    let mut out: Vec<u8> = Vec::new();
-    out.reserve_exact((hint as usize).min(MAX_RESERVE));
+/// The most a file may inflate to: the decoded bytes leave wasm as one `ArrayBuffer`, and Chromium
+/// allocates none larger than 2^31 − 2^21 bytes (`packages/wasm/src/size-limit.ts`, §9.2).
+pub(crate) const MAX_INFLATED: usize = (1 << 31) - (1 << 21);
+
+/// Drain a decoder into `out` in [`CHUNK`]-sized reads so `Phase::Inflate` and cancellation are
+/// observable.
+fn drain_into(
+    mut dec: impl Read,
+    out: &mut Vec<u8>,
+    hint: u64,
+    what: &str,
+    p: &mut dyn ProgressSink,
+) -> Result<()> {
     let mut buf = vec![0u8; CHUNK];
     loop {
         let n = dec
             .read(&mut buf)
             .map_err(|e| Error::Parse(format!("{what}: {e}")))?;
         if n == 0 {
-            break;
+            return Ok(());
+        }
+        if out.len() + n > MAX_INFLATED {
+            // `Unsupported`, not `OutOfMemory`: a refusal must not poison the instance (§5 rule 8).
+            return Err(Error::Unsupported(format!(
+                "the file inflates to more than {:.2} GiB, the most one file can hold",
+                MAX_INFLATED as f64 / (1u64 << 30) as f64
+            )));
         }
         out.extend_from_slice(&buf[..n]);
         p.report(Phase::Inflate, out.len() as u64, hint);
@@ -51,17 +67,38 @@ fn drain(mut dec: impl Read, hint: u64, what: &str, p: &mut dyn ProgressSink) ->
             return Err(Error::Cancelled);
         }
     }
+}
+
+fn drain(dec: impl Read, hint: u64, what: &str, p: &mut dyn ProgressSink) -> Result<Vec<u8>> {
+    let mut out: Vec<u8> = Vec::new();
+    out.reserve_exact((hint as usize).min(MAX_RESERVE));
+    drain_into(dec, &mut out, hint, what, p)?;
     Ok(out)
 }
 
-/// Inflate a gzip member (`.nii.gz`, `.mgz`, NRRD `encoding: gzip`).
+/// Inflate gzip (`.nii.gz`, `.mgz`, NRRD `encoding: gzip`). Every member is read, as gzip readers
+/// must, so concatenated members (`cat a.gz b.gz`, bgzip) are one file; zero padding after the last
+/// member is ignored, as `gzip -d` and Python do; anything else after it is refused by name.
 pub(crate) fn inflate_gzip(src: &[u8], p: &mut dyn ProgressSink) -> Result<Vec<u8>> {
-    drain(
-        flate2::read::GzDecoder::new(src),
-        isize_hint(src),
-        "gzip",
-        p,
-    )
+    let hint = isize_hint(src);
+    let mut out: Vec<u8> = Vec::new();
+    out.reserve_exact((hint as usize).min(MAX_RESERVE));
+    let mut rest = src;
+    loop {
+        let mut dec = flate2::bufread::GzDecoder::new(rest);
+        drain_into(&mut dec, &mut out, hint, "gzip", p)?;
+        rest = dec.into_inner();
+        if rest.iter().all(|&b| b == 0) {
+            return Ok(out);
+        }
+        if !is_gzip(rest) {
+            return Err(Error::Parse(format!(
+                "the file continues past the end of its gzip data ({} bytes that are not gzip); \
+                 recompress it, e.g. `gunzip -c in.nii.gz | gzip > fixed.nii.gz`",
+                rest.len()
+            )));
+        }
+    }
 }
 
 /// Inflate a zlib stream (MetaImage `CompressedData = True`). `hint` is the expected size, if known.
@@ -121,7 +158,9 @@ pub(crate) fn data_slice(
         .ok_or_else(|| Error::Parse("data extent overflows".into()))?;
     if raw.len() < end {
         return Err(Error::Parse(format!(
-            "truncated: {} voxels of {} need {need} B at offset {off}, file has {}",
+            "truncated: the header describes {} voxels of {} ({need} B from byte {off}), but the \
+             file holds only {} B — it was cut short, by an interrupted download or copy, or its \
+             header is wrong",
             n_vox,
             datatype.name(),
             raw.len()

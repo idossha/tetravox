@@ -11,6 +11,11 @@ python3 scripts/refvalues/mgz_refvalues.py                                      
 python3 scripts/refvalues/voxelbox_refvalues.py                                                > scripts/refvalues/voxelbox_refvalues.json
 ```
 
+`dwi_refvalues.py` is the one exception: it takes the root of 25 downloaded OpenNeuro diffusion files as
+`argv[1]` (the paths are in its `FILES`), and `crates/tvx-nifti/tests/dwi_realdata.rs` reads the same files from
+`$TETRAVOX_DWI_TESTDATA`. Run it with `python3 -P -E`, because it opens downloaded files. Run the test with
+`--release`; a debug build inflates the larger series (up to 355 M voxels) far more slowly.
+
 Both take an optional testdata root as `argv[1]`, defaulting to `$TETRAVOX_TESTDATA` and then to
 `/Users/idohaber/datasets/000/derivatives/SimNIBS/sub-ernie`.
 
