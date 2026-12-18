@@ -147,7 +147,8 @@ export function subjectToMniAffine(mni2conform: mat4): mat4 {
  * `scl_slope`/`scl_inter` are applied here, because §3 keeps them out of the samples.
  */
 export function sampleDeformation(field: VolumeDataset, world: vec3): vec3 | null {
-  if (field.nvols < 3) return null;
+  // A framed field (§9.2) holds one component on this thread.
+  if (field.nvols < 3 || field.framed === true) return null;
   const [nx, ny, nz] = field.dims;
   if (nx < 1 || ny < 1 || nz < 1) return null;
 

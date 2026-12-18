@@ -274,6 +274,8 @@ export interface VolumeDataset {
   dtype: 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'f32' | 'f64' | 'rgb24' | 'rgba32';
   data: TypedArray;                   // RAW on-disk samples, nx*ny*nz*nvols, i fastest. Kept on the UI thread
                                       // for probes AND BOUNDED LOCAL READS; never re-sent to a worker.
+  framed?: boolean;                   // §9.2 (2026-12-18): read one volume at a time; `data` is volume 0's
+                                      // only, and every reader goes through `datasets/frames.ts`. Absent: all
   sclSlope: number; sclInter: number;  // identity (1, 0) when the header says no scaling
   isLabel: boolean;
   labelIds?: Uint32Array;             // sorted unique ids, present iff isLabel
@@ -2500,6 +2502,9 @@ returns with no chunk after 64 MiB, so other ops run within a chunk's time.
                                  on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn volume_frame(handle: u32, vol_index: u32, float_linear: bool, norm16: bool,
                                     max_3d: u32, want_linear: bool) -> Result<JsValue, JsValue>;
+// §9.2 (2026-12-18): replaces the volume behind `handle` with a one-volume file of the same grid and
+// dtype; returns `{ data }`, its raw samples. Not an op: the worker calls it for a `framed` series.
+#[wasm_bindgen] pub fn volume_load_frame(handle: u32, bytes: Vec<u8>) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_surface(handle: u32, mask_id: Option<u32>, variant: &str,
                                     on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_boundary(handle: u32, mask_id: Option<u32>, variant: &str,
@@ -2692,6 +2697,9 @@ Every type below mirrors a §4 or §6 struct; the differences from §4 are the o
 * **Colours are 0..255** on the wire, 0..1 in §4 (§4.1).
 * **`Mat4x4 = number[]`, length 16, column-major** (§3).
 * `VolumeMeta.stats` and `.gpu` describe **volume 0 only**; other 4D indices come from `volumeFrame`.
+* `VolumeMeta.framed` (§9.2): the series is read one volume at a time. `loadVolume`'s `data` is volume 0's
+  samples only and each `volumeFrame` carries its own as `VolumeFrameT.data`; `fingerprint`, `nvols` and
+  `headerJson` describe the whole file, as for any other.
 * `SurfacePayload.nodeIndex` and `CutPayload.interpNodes` carry **internal** 0-based node indices;
   `ownerElm` / `ownerTet` carry **Gmsh element numbers** (§6.2).
 * Typed arrays travel as transferables. `IsolateCriteriaT` is `JSON.stringify`d into `mesh_isolate`, so it
@@ -2721,9 +2729,10 @@ export interface ProbeHitT { elementId: number; tag: number;      // mirrors §6
 
 export interface VolumeMeta { handle; name; fingerprint; dims; nvols; affine: Mat4x4; spacing;
   dtype; sclSlope; sclInter; isLabel; intentCode; units?; stats: StatsT; headerJson;
-  gpu: { format; scale; offset; filterable; chunked }; labelTable?: LabelEntryT[] }
+  gpu: { format; scale; offset; filterable; chunked }; labelTable?: LabelEntryT[]; framed?: boolean }
 export interface VolumeFrameT { volumeIndex: number; gpuBytes: ArrayBuffer; gpu: VolumeMeta['gpu'];
-  stats: StatsT; labelIds?: Uint32Array; denseIndexOf?: Uint32Array }   // present iff isLabel
+  stats: StatsT; labelIds?: Uint32Array; denseIndexOf?: Uint32Array;   // present iff isLabel
+  data?: ArrayBuffer }                                                 // present iff VolumeMeta.framed
 export interface MeshMeta { handle; name; fingerprint; nNodes; nTris; nTets; hasTris;
   appliedTransform: Mat4x4; dataSpace?; transformedSpace?; bounds; tags; fields: MeshFieldMeta[];
   skipped; orient; opt?; labelTables?: Record<string, LabelEntryT[]> }   // labelTables keyed by node-field name
@@ -4275,7 +4284,27 @@ all of it, at about 5× its size in peak memory. So `drain` reads the NIfTI-1/-2
 first 544 decompressed bytes and refuses at once, `unsupported`, when the size it declares is over the
 limit — naming the size, the grid and dtype, how many volumes fit and the `fslroi`/`mrconvert` that
 extracts them — and refuses any stream that grows past the limit regardless. `tvx-nifti`'s inflate
-stops at the same number. Lifting it means streaming frames into wasm, not a bigger buffer (ROADMAP).
+stops at the same number.
+
+**A series over that limit is read one volume at a time** (2026-12-18, `packages/wasm/src/framed.ts`).
+When the header says NIfTI-1, NIfTI-2 or MGH, more than one volume, the header plus one volume within the
+limit and at most 16 GiB in all, `drain` keeps each volume in its own `ArrayBuffer` as it streams past
+(Chromium holds many of those; one worker held 4.09 GiB of them in a probe) and fingerprints them with
+`tvxfp1` over the same windows `tvx_core` reads. The worker hands wasm a one-volume file: the series'
+header with `dim[4..7]` (MGH: `nframes`) set to 1, then volume *k*, then anything after the voxels.
+`volume_load_frame` swaps another such file in behind the same handle, refusing one whose grid or dtype
+differs, so wasm holds one volume and the worker the whole file. Every op that names a `volumeIndex`
+(§6.5) swaps the volume it needs in first and passes 0. `volumeFrame` always reads it and returns its
+samples as `data`; the UI thread keeps volume 0's in `VolumeDataset.data` and the last four others in
+`datasets/frames.ts`, and drops a frame's texture when it drops its samples, so such a series holds at most
+five volumes on the GPU (an ordinary series keeps every frame it has shown). The probe, the voxel box, the line sampler and the ray pick read through
+`frameSamples`, which answers `null` for one not yet arrived (a probe then shows the voxel without a value).
+Refused on such a series: `volumeTensor` (the six components of a voxel are in six volumes, `unsupported`
+with the reason; its probe then shows one value), a mesh isolated by it as a label volume (not offered), and
+its use as a deformation field (§3; a warp that large does not occur). A file whose voxels continue in
+gzip members Chromium does not read is refused with the `gunzip | gzip` that rewrites it, since wasm can no
+longer inflate it whole; padding after a complete series is ignored. A `.mgz` is inflated by wasm, so it
+keeps the limit.
 
 ---
 

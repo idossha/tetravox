@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
+import { MAX_FRAMED_BYTES } from './framed';
 import { MAX_SOURCE_BYTES, describeImageHeader, tooLargeMessage } from './size-limit';
 import { loadSource, readStream } from './sources';
 
@@ -116,6 +117,15 @@ describe('tooLargeMessage', () => {
     expect(m).toContain('mrconvert dwi.nii.gz -coord 3 0:145 part.nii.gz');
   });
 
+  it('names the 16 GiB a series is read in, and what fits in it', () => {
+    const shape = describeImageHeader(nifti1([145, 174, 145, 600], 64, 64))!;
+    const m = tooLargeMessage('dwi.nii.gz', shape.needed, shape, MAX_FRAMED_BYTES);
+    expect(m).toContain('16.35 GiB');
+    expect(m).toContain('at most 16.00 GiB, one volume at a time');
+    expect(m).toContain('587 of its 600 volumes');
+    expect(m).not.toContain('2.00 GiB');
+  });
+
   it('suggests resampling when even one volume is too large', () => {
     const shape = describeImageHeader(nifti1([2048, 2048, 200], 16, 32))!;
     expect(tooLargeMessage('ct.nii', shape.needed, shape)).toContain('mrgrid');
@@ -132,12 +142,22 @@ describe('readStream size limit', () => {
     expect(pulls.n, 'the reader must stop at the header').toBeLessThanOrEqual(2);
   });
 
-  it('refuses the committed big-claim fixture with the words its manifest requires', async () => {
+  // As the worker reads them: a series over 2 GiB is read one volume at a time (§9.2), so the
+  // 3.9 GiB claim gets past the size gate and is found cut short; the 16.4 GiB one does not.
+  for (const name of ['big_claim_3p9GiB.nii.gz', 'big_claim_16p4GiB.nii.gz']) {
+    it(`refuses ${name} with the words its manifest requires`, async () => {
+      const want = manifest.cases[name]!.worker_error!.contains;
+      const bytes = new Uint8Array(readFileSync(`${DWI}${name}`));
+      const read = readStream(name, stream(bytes), bytes.length, undefined, { framed: true });
+      for (const needle of want) await expect(read).rejects.toThrow(needle);
+    });
+  }
+
+  it('without frames, a series over 2 GiB is refused from its header', async () => {
     const name = 'big_claim_3p9GiB.nii.gz';
-    const want = manifest.cases[name]!.worker_error!.contains;
     const bytes = new Uint8Array(readFileSync(`${DWI}${name}`));
     const read = readStream(name, stream(bytes), bytes.length);
-    for (const needle of want) await expect(read).rejects.toThrow(needle);
+    await expect(read).rejects.toThrow('146 of its 288 volumes');
   });
 
   it('refuses past the limit even without a header it recognises', async () => {

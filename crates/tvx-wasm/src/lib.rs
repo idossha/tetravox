@@ -142,6 +142,14 @@ pub fn parse_lut(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     Ok(o.into())
 }
 
+/// Replace the resident frame of a volume the worker reads one frame at a time (§6.4, §9.2;
+/// 2026-12-18): `bytes` is a one-volume file of the same shape and type. Returns `{ data }`, that
+/// frame's raw samples. The worker calls it before any op that names a frame of such a volume.
+#[wasm_bindgen]
+pub fn volume_load_frame(handle: u32, bytes: Vec<u8>) -> Result<JsValue, JsValue> {
+    volume::load_frame(handle, bytes, &mut tvx_core::NoProgress).map_err(err::map)
+}
+
 /// The **only** way to display a 4D index ≠ 0 (§6.5.2). Returns `VolumeFrameT`.
 #[wasm_bindgen]
 pub fn volume_frame(

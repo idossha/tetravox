@@ -163,9 +163,14 @@ export interface VolumeDataset {
   dtype: 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'f32' | 'f64' | 'rgb24' | 'rgba32';
   /**
    * RAW on-disk samples, `nx*ny*nz*nvols`, i fastest. Kept on the UI thread for probes only; never
-   * re-sent to a worker.
+   * re-sent to a worker. Volume 0's only when `framed`; read a frame through `frameSamples`.
    */
   data: TypedArray;
+  /**
+   * §9.2 (2026-12-18): the series is larger than one buffer can hold, so it is read one volume at a
+   * time and `data` holds volume 0 only. Absent: `data` holds every volume.
+   */
+  framed?: boolean;
   /** Identity `(1, 0)` when the header says no scaling. */
   sclSlope: number;
   sclInter: number;

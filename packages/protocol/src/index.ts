@@ -175,6 +175,12 @@ export interface VolumeMeta {
   };
   /** Parsed from `LoadSource.sidecars.lut`; colours 0..255 (§4.1). */
   labelTable?: LabelEntryT[];
+  /**
+   * §9.2 (2026-12-18): the series is larger than one buffer can hold, so the worker reads it one
+   * volume at a time. `loadVolume`'s `data` is then volume 0's samples only, and each
+   * `volumeFrame` brings its own. Absent: `data` holds every volume.
+   */
+  framed?: boolean;
 }
 
 /** `volumeFrame` result — everything that is per-4D-index. */
@@ -183,6 +189,8 @@ export interface VolumeFrameT {
   gpuBytes: ArrayBuffer;
   gpu: VolumeMeta['gpu'];
   stats: StatsT;
+  /** Present iff `VolumeMeta.framed`: this volume's raw samples, for probes (§9.2). */
+  data?: ArrayBuffer;
   /** Present iff `isLabel`. */
   labelIds?: Uint32Array;
   /** Present iff `isLabel`. */

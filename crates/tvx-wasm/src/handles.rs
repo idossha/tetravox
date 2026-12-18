@@ -166,6 +166,18 @@ pub fn with_mesh<R>(handle: u32, f: impl FnOnce(&MeshState) -> Result<R>) -> Res
     })
 }
 
+/// Put `v` where the volume behind `handle` was, keeping the handle (§9.2's one-frame volumes).
+pub fn replace_volume(handle: u32, v: Volume) -> Result<()> {
+    REG.with(|r| match r.borrow_mut().map.get_mut(&handle) {
+        Some(Dataset::Volume(slot)) => {
+            **slot = v;
+            Ok(())
+        }
+        Some(_) => Err(Error::Parse(format!("handle {handle} is not a volume"))),
+        None => Err(missing(handle)),
+    })
+}
+
 pub fn with_mesh_mut<R>(handle: u32, f: impl FnOnce(&mut MeshState) -> Result<R>) -> Result<R> {
     REG.with(|r| match r.borrow_mut().map.get_mut(&handle) {
         Some(Dataset::Mesh(m)) => f(m),

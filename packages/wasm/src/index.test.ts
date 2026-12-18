@@ -67,6 +67,8 @@ describe('§6.4 wasm export surface', () => {
       'tract_scan_end_pass',
       'tract_scan_ready',
       'tract_scan_finish',
+      // Driven by `volumeFrame` and every op that names a volume of a framed series (§9.2).
+      'volume_load_frame',
       'initSync',
       'wasm_heap_bytes',
       'tvx_version',

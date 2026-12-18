@@ -898,7 +898,8 @@ export class MeshLayerRuntime implements LayerRuntime {
     let samples: ArrayBuffer | undefined;
     if (spec.labelVolume !== undefined) {
       const ds = this.#ctx.dataset(spec.labelVolume.datasetId);
-      if (ds !== undefined && ds.kind === 'volume') {
+      // A framed series (§9.2) holds one volume on this thread; isolating by it is not offered.
+      if (ds !== undefined && ds.kind === 'volume' && ds.framed !== true) {
         volume = ds;
         // §5 rule 2: structured-cloned, never transferred — transferring would detach the array
         // §4.3 keeps on the UI thread for probes, and every probe after the first would read zeros.

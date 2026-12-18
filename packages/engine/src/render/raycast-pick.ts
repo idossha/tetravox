@@ -21,6 +21,7 @@ import {
   rayThroughBox,
 } from './raycast-math';
 import type { ValueGate } from './raycast-math';
+import { frameSamples } from '../datasets/frames';
 
 /** The shader's finite stand-in for an unbounded threshold edge (`passes/slice.ts`). */
 const UNBOUNDED = 1e30;
@@ -100,8 +101,9 @@ function voxelSampler(
   linear: boolean
 ): (x: number, y: number, z: number) => number {
   const [nx, ny, nz] = ds.dims.map((d) => Math.max(1, Math.trunc(d))) as [number, number, number];
-  const base = Math.min(Math.max(0, frame), Math.max(0, ds.nvols - 1)) * nx * ny * nz;
-  const { data, sclSlope, sclInter } = ds;
+  // A framed series' frame that has not arrived reads as 0, like a voxel outside the volume.
+  const { data, base } = frameSamples(ds, frame) ?? { data: new Uint8Array(0), base: 0 };
+  const { sclSlope, sclInter } = ds;
   const at = (i: number, j: number, k: number): number =>
     Number(data[base + (k * ny + j) * nx + i] ?? 0) * sclSlope + sclInter;
   const clamp = (v: number, n: number): number => Math.min(n - 1, Math.max(0, v));

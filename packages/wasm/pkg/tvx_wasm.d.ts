@@ -304,6 +304,13 @@ export function volume_frame(handle: number, vol_index: number, float_linear: bo
 
 export function volume_label_centroids(handle: number, vol_index: number): any;
 
+/**
+ * Replace the resident frame of a volume the worker reads one frame at a time (§6.4, §9.2;
+ * 2026-12-18): `bytes` is a one-volume file of the same shape and type. Returns `{ data }`, that
+ * frame's raw samples. The worker calls it before any op that names a frame of such a volume.
+ */
+export function volume_load_frame(handle: number, bytes: Uint8Array): any;
+
 export function volume_marching_cubes(handle: number, vol_index: number, iso: number, smooth: boolean, on_progress: Function, max_reduction?: number | null): any;
 
 /**
@@ -399,6 +406,7 @@ export interface InitOutput {
     readonly tvx_version: () => [number, number];
     readonly volume_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly volume_label_centroids: (a: number, b: number) => [number, number, number];
+    readonly volume_load_frame: (a: number, b: number, c: number) => [number, number, number];
     readonly volume_marching_cubes: (a: number, b: number, c: number, d: number, e: any, f: number) => [number, number, number];
     readonly volume_marching_cubes_label: (a: number, b: number, c: number, d: number, e: any) => [number, number, number];
     readonly volume_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];

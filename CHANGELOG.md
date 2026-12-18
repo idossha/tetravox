@@ -37,10 +37,11 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
   layer that showed nothing: a header with a zero size, and a NIfTI whose voxel-to-world matrix is empty or
   holds NaN. The second kind now opens through its other matrix, as MRtrix3 opens it; the first is refused.
   A NIfTI that says its data starts at byte 0 now opens as FSL reads it, not with the header drawn as voxels.
-- **A file too large to open is refused at once, with what would fit.** A diffusion series over 2 GiB once
-  decompressed used to read for a minute and then fail with "Array buffer allocation failed". Tetravox now
-  refuses it from its header straight away, says how many of its volumes fit, and gives the `fslroi` or
-  `mrconvert` command that extracts them.
+- **A diffusion series over 2 GiB opens.** It used to read for a minute and then fail with "Array buffer
+  allocation failed". Tetravox now reads such a file one volume at a time, up to 16 GiB, and the slider, the
+  probe and the histogram work as they do for any series. One volume larger than 2 GiB, a file over 16 GiB,
+  or a `.mgz` over 2 GiB is refused from its header straight away, with how many volumes fit and the `fslroi`
+  or `mrconvert` command that extracts them.
 - **Clearer reasons when a file will not open.** An Analyze or NIfTI `.hdr`/`.img` pair is refused with the
   command that converts it, not "unrecognised mesh format". A gzip file cut short says it is incomplete. A
   NIfTI stored as complex or 64-bit integers names the conversion. The message now starts with the reason,

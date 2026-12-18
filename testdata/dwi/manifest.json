@@ -109,8 +109,8 @@
     ]
    }
   },
-  "big_claim_3p9GiB.nii.gz": {
-   "why": "a header claiming 145x174x145x288 float32 (3.9 GiB) over a 33 KB body: the worker refuses it from the header (size limit), the Rust reader as truncated",
+  "big_claim_16p4GiB.nii.gz": {
+   "why": "a header claiming 145x174x145x600 float64 (16.4 GiB) over a 33 KB body: over the 16 GiB a series can be read in, so the worker refuses it from the header",
    "error": {
     "kind": "Parse",
     "contains": [
@@ -119,11 +119,27 @@
    },
    "worker_error": {
     "contains": [
-     "3.92 GiB",
-     "2.00 GiB",
-     "146 of its 288 volumes",
+     "16.35 GiB",
+     "16.00 GiB",
+     "587 of its 600 volumes",
      "fslroi",
      "mrconvert"
+    ]
+   }
+  },
+  "big_claim_3p9GiB.nii.gz": {
+   "why": "a header claiming 145x174x145x288 float32 (3.9 GiB) over a 33 KB body: the worker reads it one volume at a time and finds it cut short, the Rust reader as truncated",
+   "error": {
+    "kind": "Parse",
+    "contains": [
+     "truncated"
+    ]
+   },
+   "worker_error": {
+    "contains": [
+     "truncated",
+     "288 volumes",
+     "145\u00d7174\u00d7145 float32"
     ]
    }
   },

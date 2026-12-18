@@ -224,8 +224,12 @@ def build(out: Out) -> None:
     refuse("bad_no_transform.nii.gz", bytes(nt), "sform singular, no qform, pixdim 0", "Parse", "no usable voxel-to-world transform", compress=True)
     b = bytearray(base); struct.pack_into("<8h", b, 40, 4, 145, 174, 145, 288, 1, 1, 1)
     refuse("big_claim_3p9GiB.nii.gz", bytes(b), "a header claiming 145x174x145x288 float32 (3.9 GiB) over a 33 KB body: "
-           "the worker refuses it from the header (size limit), the Rust reader as truncated", "Parse", "truncated", compress=True)
-    out.cases["big_claim_3p9GiB.nii.gz"]["worker_error"] = {"contains": ["3.92 GiB", "2.00 GiB", "146 of its 288 volumes", "fslroi", "mrconvert"]}
+           "the worker reads it one volume at a time and finds it cut short, the Rust reader as truncated", "Parse", "truncated", compress=True)
+    out.cases["big_claim_3p9GiB.nii.gz"]["worker_error"] = {"contains": ["truncated", "288 volumes", "145×174×145 float32"]}
+    b = bytearray(base); struct.pack_into("<8h", b, 40, 4, 145, 174, 145, 600, 1, 1, 1); struct.pack_into("<2h", b, 70, 64, 64)
+    refuse("big_claim_16p4GiB.nii.gz", bytes(b), "a header claiming 145x174x145x600 float64 (16.4 GiB) over a 33 KB body: "
+           "over the 16 GiB a series can be read in, so the worker refuses it from the header", "Parse", "truncated", compress=True)
+    out.cases["big_claim_16p4GiB.nii.gz"]["worker_error"] = {"contains": ["16.35 GiB", "16.00 GiB", "587 of its 600 volumes", "fslroi", "mrconvert"]}
 
 
 def read_back(out: Out) -> None:

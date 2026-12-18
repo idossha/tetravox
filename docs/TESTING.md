@@ -667,7 +667,7 @@ The real-data case skips explicitly when the files are absent. No real data are 
 
 ### Diffusion series and damaged headers (§3, §5, §6.1, §9.2)
 
-`python3 scripts/gen-dwi-fixtures.py` writes `testdata/dwi/` (28 files, about 0.5 MB) and its
+`python3 scripts/gen-dwi-fixtures.py` writes `testdata/dwi/` (32 files, about 0.6 MB) and its
 `manifest.json`. Each file either opens, at the affine and voxel values nibabel reads back, or is refused
 with the substrings its `error` entry lists. Four suites read the manifest, so adding a case there tests
 it everywhere:
@@ -689,7 +689,10 @@ analytic ellipse, then reads it as FSL and expects the one `TENSOR` message nami
 
 Real files: `TETRAVOX_DWI_TESTDATA=<openneuro-dwi root> cargo test --release -p tvx-nifti --test
 dwi_realdata` reads 25 OpenNeuro diffusion files against nibabel's affine and voxel values
-(`scripts/refvalues/dwi_refvalues.py`). It skips when the variable is unset. The comparison with FSL and
+(`scripts/refvalues/dwi_refvalues.py`). It skips when the variable is unset. A series over 2 GiB:
+`TETRAVOX_DWI_LARGE=<file> pnpm --filter @tetravox/engine exec playwright test dwi-large-realdata` opens the
+3.21 GiB float64 series `scripts/refvalues/dwi_large_refvalues.py` makes, one volume at a time (§9.2), and checks
+four volumes' probes, pixels and `Stats` against nibabel; it skips when the variable is unset. The comparison with FSL and
 MRtrix3 that `docs/USER_GUIDE.md` § Diffusion MRI reports was run once by hand, with those tools, and is not a
 suite: rerun it before changing what that section claims.
 

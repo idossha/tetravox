@@ -112,8 +112,9 @@ NIfTI-2, 5D vector, slope/inter, a masked int16 series that must stay a scalar),
 disagree, qform only with `qfac 3`, no forms, a singular or NaN sform, `vox_offset 0`) and `gz_*` (two
 members, zero padding). Files that must be refused are `bad_*` (dims 0, truncated, empty, a damaged
 `sizeof_hdr`, int64, complex64, a `.hdr`/`.img` pair, ANALYZE, trailing garbage, no usable transform)
-and `big_claim_3p9GiB.nii.gz`, a 33 KB file whose header claims 3.9 GiB. The worker refuses it from the
-header alone, under `worker_error`. `dwi_int16_las_7vol` carries `.bval`/`.bvec` beside it.
+and two 33 KB files whose headers claim more: `big_claim_3p9GiB.nii.gz` (3.9 GiB), which the worker reads
+one volume at a time and finds cut short, and `big_claim_16p4GiB.nii.gz` (16.4 GiB), which it refuses from
+the header alone, both under `worker_error`. `dwi_int16_las_7vol` carries `.bval`/`.bvec` beside it.
 `tensor_mrtrix_order.nii.gz` is `tensor_fsl.nii.gz` as MRtrix3 `dwi2tensor` writes it (xx,yy,zz,xy,xz,yz in
 world axes); its `tensor` entry names the file it must draw as.
 

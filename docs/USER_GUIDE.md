@@ -533,6 +533,9 @@ volumes, not b-values: the `.bval` file says which volume is which.
   sits on the pane background instead of a black box.
 - **Integer series** (`int16`, `uint16`) open as scans, not as label maps, even when they hold few distinct
   values.
+- **A series over 2 GiB once decompressed** (a high-resolution multi-shell run, or a float64 file from a Python
+  pipeline) opens too, up to 16 GiB: Tetravox keeps the file in memory and reads one volume at a time, so each
+  step to a new volume takes a moment. Tensor ellipsoids are not drawn from a tensor file that large.
 
 ### Derived maps: FA, MD, the principal direction
 
@@ -571,7 +574,8 @@ one at a guess.
 
 | Message starts with | Why | What to do |
 |---|---|---|
-| "… needs 3.92 GiB once decompressed … 146 of its 288 volumes would fit" | one file can be at most 2.00 GiB once decompressed | extract fewer volumes: the message gives the `fslroi` and `mrconvert` commands; for diffusion, the b = 0 volumes and one shell (`dwiextract -shells`) |
+| "… needs 16.35 GiB once decompressed … 587 of its 600 volumes would fit" | a series over 2 GiB opens one volume at a time, up to 16 GiB; one volume, or a `.mgz`, can be at most 2 GiB | extract fewer volumes: the message gives the `fslroi` and `mrconvert` commands; for diffusion, the b = 0 volumes and one shell (`dwiextract -shells`) |
+| "tensor glyphs need all six components at once …" | a tensor file over 2 GiB is read one volume at a time | show it as Scalar, or crop it (`mrgrid … crop`) below 2 GiB |
 | "two-file NIfTI (.hdr/.img)" or "ANALYZE 7.5" | the pair format is not read | `fslchfiletype NIFTI_GZ x.hdr` or `mrconvert x.hdr x.nii.gz` |
 | "… is incomplete: its gzip data ends early" or "truncated: the header describes …" | the file was cut short | download or copy it again |
 | "NIfTI datatype complex64" / "int64" | complex or 64-bit integer voxels | `fslcomplex -realabs` / `fslmaths in out -odt float` (or `mrcalc -abs`, `mrconvert -datatype float32`) |
