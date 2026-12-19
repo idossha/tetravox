@@ -8,6 +8,10 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.10.0] - 2026-12-19
+
 ### Added
 
 - **Electrodes stand on the skin.** The **Shape** control in a points layer's editor is now a row of three
