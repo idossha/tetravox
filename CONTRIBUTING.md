@@ -68,4 +68,5 @@ the smallest file that reproduces it if you can share it. Security issues go thr
 
 ## Licence
 
-By contributing you agree that your contributions are licensed under the MIT License in [LICENSE](LICENSE).
+By contributing you agree that your contributions are licensed under the GNU General Public License,
+version 3, in [LICENSE](LICENSE).

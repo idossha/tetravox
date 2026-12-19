@@ -26,6 +26,12 @@ and the versions are [semantic](https://semver.org/spec/v2.0.0.html).
 - **A Diffusion MRI page in the guide**: opening a series, tensors from FSL, MRtrix3 and SimNIBS, what each
   refusal means, and how Tetravox compares with FSL and MRtrix3 on 26 OpenNeuro files.
 
+### Changed
+
+- **Tetravox is now licensed under the GNU General Public License, version 3.** It stays free to use, study, change
+  and share; a changed version you distribute must be shared under the same licence, with its source. Versions up to
+  0.9.1 keep the MIT License they were released under. The licence text now comes with the app.
+
 ### Fixed
 
 - **A diffusion-weighted volume's histogram is its own.** Stepping through a 4D series, the histogram, the

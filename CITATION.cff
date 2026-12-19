@@ -6,7 +6,7 @@ version: 0.9.1
 date-released: '2026-12-15'
 url: 'https://idossha.github.io/tetravox/'
 repository-code: 'https://github.com/idossha/tetravox'
-license: MIT
+license: GPL-3.0-only
 abstract: 'High-performance viewer for medical imaging volumes and meshes (NIfTI, Gmsh, GIfTI, FreeSurfer, STL/PLY/OBJ), built in Rust, WebGL2 and Electron.'
 authors:
   - family-names: Haber

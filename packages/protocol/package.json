@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Worker envelope and every op args/result type (ARCHITECTURE.md §6.5). FROZEN.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {

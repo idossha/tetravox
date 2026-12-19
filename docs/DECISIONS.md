@@ -6534,3 +6534,11 @@ The maintainer wants files over 2 GiB to open. Two ceilings rule out one array: 
 Rejected: *a `SharedArrayBuffer`* (no threads, §1); *wasm64* (Rust's `wasm64-unknown-unknown` is a tier-3 target that needs nightly, which §10 forbids); *mapping the file through the main process* (raw bytes never cross IPC, §5); *a downsampled preview* (a different image from the file's); *keeping every frame on the UI thread* (the same ceiling); *re-reading the file from disk for each volume* (a `.nii.gz` would be inflated from the start every time).
 
 Evidence: `packages/wasm/src/framed.test.ts` reads ten committed 4D fixtures (NIfTI-1 little- and big-endian, NIfTI-2, 5D, scaled, `vox_offset 0`, MGH) with the limit lowered to one volume. Every volume's samples, `Stats` and texture bytes equal the whole-file read, and so do the fingerprint, for a file over 8 MiB too, and the header JSON.
+
+## 2026-12-18 — Tetravox is licensed under GPL-3.0-only, from 0.10.0
+
+The maintainer chose the GNU General Public License, version 3, for the whole repository: the app, the engine, the crates, the Python client and the extension SDK. Releases up to 0.9.1 stay under the MIT License they were published with; that grant cannot be withdrawn. Every commit is the maintainer's, so no other contributor had to agree.
+
+**`GPL-3.0-only`, not `-or-later`.** "Version 3" is what was asked for. Widening it later is possible; narrowing is not.
+
+**What it means for the parts.** The runtime dependencies are all under permissive licences that GPL-3.0 code may include. An extension runs inside the app, so a new one needs a GPL-compatible licence; the sEEG and Tract tools extensions are MIT, which is one. Sample data and fonts keep their own licences. Every installer now carries the licence text (`LICENSE.txt` in the app's resources); none did before.

@@ -515,7 +515,7 @@ export function packageJsonFor(hostApi, coreVersion, subpaths = []) {
     name: PACKAGE_NAME,
     version: sdkVersion(hostApi, coreVersion),
     description: `Types and runtime shim for Tetravox modules (host API ${hostApi}, core ${coreVersion}).`,
-    license: 'MIT',
+    license: 'GPL-3.0-only',
     type: 'module',
     main: './index.js',
     types: './index.d.ts',

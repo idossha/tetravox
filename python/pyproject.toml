@@ -8,13 +8,13 @@ version = "0.1.0"
 description = "Automation client for Tetravox: load neuroimaging data, configure a visualisation, and capture screenshots, slice sweeps and 3D orbits from a script."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "Tetravox contributors" }]
 keywords = ["neuroimaging", "visualization", "nifti", "gmsh", "simnibs", "screenshot"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: MIT License",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Programming Language :: Python :: 3",
   "Topic :: Scientific/Engineering :: Visualization",
 ]

@@ -6,7 +6,7 @@ import { withBase } from 'vitepress';
   <footer class="foot">
     <p>
       The head, its tissues, mesh and fields are the SimNIBS example subject “ernie” (GPL-3.0). The
-      tracts are from OpenNeuro diffusion data, tracked with MRtrix3. Tetravox is MIT licensed.
+      tracts are from OpenNeuro diffusion data, tracked with MRtrix3. Tetravox is GPL-3.0 licensed.
     </p>
     <nav aria-label="More">
       <a :href="withBase('/get-started')">First steps</a>
