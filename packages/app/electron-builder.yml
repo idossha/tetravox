@@ -43,6 +43,9 @@ extraResources:
     to: .
     filter:
       - '**/*'
+  # GPL-3.0 §4: every copy carries the licence.
+  - from: ../../LICENSE
+    to: LICENSE.txt
 
 asar: true
 npmRebuild: false

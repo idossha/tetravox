@@ -216,7 +216,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'MIT licensed. macOS, Linux and Windows.',
+      message: 'GPL 3.0 licensed. macOS, Linux and Windows.',
     },
   },
 });

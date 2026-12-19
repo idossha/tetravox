@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "High-performance NIfTI + mesh viewer. See docs/ARCHITECTURE.md.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "packageManager": "pnpm@10.30.3",
   "engines": {
     "node": ">=22"

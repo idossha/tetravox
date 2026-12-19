@@ -13,7 +13,7 @@
   <a href="https://github.com/idossha/tetravox/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/idossha/tetravox/ci.yml?branch=main&label=CI&style=flat" alt="CI status"></a>
   <a href="https://idossha.github.io/tetravox/"><img src="https://img.shields.io/badge/docs-website-blue?style=flat" alt="Documentation"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-lightgrey?style=flat" alt="Platforms: macOS, Linux, Windows">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat" alt="License: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-green?style=flat" alt="License: GPL 3.0"></a>
 </p>
 
 ---
@@ -30,7 +30,8 @@ layout with two independent panes and ready-made looks, panes you can unlink, a 
 
 **[idossha.github.io/tetravox](https://idossha.github.io/tetravox/)**.
 
-Tetravox is MIT licensed. 
+Tetravox is free software under the [GNU General Public License, version 3](LICENSE). Versions up to 0.9.1 were
+released under the MIT License. Copyright © 2026 Ido Haber.
 
 Applications can bundle and manage their own TetraVox copy through the public
 [managed-mode API](docs/MANAGED-MODE.md).
