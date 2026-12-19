@@ -3,7 +3,10 @@ import { withBase } from 'vitepress';
 
 // From docs/USER_GUIDE.md, "Opening data & formats".
 const kinds = [
-  ['Scans', 'NIfTI, 3D or 4D, FreeSurfer MGH and MGZ, NRRD and MetaImage.'],
+  [
+    'Scans',
+    'NIfTI, 3D or 4D, including diffusion series and tensors, FreeSurfer MGH and MGZ, NRRD and MetaImage.',
+  ],
   ['Atlases', 'Any label volume, named from the lookup table beside it.'],
   ['Surfaces', 'GIfTI and FreeSurfer surfaces, with curvature and .annot parcellations.'],
   ['Head meshes', 'Gmsh .msh from SimNIBS, VTK, MEDIT, STL, PLY, OBJ and OFF.'],

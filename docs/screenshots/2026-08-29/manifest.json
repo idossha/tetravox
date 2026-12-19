@@ -351,6 +351,13 @@
     "size": "wide"
   },
   {
+    "file": "features/feat-dti-vs-fsleyes-ds000206.jpg",
+    "group": "features",
+    "title": "Diffusion tensors beside FSLeyes",
+    "what_it_shows": "The same FSL dtifit tensors in Tetravox (left) and FSLeyes (right): corpus callosum red, corticospinal tract blue, cingulum green.",
+    "dataset": "OpenNeuro ds000206 (CC0)"
+  },
+  {
     "file": "features/feat-volume-render-ct.png",
     "group": "features",
     "title": "Volume render beside a brain window",

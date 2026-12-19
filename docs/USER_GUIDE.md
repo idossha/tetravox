@@ -669,6 +669,11 @@ Open a **TRX**, **MRtrix TCK** or **TrackVis TRK** file over the scan it was tra
 in world millimetres, so they overlay any open volume or mesh, coloured by direction (red left-right, green
 front-back, blue up-down).
 
+**Open the copy that was saved in the scan's space.** Some pipelines track in an aligned (ACPC) or diffusion space
+and write one copy there and one moved onto the T1. The file does not say which space it is in, so Tetravox
+cannot warn you: if the streamlines sit tilted or shifted against the white matter, open the other copy, or move them
+with MRtrix3's `tcktransform`.
+
 **Large files** open as a uniform subset, labelled for example "displaying 48,300 of 200,000 streamlines";
 the same scene reopens to the same subset. **Load full** reads up to 25 million points, whatever
 the graphics memory; a larger file stays a subset.
