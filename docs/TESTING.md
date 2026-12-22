@@ -31,6 +31,7 @@ golden PNG for regression. Never "verify" a rendering change by looking at a pic
 | `scripts/e2e-quiet-check.sh` | runs `pnpm e2e` and proves it took neither the screen nor the focus (§2.2) |
 | `node --test scripts/sync-module-docs.test.mjs` · `node scripts/sync-module-docs.mjs --check` | the module-docs generator's own fixtures, then the check that `docs/AUTOMATION.md` §2.7 still matches the manifests (the `docs-guard` job) |
 | `python -m unittest discover -s python/tests` | the Python client's document tests — standard library only, no install (the `python` job) |
+| `pnpm bundle` | the engine as one ES module in `packages/engine/dist/`, for the maintainer's website (`docs/ARCHITECTURE.md` §1). Needs `pnpm wasm`. `packages/engine/test/e2e/bundle.spec.ts` builds its own copy and loads it |
 | `pnpm bench` · `pnpm bench --check` · `pnpm bench --update` | the synthetic benchmark suite (`docs/BENCHMARKS.md` "Synthetic suite"); `--check` fails on a regression against this machine's baseline, `--update` records it. Needs `pnpm wasm`; ~10 min; **not in CI** |
 | `node --test scripts/bench.test.mjs` | the regression check's own rules, driven red with planted slowdowns |
 

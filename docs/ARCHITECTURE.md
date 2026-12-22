@@ -53,6 +53,9 @@ External applications open local `.tetravox.json` files through the native execu
 uses `--job`. External applications may also use the native scene API below. Workers retain HTTP loading for engine tests and existing dataset sources. Remote browsing
 and Range requests remain outside scope. Native and test hosts share the WebGL2 engine, and so do the
 documentation site's own scenes, over the same HTTP loading; the site is not an integration surface.
+**One narrow exception (2026-12-21):** `pnpm bundle` builds the engine as one ES module with its worker and
+wasm beside it, for the maintainer's own TI-Toolbox website, which pins a copy. It is the engine's ordinary
+interface and nothing more: no protocol, no published package, no compatibility between copies.
 
 ---
 

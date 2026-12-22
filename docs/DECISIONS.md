@@ -6542,3 +6542,15 @@ The maintainer chose the GNU General Public License, version 3, for the whole re
 **`GPL-3.0-only`, not `-or-later`.** "Version 3" is what was asked for. Widening it later is possible; narrowing is not.
 
 **What it means for the parts.** The runtime dependencies are all under permissive licences that GPL-3.0 code may include. An extension runs inside the app, so a new one needs a GPL-compatible licence; the sEEG and Tract tools extensions are MIT, which is one. Sample data and fonts keep their own licences. Every installer now carries the licence text (`LICENSE.txt` in the app's resources); none did before.
+
+## 2026-12-21 — A browser bundle for the maintainer's own TI-Toolbox website, and for nothing else (§1)
+
+The TI-Toolbox website gets a page that computes a field in the browser and shows it in slices and in 3D. The viewer it needs is this engine, and that site is built with Jekyll, which cannot compile it. `pnpm bundle` therefore writes the engine as one ES module, its worker and its wasm (`packages/engine/bundle.config.mjs`), and the site commits a copy whose `README.md` names the version and commit it was built from.
+
+**This narrows 2026-09-13's native-only decision for one consumer; it does not reverse it.** That decision retired embedding Tetravox in other applications: a protocol, a message transport and a promise to keep both working. None of that returns. The bundle has no interface of its own, is attached to no release, is published to no registry, and promises nothing between two copies: the site updates by replacing the folder and testing its page. The desktop app stays the product and the way another application shows its data.
+
+**Built with what is here.** The app's Vite builds it, so there is no new dependency. It is not Vite's library mode, which would inline the worker and the wasm as text; with a relative base, the module finds its worker and the worker finds its wasm wherever the folder is served. It needs no cross-origin isolation, because the engine uses no threads (§1).
+
+Rejected: *an iframe of the documentation site's live scenes* (they show fixed files and take no values); *an npm package* (that is the compatibility promise); *a second viewer on the website* (NiiVue, or a canvas of its own: two renderers to keep in agreement with each other).
+
+Evidence: `packages/engine/test/e2e/bundle.spec.ts` builds it, serves the folder alone under a nested path, loads it into a plain page and reads a voxel back.
