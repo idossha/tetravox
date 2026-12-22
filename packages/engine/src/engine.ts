@@ -15,7 +15,7 @@
  *   the app is not cross-origin isolated and `SharedArrayBuffer` does not exist.
  */
 
-import { ComputeClient } from '@tetravox/wasm';
+import { ComputeClient, shareWasm } from '@tetravox/wasm';
 import type {
   GeoPayloadT,
   GpuCapsT,
@@ -697,6 +697,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       type: 'module',
       name: `tvx-${id}`,
     });
+    shareWasm(worker);
     const runtime: DatasetRuntime = {
       worker,
       client: null as never,

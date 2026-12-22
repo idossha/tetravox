@@ -6598,3 +6598,13 @@ The badge could not be hidden, so that no image of a brain is shown without sayi
 What the rule protects is kept. The desktop app has no control for it. A saved scene always says `true`, also for an older build, and loading one leaves the live value, so opening a file can never remove the badge. A screenshot always carries it, because an image that leaves the page leaves its marks behind.
 
 Rejected: *an option of `create`* (every other annotation is in `setAnnotations`; a second place to look for one of them).
+
+## 2026-12-21 — The page compiles the wasm once and its workers share the module (§5 rule 1, §6.5)
+
+Every dataset worker fetched and compiled the 1.17 MB module for itself. A web page that opens six files asked its server for it six times, because the requests start together and a server without cache headers gives the browser nothing to reuse. The desktop app reads it from disk but compiled it as often.
+
+`shareWasm` fetches and compiles on the first dataset and posts the `WebAssembly.Module` to each worker. A module is code and holds no state, so what rule 1 protects, one instance and one memory per dataset, is unchanged. The worker is told first that a module is coming, so it can be created at once, and a request sent before the module arrives waits for it.
+
+If the page cannot compile it (a server that does not send `application/wasm`), the workers load their own as before.
+
+Rejected: *`cache: 'force-cache'` in the worker* (a development server would go on serving an old build, `tetravox://` has no HTTP cache, and it saves no compile); *a request that carries the module* (the first request would wait on the page, and cancelling a load that has not been sent would need its own path).

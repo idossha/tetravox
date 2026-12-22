@@ -100,7 +100,17 @@ export interface Cancel {
   id: number;
 }
 
-export type ToWorker = Req | Cancel;
+/**
+ * 2026-12-21, §5 rule 1: the page's one compiled module, for a worker to instantiate. Posted twice:
+ * without `module` before any `Req` (it is coming, wait for it), then with it. `null`: it could not be
+ * compiled here, so the worker loads its own, as it does when no such message comes.
+ */
+export interface SharedWasm {
+  kind: 'wasm';
+  module?: WebAssembly.Module | null;
+}
+
+export type ToWorker = Req | Cancel | SharedWasm;
 export type FromWorker = Res | Progress;
 
 // ---------------------------------------------------------------------------------------------
@@ -957,7 +967,11 @@ export function isCancel(m: ToWorker): m is Cancel {
 }
 
 export function isReq(m: ToWorker): m is Req {
-  return (m as Cancel).kind !== 'cancel';
+  return !isCancel(m) && !isSharedWasm(m);
+}
+
+export function isSharedWasm(m: ToWorker): m is SharedWasm {
+  return (m as SharedWasm).kind === 'wasm';
 }
 
 export function isOk<K extends OpName>(r: Res<K>): r is Extract<Res<K>, { ok: true }> {

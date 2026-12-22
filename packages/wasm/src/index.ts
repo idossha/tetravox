@@ -12,3 +12,4 @@
 
 export type { ComputeClientOptions, PendingRequest } from './compute-client';
 export { ComputeClient } from './compute-client';
+export { shareWasm } from './share';

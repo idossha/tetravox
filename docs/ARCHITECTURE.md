@@ -1551,6 +1551,9 @@ Rules:
    `removeDataset(id)` ⇒ `worker.terminate()`. That is the only way to give wasm linear memory back:
    `WebAssembly.Memory` has `grow` and no shrink, and Rust's wasm dlmalloc keeps freed pages, so a worker's
    high-water mark is permanent for its lifetime.
+   **The compiled module is shared, the instance is not** (2026-12-21). The page fetches and compiles the wasm once
+   (`shareWasm`) and posts the `WebAssembly.Module` to each worker, which instantiates it with a memory of its
+   own; terminating one frees that memory as before. If the page cannot compile it, each worker loads its own.
 2. **No utility worker.** The only cross-dataset op is `isolate` with a `labelVolume` criterion, evaluated in
    the *mesh* worker from a copy of the label volume the UI thread already holds for probes (27 MB) — cheaper
    than shipping 4.7 M tet centroids (56 MB) the other way. A second cross-dataset op gets the utility
@@ -2724,7 +2727,10 @@ export type Res<K extends OpName = OpName> =
 export interface Progress { kind: 'progress'; id: number; phase: Phase; done: number; total: number }
 export interface Cancel   { kind: 'cancel'; id: number }
 
-export type ToWorker   = Req | Cancel;
+// 2026-12-21, §5 rule 1: posted before any `Req` without `module` (it is coming, wait), then with it. `null`: load
+// your own, as a worker that is never sent one does.
+export interface SharedWasm { kind: 'wasm'; module?: WebAssembly.Module | null }
+export type ToWorker   = Req | Cancel | SharedWasm;
 export type FromWorker = Res | Progress;
 ```
 
