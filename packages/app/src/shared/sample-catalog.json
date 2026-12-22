@@ -10,7 +10,7 @@
       "thumbnail": "ernie-t1",
       "source": "SimNIBS example dataset (subject ernie)",
       "sourceUrl": "https://github.com/simnibs/example-dataset",
-      "licence": "GPL-3.0",
+      "licence": "CC-BY-NC-4.0",
       "files": [
         {
           "name": "T1.nii.gz",
@@ -29,7 +29,7 @@
       "thumbnail": "ernie-tissues",
       "source": "SimNIBS example dataset (subject ernie)",
       "sourceUrl": "https://github.com/simnibs/example-dataset",
-      "licence": "GPL-3.0",
+      "licence": "CC-BY-NC-4.0",
       "files": [
         {
           "name": "T1.nii.gz",
@@ -60,7 +60,7 @@
       "thumbnail": "ernie-pial",
       "source": "SimNIBS example dataset (subject ernie)",
       "sourceUrl": "https://github.com/simnibs/example-dataset",
-      "licence": "GPL-3.0",
+      "licence": "CC-BY-NC-4.0",
       "files": [
         {
           "name": "T1.nii.gz",
@@ -91,7 +91,7 @@
       "thumbnail": "ernie-eeg",
       "source": "SimNIBS example dataset (subject ernie)",
       "sourceUrl": "https://github.com/simnibs/example-dataset",
-      "licence": "GPL-3.0",
+      "licence": "CC-BY-NC-4.0",
       "files": [
         {
           "name": "T1.nii.gz",
@@ -116,7 +116,7 @@
       "thumbnail": "ernie-ti",
       "source": "SimNIBS example subject, simulated with TI-Toolbox",
       "sourceUrl": "https://github.com/idossha/ti-toolbox",
-      "licence": "GPL-3.0 (derived from the SimNIBS example dataset)",
+      "licence": "CC-BY-NC-4.0 (derived from the SimNIBS example dataset)",
       "files": [
         {
           "name": "T1.nii.gz",

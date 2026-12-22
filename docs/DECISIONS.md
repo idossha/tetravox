@@ -6542,3 +6542,9 @@ The maintainer chose the GNU General Public License, version 3, for the whole re
 **`GPL-3.0-only`, not `-or-later`.** "Version 3" is what was asked for. Widening it later is possible; narrowing is not.
 
 **What it means for the parts.** The runtime dependencies are all under permissive licences that GPL-3.0 code may include. An extension runs inside the app, so a new one needs a GPL-compatible licence; the sEEG and Tract tools extensions are MIT, which is one. Sample data and fonts keep their own licences. Every installer now carries the licence text (`LICENSE.txt` in the app's resources); none did before.
+
+## 2026-12-22 — The SimNIBS sample data is CC BY-NC 4.0; the code stays GPL-3.0-only
+
+The catalogue and the demo NOTICE called the SimNIBS example head GPL-3.0, after the LICENSE of its repository. The
+v4.1 release notes and the `readme.txt` in its zip say CC BY-NC 4.0. The terms that come with the data, the stricter
+ones, are followed. `NOTICE` at the root lists the data that the code's licence does not cover.

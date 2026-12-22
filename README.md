@@ -30,7 +30,8 @@ layout with two independent panes and ready-made looks, panes you can unlink, a 
 
 **[idossha.github.io/tetravox](https://idossha.github.io/tetravox/)**.
 
-Tetravox is free software under the [GNU General Public License, version 3](LICENSE). Versions up to 0.9.1 were
+Tetravox is free software under the [GNU General Public License, version 3](LICENSE). Sample and demo data keep their
+own licences, listed in [NOTICE](NOTICE); the SimNIBS example head is for non-commercial use (CC BY-NC 4.0). Versions up to 0.9.1 were
 released under the MIT License. Copyright © 2026 Ido Haber.
 
 Applications can bundle and manage their own TetraVox copy through the public
