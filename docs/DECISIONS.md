@@ -6548,3 +6548,69 @@ The maintainer chose the GNU General Public License, version 3, for the whole re
 The catalogue and the demo NOTICE called the SimNIBS example head GPL-3.0, after the LICENSE of its repository. The
 v4.1 release notes and the `readme.txt` in its zip say CC BY-NC 4.0. The terms that come with the data, the stricter
 ones, are followed. `NOTICE` at the root lists the data that the code's licence does not cover.
+
+## 2026-12-21 — A browser bundle for the maintainer's own TI-Toolbox website, and for nothing else (§1)
+
+The TI-Toolbox website gets a page that computes a field in the browser and shows it in slices and in 3D. The viewer it needs is this engine, and that site is built with Jekyll, which cannot compile it. `pnpm bundle` therefore writes the engine as one ES module, its worker and its wasm (`packages/engine/bundle.config.mjs`), and the site commits a copy whose `README.md` names the version and commit it was built from.
+
+**This narrows 2026-09-13's native-only decision for one consumer; it does not reverse it.** That decision retired embedding Tetravox in other applications: a protocol, a message transport and a promise to keep both working. None of that returns. The bundle has no interface of its own, is attached to no release, is published to no registry, and promises nothing between two copies: the site updates by replacing the folder and testing its page. The desktop app stays the product and the way another application shows its data.
+
+**Built with what is here.** The app's Vite builds it, so there is no new dependency. It is not Vite's library mode, which would inline the worker and the wasm as text; with a relative base, the module finds its worker and the worker finds its wasm wherever the folder is served. It needs no cross-origin isolation, because the engine uses no threads (§1).
+
+Rejected: *an iframe of the documentation site's live scenes* (they show fixed files and take no values); *an npm package* (that is the compatibility promise); *a second viewer on the website* (NiiVue, or a canvas of its own: two renderers to keep in agreement with each other).
+
+Evidence: `packages/engine/test/e2e/bundle.spec.ts` builds it, serves the folder alone under a nested path, loads it into a plain page and reads a voxel back.
+
+## 2026-12-21 — The 3D view can draw some of the slice planes, not only all of them (§4.5)
+
+A cut head shows its inside on one plane. The 3D view drew the axial, coronal and sagittal planes together or not at all, so a head cut at an axial plane had the other two standing above the cut. `View3D.slicePlanes` names the planes to draw.
+
+**On the 3D view, by pane id.** The planes are the slice panes' planes, so their ids are the names that exist, and an oblique pane is chosen like any other. Two layers on one plane must share it (§7.3), so a list per layer would add nothing but a way to separate a scan from the field over it. Absent means all, which keeps every saved scene as it was.
+
+`View3D.showSlicePlanes` looked like the place for this and is not: no code has ever read it, the engine starts it `false` and the app's stand-in engine `true`, so giving it a meaning now would change scenes already saved. It stays, documented as unread.
+
+The desktop app has no control for it yet: its **Slice planes** switch still means all three. The field is in place for one.
+
+Rejected: *clipping the volume by the surfaces' planes* (a slice plane that is cut away is still computed, and the volume layer has no clip); *unlinking a pane to move its plane out of the way* (2026-12-12: the 3D planes follow the shared cursor only).
+
+## 2026-12-21 — A loaded volume takes new values in place (§4.7, §6.5.2)
+
+A map that is computed while the user watches could only be shown by opening a new dataset for every step: new ids, layers added again, settings copied over, and a worker started and stopped each time. `Engine.setVolumeValues(id, values)` replaces the samples behind the dataset, and everything that is not a value stays.
+
+**General, not made for one page.** The first caller is a web page that adds up precomputed fields as a slider moves. The same call serves a leadfield or a statistic recomputed on a grid, a streamed or filtered map, a label map being edited, and an extension module that computes a volume. It knows nothing of where the numbers come from.
+
+**The worker keeps the samples too**, because marching cubes, label centroids and streamline sampling run there. A swap on the UI thread alone would have updated the slices and left the 3D surface showing the old map. So it is an op, `volumeSetValues`, and a new export. `volume_load_frame` was close, but it parses a file, scans it for labels and copies the samples back, and has already replaced the volume when a later step refuses it.
+
+**`isLabel` and the intensity window are kept.** A slider that passes through zero must not turn a map into an atlas, or rescale its colours under the user. A caller who wants a new window sets it from `ds.stats`.
+
+**A superseded call resolves with the newer one** instead of rejecting `cancelled` as the raw op does. The caller is a slider; being overtaken is normal, not an error to catch on every step.
+
+**The caller's array is copied, not taken**, so a page can compute into one buffer. The copy goes to the worker and comes back as `VolumeDataset.data`, so it is the only one the UI thread makes.
+
+**The texture is made again, not written into.** Formats with a scaled code (R16) can change scale with the values, and one path serves every format. Measured on an M2 Max with float32 maps: 2 mm (91 × 109 × 91) 8 ms from call to landed, 1 mm (182 × 218 × 182) 60 ms, of which the UI thread is held at most 4 ms and 6 ms in Chromium, 3 ms and 15 ms in WebKit. Keeping the texture has little left to save. Five hundred updates of the 2 mm map left the page's heap and the worker's where they were (21 MB and 16 MB); a new dataset per step, with the old one removed, took 32 ms a step instead of 9.
+
+**`volumeSource` builds the first one.** The `bytes` source already opens a volume from memory; what was missing was its 352-byte header, which four test files each wrote by hand. It adds no second way in, and a map opened as zeros is a label volume, as such a file would be.
+
+Not built: *colouring a surface by a volume's values*. The engine has no cheap general path for it, and it is a choice of its own (sampling the texture in the mesh shader, or values per vertex from the worker).
+
+Rejected: *4D and `framed` series* (no caller; which frame, and what happens to the others, has no obvious answer yet); *a new grid or type* (that is a new dataset); *saving the values with a scene* (a scene names files, §4.6).
+
+Evidence: `packages/engine/test/e2e/volume-values.spec.ts` covers the probe and pixels on a sheared grid, refusals, 30 rapid calls with live GL objects counted, a 3D surface that follows, and an isolation that follows. The texture swap, the texture's release, the 3D surface and the isolation were each removed in turn, and a test failed each time.
+
+## 2026-12-21 — A host may turn the RAD/NEU badge off; a scene may not (§4.5, §8)
+
+The badge could not be hidden, so that no image of a brain is shown without saying which side is which. A teaching page that draws its own L and R says it already, and the badge there is an abbreviation its reader does not know. `Annotations.conventionBadge` is now a boolean, on by default.
+
+What the rule protects is kept. The desktop app has no control for it. A saved scene always says `true`, also for an older build, and loading one leaves the live value, so opening a file can never remove the badge. A screenshot always carries it, because an image that leaves the page leaves its marks behind.
+
+Rejected: *an option of `create`* (every other annotation is in `setAnnotations`; a second place to look for one of them).
+
+## 2026-12-21 — The page compiles the wasm once and its workers share the module (§5 rule 1, §6.5)
+
+Every dataset worker fetched and compiled the 1.17 MB module for itself. A web page that opens six files asked its server for it six times, because the requests start together and a server without cache headers gives the browser nothing to reuse. The desktop app reads it from disk but compiled it as often.
+
+`shareWasm` fetches and compiles on the first dataset and posts the `WebAssembly.Module` to each worker. A module is code and holds no state, so what rule 1 protects, one instance and one memory per dataset, is unchanged. The worker is told first that a module is coming, so it can be created at once, and a request sent before the module arrives waits for it.
+
+If the page cannot compile it (a server that does not send `application/wasm`), the workers load their own as before.
+
+Rejected: *`cache: 'force-cache'` in the worker* (a development server would go on serving an old build, `tetravox://` has no HTTP cache, and it saves no compile); *a request that carries the module* (the first request would wait on the page, and cancelling a load that has not been sent would need its own path).

@@ -33,6 +33,7 @@ import type {
   Measurement,
   MeasurementId,
   MeshDataset,
+  TypedArray,
   VolumeDataset,
   TractFieldInfo,
   TractogramDataset,
@@ -737,6 +738,21 @@ export interface Engine {
    * assumed and is remembered as `DatasetRef.sidecars.lut`, so a saved scene reads it again.
    */
   attachLabelNames(datasetId: DatasetId, src: DatasetSource): Promise<VolumeDataset>;
+  /**
+   * New values for a volume already open (2026-12-21, §4.7): the way to show a map that is computed while
+   * the user watches. `values` has the type and length of `VolumeDataset.data`: raw samples (before
+   * `sclSlope`), i fastest. It is copied before this returns, so the caller may reuse its array.
+   *
+   * The dataset object, its grid, its `isLabel` and every layer setting stay, the intensity window
+   * included; the picture, probes, `stats`, label index, 3D surfaces and isolations by it follow. Calls
+   * faster than the worker drop the values in between, and each promise settles when values at least as
+   * new as its own are on screen. Rejects, leaving the volume as it was, for another length or type, for
+   * a 4D or `framed` series, and for values that are not ids given to a label volume.
+   *
+   * Not saved: a scene names the file the volume was opened from. A field sampled from it onto
+   * streamlines keeps the values it was sampled at.
+   */
+  setVolumeValues(datasetId: DatasetId, values: TypedArray): Promise<VolumeDataset>;
   /** §6.3.1: a new per-vertex field on a tractogram, sampled from any loaded dataset. */
   sampleTracts(
     spec: TractSampleSpec,
@@ -802,7 +818,7 @@ export interface Engine {
   resetView(viewId: ViewId): void;
   /** §7.5 `1..6`: the A/P/L/R/S/I camera presets on the 3D view. */
   cameraPreset(viewId: ViewId, preset: CameraPreset): void;
-  /** §7.5 `c` and the rest of the §4.5 `Annotations` block; `conventionBadge` stays true (§8). */
+  /** §7.5 `c` and the rest of the §4.5 `Annotations` block. */
   setAnnotations(patch: Partial<Annotations>): void;
   /**
    * The colours §7.2's pass-3 chrome is drawn in — orientation letters, corner info, the RAD/NEU
@@ -1099,6 +1115,11 @@ export class MockEngine implements Engine {
   attachLabelNames(datasetId: DatasetId, src: DatasetSource): Promise<VolumeDataset> {
     void datasetId;
     void src;
+    throw new Error('phase 1');
+  }
+  setVolumeValues(datasetId: DatasetId, values: TypedArray): Promise<VolumeDataset> {
+    void datasetId;
+    void values;
     throw new Error('phase 1');
   }
   sampleTracts(

@@ -41,7 +41,7 @@
 //! `elmToNode`→[`mesh_convert_field`] · `locate`→[`mesh_locate`] ·
 //! `marchingCubes`→[`volume_marching_cubes`] · `marchingTets`→[`mesh_marching_tets`] ·
 //! `contours`→[`mesh_contours`] · `labelCentroids`→[`volume_label_centroids`] ·
-//! `meshCentroids`→[`mesh_centroids`] · `free`→[`free`] · `freeMask`→[`free_mask`]. [`wasm_heap_bytes`] is read after every call and stamped onto `Res`;
+//! `meshCentroids`→[`mesh_centroids`] · `volumeSetValues`→[`volume_set_values`] · `free`→[`free`] · `freeMask`→[`free_mask`]. [`wasm_heap_bytes`] is read after every call and stamped onto `Res`;
 //! [`tvx_version`], [`tvx_ping`] and [`tvx_ping_bytes`] are the Phase-0 liveness set. Those four are
 //! the only exports without an op.
 
@@ -163,6 +163,27 @@ pub fn volume_frame(
     volume::frame(
         handle,
         vol_index as usize,
+        caps_of(float_linear, norm16, max_3d),
+        want_linear,
+    )
+    .map_err(err::map)
+}
+
+/// New samples for a one-volume dataset, on the same grid and in the same dtype (§6.5.2, 2026-12-21).
+/// `values` is their bytes, little-endian, i fastest. Returns the `VolumeFrameT` of the result; `isLabel`
+/// stays what the load found. Refused values leave the volume as it was.
+#[wasm_bindgen]
+pub fn volume_set_values(
+    handle: u32,
+    values: Vec<u8>,
+    float_linear: bool,
+    norm16: bool,
+    max_3d: u32,
+    want_linear: bool,
+) -> Result<JsValue, JsValue> {
+    volume::set_values(
+        handle,
+        values,
         caps_of(float_linear, norm16, max_3d),
         want_linear,
     )

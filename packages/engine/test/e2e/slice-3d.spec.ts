@@ -25,6 +25,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
@@ -219,4 +220,153 @@ test('overlay compositing in 3D: independence over every pixel at opacity 1 (§1
   // under `depthFunc(LEQUAL)` with `depthMask(true)` on shared plane geometry.
   expect(r.leakRewindow, 'a base re-window must not reach through an opaque overlay in 3D').toBe(0);
   expect(r.leakHidden, 'nor must hiding the base entirely').toBe(0);
+});
+
+/**
+ * §4.5's `View3D.slicePlanes` (2026-12-21). Seen along an axis by an orthographic camera, the plane
+ * facing it covers the box's cross-section, `width × height` mm at `P / (2 · distance · tan(fov / 2))`
+ * pixels per mm, and the two edge-on planes cover next to nothing. The box is `vol_bgfill`'s own, from
+ * `testdata/manifest.json` (nibabel). So a wrong plane drawn, or a chosen one left out, is a wrong area.
+ */
+test('slicePlanes: the 3D pane draws the chosen planes, picks no other, and a scene keeps the choice', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const name = 'vol_bgfill.nii.gz';
+  const manifest = JSON.parse(readFileSync(`${REPO}testdata/manifest.json`, 'utf8')) as {
+    volumes: Record<string, { dims: number[]; affine: number[][] }>;
+  };
+  const { dims, affine } = manifest.volumes[name]!;
+  const mm = dims.map((d, k) => d * Math.abs(affine[k]![k]!));
+  await open3d(page);
+  const r = await page.evaluate(
+    async ([url, pane]) => {
+      const engine = window.__tvxEngine!;
+      const P = pane as number;
+      const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+      const grab = (): Uint8Array => {
+        engine.renderNow();
+        const px = new Uint8Array(P * P * 4);
+        gl.readPixels(0, 0, P, P, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      const ds = await engine.addDataset({ kind: 'path', path: url as string });
+      const layer = engine.addLayer({
+        datasetId: ds.id,
+        kind: 'volume',
+        clearBackground: { enabled: false },
+      });
+      engine.setLayout({ kind: '3d-only', cells: ['view3d'] });
+      engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+      engine.resetView('view3d');
+      const off = grab();
+      const area = (): number => {
+        const on = grab();
+        let n = 0;
+        for (let i = 0; i < on.length; i += 4)
+          if (on[i] !== off[i] || on[i + 1] !== off[i + 1] || on[i + 2] !== off[i + 2]) n += 1;
+        return n;
+      };
+      const look = (from: 'A' | 'S'): number => {
+        engine.cameraPreset('view3d', from);
+        const { camera } = engine.scene.view3d;
+        engine.setView('view3d', { camera: { ...camera, orthographic: true } });
+        return P / (2 * camera.distance * Math.tan((camera.fovYDeg * Math.PI) / 360));
+      };
+      engine.updateLayer(layer.id, { showIn3D: true });
+      const pxPerMm = look('S');
+      await engine.whenSettled();
+      const out: Record<string, number> = {};
+      const hit: Record<string, number | null> = {};
+      for (const planes of [undefined, ['axial'], ['coronal', 'sagittal'], [], ['nothing']]) {
+        engine.setView('view3d', { slicePlanes: planes });
+        const key = planes === undefined ? 'absent' : planes.join('+');
+        out[`S ${key}`] = area();
+        // Off centre, where no edge-on plane is.
+        hit[key] = engine.pick('view3d', P / 2 + pxPerMm, P / 2 + pxPerMm)?.elementId ?? null;
+      }
+      look('A');
+      engine.setView('view3d', { slicePlanes: ['axial'] });
+      out['A axial'] = area();
+      engine.setView('view3d', { slicePlanes: ['coronal'] });
+      out['A coronal'] = area();
+
+      const spec = JSON.parse(JSON.stringify(engine.serialize())) as ReturnType<
+        typeof engine.serialize
+      >;
+      engine.setView('view3d', { slicePlanes: undefined });
+      await engine.load(spec, () => url as string);
+      return { out, hit, pxPerMm, kept: engine.scene.view3d.slicePlanes };
+    },
+    [fixture(name), PANE] as const
+  );
+
+  const face = (w: number, h: number): number => w * h * r.pxPerMm ** 2;
+  // One pixel of rounding around the outline, and one of thickness for an edge-on plane.
+  const edge = 4 * Math.max(...mm) * r.pxPerMm;
+  const axial = face(mm[0]!, mm[1]!);
+  const coronal = face(mm[0]!, mm[2]!);
+  expect(edge, 'the faces must be far larger than the tolerance').toBeLessThan(axial / 10);
+  expect(Math.abs(r.out['S absent']! - axial)).toBeLessThan(edge);
+  expect(Math.abs(r.out['S axial']! - axial)).toBeLessThan(edge);
+  expect(r.out['S coronal+sagittal']).toBeLessThan(edge);
+  expect(r.out['S ']).toBe(0);
+  expect(r.out['S nothing']).toBe(0);
+  expect(r.out['A axial']).toBeLessThan(edge);
+  expect(Math.abs(r.out['A coronal']! - coronal)).toBeLessThan(edge);
+  expect(r.hit['absent']).not.toBeNull();
+  expect(r.hit['axial']).not.toBeNull();
+  expect(r.hit['coronal+sagittal']).toBeNull();
+  expect(r.kept).toEqual(['coronal']);
+});
+
+test('conventionBadge: off draws nothing in its corner, and a screenshot has it anyway', async ({
+  page,
+}) => {
+  await open3d(page);
+  const r = await page.evaluate(async (url) => {
+    const engine = window.__tvxEngine!;
+    await engine.addDataset({ kind: 'path', path: url });
+    engine.setLayout({ kind: '1x1', cells: ['axial'] });
+    engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+    const bg = engine.scene.background.map((c) => Math.round(c * 255)).slice(0, 3);
+    const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+    // No layer: whatever is not background is the badge.
+    const drawn = (px: Uint8Array | Uint8ClampedArray): number => {
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (bg.some((c, k) => px[i + k] !== c)) n += 1;
+      return n;
+    };
+    const screen = (): number => {
+      engine.renderNow();
+      const { width: w, height: h } = gl.canvas;
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return drawn(px);
+    };
+    const on = screen();
+    engine.setAnnotations({ conventionBadge: false });
+    const off = screen();
+    const blob = await engine.screenshot({
+      target: 'grid',
+      width: 768,
+      background: 'scene',
+      autoTrim: false,
+      include: {
+        colorbar: false,
+        orientationLabels: false,
+        crosshair: false,
+        cornerInfo: false,
+        scaleBar: false,
+        orientationCube: false,
+      },
+    });
+    const bmp = await createImageBitmap(blob);
+    const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')!;
+    ctx.drawImage(bmp, 0, 0);
+    return { on, off, shot: drawn(ctx.getImageData(0, 0, bmp.width, bmp.height).data) };
+  }, fixture(VOL));
+  expect(r.on).toBeGreaterThan(20);
+  expect(r.off).toBe(0);
+  expect(r.shot).toBeGreaterThan(20);
 });

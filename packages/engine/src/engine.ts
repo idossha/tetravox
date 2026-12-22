@@ -15,7 +15,7 @@
  *   the app is not cross-origin isolated and `SharedArrayBuffer` does not exist.
  */
 
-import { ComputeClient } from '@tetravox/wasm';
+import { ComputeClient, shareWasm } from '@tetravox/wasm';
 import type {
   GeoPayloadT,
   GpuCapsT,
@@ -170,6 +170,8 @@ import {
   labelTablesFromWire,
   volumeLabelTable,
   meshDatasetFromMeta,
+  statsFromWire,
+  typedArrayFor,
   volumeDatasetFromMeta,
   tractFieldFromWire,
   tractogramDatasetFromMeta,
@@ -238,6 +240,7 @@ import type {
   View3D,
   ViewId,
   ViewSpec,
+  TypedArray,
   VolumeDataset,
   VolumeLayer,
   PointsLayer,
@@ -430,6 +433,8 @@ export class TetravoxEngine implements Engine, PointerHost {
    * fallback palette where the `.msh.opt` colours were.
    */
   readonly #sidecars = new Map<DatasetId, SidecarPaths>();
+  /** The newest `setVolumeValues` of each dataset: a call it superseded settles with it. */
+  readonly #volumeValues = new Map<DatasetId, Promise<VolumeDataset>>();
   /** §4.7's `labelCentroids`, cached per `(datasetId, volumeIndex)` — one pass over the volume. */
   readonly #labelCentroids = new Map<string, Promise<LabelCentroid[]>>();
   /** §4.6's "relative to the scene file" — see {@link TetravoxEngine.setSceneDir}. */
@@ -539,7 +544,12 @@ export class TetravoxEngine implements Engine, PointerHost {
         this.#emit('error', { code: 'TENSOR', datasetId, message }),
       // Appended for E-SLICE (Phase 2): §7.2 pass 1 draws every `showIn3D` plane in a 3D pane, and
       // `volumeFrame` (§6.5.2) needs the same `GpuCapsT` `loadVolume` was issued with.
-      slicePlanes: () => this.#scene.slices,
+      slicePlanes: () => {
+        const drawn = this.#scene.view3d.slicePlanes;
+        return drawn === undefined
+          ? this.#scene.slices
+          : this.#scene.slices.filter((s) => drawn.includes(s.id));
+      },
       gpuCaps: () => this.#gpuCaps(),
       cuts: this.#cuts,
       // §4.4's `IsolateSpec.labelVolume` names another dataset; §5 rule 2 makes it the one
@@ -687,6 +697,7 @@ export class TetravoxEngine implements Engine, PointerHost {
       type: 'module',
       name: `tvx-${id}`,
     });
+    shareWasm(worker);
     const runtime: DatasetRuntime = {
       worker,
       client: null as never,
@@ -1212,6 +1223,7 @@ export class TetravoxEngine implements Engine, PointerHost {
     this.#gpu.dropVolume(id);
     this.#gpu.dropSurfaces(id);
     this.#fingerprints.delete(id);
+    this.#volumeValues.delete(id);
     this.#sidecars.delete(id);
     this.#gpu.dropMeshTables(id);
     this.#gpu.dropTractGeometry(id);
@@ -2263,6 +2275,64 @@ export class TetravoxEngine implements Engine, PointerHost {
       this.#sidecars.set(datasetId, { ...this.#sidecars.get(datasetId), lut: src.path });
     }
     this.#emit('datasets', [...this.#scene.datasets.values()]);
+    this.requestRender();
+    return ds;
+  }
+
+  /** §4.7's `setVolumeValues`: §6.5.2's `volumeSetValues`, then the dataset in place. */
+  setVolumeValues(datasetId: DatasetId, values: TypedArray): Promise<VolumeDataset> {
+    const latest: Promise<VolumeDataset> = this.#setVolumeValues(datasetId, values).catch(
+      (error: unknown) => {
+        const newer = this.#volumeValues.get(datasetId);
+        const { code } = error as { code?: string };
+        if (code === 'cancelled' && newer !== undefined && newer !== latest) return newer;
+        throw error;
+      }
+    );
+    if (this.#scene.datasets.has(datasetId)) this.#volumeValues.set(datasetId, latest);
+    return latest;
+  }
+
+  async #setVolumeValues(id: DatasetId, values: TypedArray): Promise<VolumeDataset> {
+    const ds = this.#store.dataset(id);
+    if (ds?.kind !== 'volume') throw new Error(`no such volume: ${id}`);
+    if (ds.nvols !== 1 || ds.framed === true)
+      throw new Error(`${ds.name} holds ${ds.nvols} volumes; only a single one takes new values`);
+    if (values.constructor !== ds.data.constructor || values.length !== ds.data.length)
+      throw new Error(
+        `${ds.name} takes ${ds.data.length} values as ${ds.data.constructor.name}, ` +
+          `not ${values.length} as ${values.constructor.name}`
+      );
+    const client = this.#workers.get(id)?.client;
+    if (client === undefined) throw new Error('dataset worker is gone');
+    const frame = await this.#track(
+      client.call(`values:${id}`, 'volumeSetValues', {
+        handle: ds.handle,
+        values: values.slice().buffer as ArrayBuffer,
+        caps: this.#gpuCaps(),
+        wantLinear: false, // as `loadVolume` asks: it gates only the label rows of §6.1's ladder
+      })
+    );
+    if (this.#destroyed || this.#store.dataset(id) !== ds) throw new Error('cancelled');
+    ds.data = typedArrayFor(ds.dtype, frame.data as ArrayBuffer);
+    ds.stats = statsFromWire(frame.stats);
+    ds.gpu = frame.gpu;
+    if (frame.labelIds !== undefined) ds.labelIds = frame.labelIds;
+    if (frame.denseIndexOf !== undefined) ds.denseIndexOf = frame.denseIndexOf;
+    ds.valuesRevision = (ds.valuesRevision ?? 0) + 1;
+    this.#gpu.dropVolumeFrame(`${id}|0`);
+    const palette = buildLabelPalette(ds, frame.labelIds);
+    this.#gpu.uploadVolume(`${id}|0`, ds, frame.gpuBytes, frame.gpu, !ds.isLabel, palette);
+    this.#labelCentroids.delete(`${id}|0`);
+    for (const rt of this.#layers.values()) {
+      if (rt instanceof MeshLayerRuntime) rt.volumeValuesChanged(id);
+      if (!(rt instanceof VolumeLayerRuntime) || rt.datasetId !== id) continue;
+      rt.valuesChanged();
+      // A label volume's surfaces are one per id, and the ids may have changed.
+      this.#reconcileIso3d(rt.layer);
+    }
+    this.#emit('datasets', [...this.#scene.datasets.values()]);
+    this.#onProbeLanded(this.#scene.cursor);
     this.requestRender();
     return ds;
   }

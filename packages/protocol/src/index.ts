@@ -26,6 +26,7 @@ export type OpName =
   | 'loadVolume'
   | 'loadMesh'
   | 'volumeFrame'
+  | 'volumeSetValues'
   | 'volumeTensor'
   | 'surface'
   | 'boundary'
@@ -99,7 +100,17 @@ export interface Cancel {
   id: number;
 }
 
-export type ToWorker = Req | Cancel;
+/**
+ * 2026-12-21, §5 rule 1: the page's one compiled module, for a worker to instantiate. Posted twice:
+ * without `module` before any `Req` (it is coming, wait for it), then with it. `null`: it could not be
+ * compiled here, so the worker loads its own, as it does when no such message comes.
+ */
+export interface SharedWasm {
+  kind: 'wasm';
+  module?: WebAssembly.Module | null;
+}
+
+export type ToWorker = Req | Cancel | SharedWasm;
 export type FromWorker = Res | Progress;
 
 // ---------------------------------------------------------------------------------------------
@@ -189,7 +200,10 @@ export interface VolumeFrameT {
   gpuBytes: ArrayBuffer;
   gpu: VolumeMeta['gpu'];
   stats: StatsT;
-  /** Present iff `VolumeMeta.framed`: this volume's raw samples, for probes (§9.2). */
+  /**
+   * This volume's raw samples, for probes: when `VolumeMeta.framed` (§9.2), and after
+   * `volumeSetValues`, where it is the donated buffer handed back.
+   */
   data?: ArrayBuffer;
   /** Present iff `isLabel`. */
   labelIds?: Uint32Array;
@@ -530,6 +544,16 @@ export interface OpArgs {
     caps: GpuCapsT;
     wantLinear: boolean;
   };
+  /**
+   * 2026-12-21: new samples for a one-volume dataset, same grid and dtype. `values` is their bytes, i
+   * fastest, and is **donated** (§5 rule 2); it comes back as the result's `data`.
+   */
+  volumeSetValues: {
+    handle: number;
+    values: ArrayBuffer;
+    caps: GpuCapsT;
+    wantLinear: boolean;
+  };
   surface: { handle: number; variant: SurfaceVariant; maskId?: number };
   boundary: { handle: number; maskId?: number; variant: SurfaceVariant };
   buildTopology: { handle: number };
@@ -739,6 +763,7 @@ export interface OpResult {
    */
   loadMesh: { meta: MeshMeta; geo?: GeoPayloadT };
   volumeFrame: VolumeFrameT;
+  volumeSetValues: VolumeFrameT;
   surface: SurfacePayload;
   boundary: SurfacePayload;
   buildTopology: { faces: number; boundaryFaces: number };
@@ -831,6 +856,7 @@ export const OP_NAMES = [
   'loadVolume',
   'loadMesh',
   'volumeFrame',
+  'volumeSetValues',
   'volumeTensor',
   'surface',
   'boundary',
@@ -881,6 +907,7 @@ export const OP_TO_EXPORT = {
   loadVolume: 'load_volume',
   loadMesh: 'load_mesh',
   volumeFrame: 'volume_frame',
+  volumeSetValues: 'volume_set_values',
   volumeTensor: 'volume_tensor',
   surface: 'mesh_surface',
   boundary: 'mesh_boundary',
@@ -940,7 +967,11 @@ export function isCancel(m: ToWorker): m is Cancel {
 }
 
 export function isReq(m: ToWorker): m is Req {
-  return (m as Cancel).kind !== 'cancel';
+  return !isCancel(m) && !isSharedWasm(m);
+}
+
+export function isSharedWasm(m: ToWorker): m is SharedWasm {
+  return (m as SharedWasm).kind === 'wasm';
 }
 
 export function isOk<K extends OpName>(r: Res<K>): r is Extract<Res<K>, { ok: true }> {

@@ -48,7 +48,7 @@ import type {
   VolumeFrameT,
   VolumeMeta,
 } from '@tetravox/protocol';
-import { OP_TO_EXPORT, isCancel } from '@tetravox/protocol';
+import { OP_TO_EXPORT, isCancel, isSharedWasm } from '@tetravox/protocol';
 
 import init, { CutOut } from '../pkg/tvx_wasm.js';
 import * as tvx from '../pkg/tvx_wasm.js';
@@ -140,6 +140,17 @@ let pool: Pool | null = null;
 function ensureWasm(): Promise<unknown> {
   ready ??= init();
   return ready;
+}
+
+/** Hands `ready` the page's compiled module, once a `SharedWasm` announced it (§5 rule 1). */
+let adopt: ((module: WebAssembly.Module | null) => void) | null = null;
+
+function sharedWasm(module: WebAssembly.Module | null | undefined): void {
+  if (module !== undefined) adopt?.(module);
+  else
+    ready ??= new Promise<WebAssembly.Module | null>((resolve) => {
+      adopt = resolve;
+    }).then((m) => (m === null ? init() : init({ module_or_path: m })));
 }
 
 function capsOf(caps: GpuCapsT): [boolean, boolean, number] {
@@ -531,6 +542,19 @@ async function runOp<K extends OpName>(
       }
       return call(a.handle, a.volumeIndex, floatLinear, norm16, max3d, a.wantLinear) as OpResult[K];
     }
+    case 'volumeSetValues': {
+      const a = args as OpArgs['volumeSetValues'];
+      const [floatLinear, norm16, max3d] = capsOf(a.caps);
+      const frame = call(
+        a.handle,
+        new Uint8Array(a.values),
+        floatLinear,
+        norm16,
+        max3d,
+        a.wantLinear
+      ) as VolumeFrameT;
+      return { ...frame, data: a.values } as OpResult[K];
+    }
     case 'surface': {
       const a = args as OpArgs['surface'];
       return call(a.handle, a.maskId, a.variant, onProgress) as OpResult[K];
@@ -730,6 +754,10 @@ export function startComputeWorker(scope: DedicatedWorkerGlobalScope): void {
 
   scope.onmessage = (event: IncomingMessage): void => {
     const message = event.data;
+    if (isSharedWasm(message)) {
+      sharedWasm(message.module);
+      return;
+    }
     if (isCancel(message)) {
       const at = queued.findIndex((r) => r.id === (message as Cancel).id);
       if (at >= 0) {

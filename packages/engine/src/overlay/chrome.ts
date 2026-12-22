@@ -31,7 +31,7 @@ export interface ChromeInput {
   letters?: EdgeLetters;
   /** `['AXIAL', 'SLICE 104', 'RAS -0.7 18.0 6.0']` — drawn bottom-left, one line each. */
   cornerLines?: CornerLines;
-  /** Always drawn when present; `Annotations.conventionBadge` is `true`, not optional (§8). */
+  /** Drawn when present: `Annotations.conventionBadge` (§8). */
   badge?: ConventionBadge;
   /** Pane pixel position of the crosshair, or `null`. */
   crosshair?: CrosshairSpec | null;

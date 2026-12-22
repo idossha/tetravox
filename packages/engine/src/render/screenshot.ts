@@ -145,9 +145,9 @@ export function screenshotPlan(
 /**
  * The `include` toggles as an §4.5 `Annotations` block.
  *
- * `conventionBadge` stays `true`: §8 says it "is not optional", and `ScreenshotOptions.include` has
- * no flag for it — a screenshot that could drop the RAD/NEU badge would be a laterality hazard the
- * moment it left the application.
+ * `conventionBadge` is `true` even where the host turned it off on screen (§8), and
+ * `ScreenshotOptions.include` has no flag for it — a screenshot that could drop the RAD/NEU badge would
+ * be a laterality hazard the moment it left the application.
  */
 export function screenshotAnnotations(include: ScreenshotOptions['include']): Annotations {
   return {

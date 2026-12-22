@@ -74,6 +74,7 @@ import type {
   TractSampleSpec,
   vec3,
   vec4,
+  TypedArray,
   VolumeDataset,
   View,
   View3D,
@@ -618,7 +619,7 @@ export class NoGlEngine implements Engine {
   }
 
   setAnnotations(patch: Partial<Annotations>): void {
-    this.state.annotations = { ...this.state.annotations, ...patch, conventionBadge: true };
+    this.state.annotations = { ...this.state.annotations, ...patch };
     this.requestRender();
   }
 
@@ -1290,6 +1291,16 @@ export class NoGlEngine implements Engine {
     }));
     ds.labelTable = { entries, byId: new Map(entries.map((e) => [e.id, e])) };
     ds.labelTableFile = name;
+    this.emit('datasets', [...this.state.datasets.values()]);
+    return ds;
+  }
+
+  async setVolumeValues(datasetId: DatasetId, values: TypedArray): Promise<VolumeDataset> {
+    const ds = this.state.datasets.get(datasetId);
+    if (ds === undefined || ds.kind !== 'volume') {
+      throw new EngineError('parse', `no such volume: ${datasetId}`);
+    }
+    ds.data = values.slice();
     this.emit('datasets', [...this.state.datasets.values()]);
     return ds;
   }

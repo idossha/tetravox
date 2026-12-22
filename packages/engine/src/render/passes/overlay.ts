@@ -180,9 +180,9 @@ export class OverlayPass implements FramePass {
       uiScale: input.uiScale,
       letters,
       cornerLines: a.cornerInfo ? cornerLines : undefined,
-      // §8: `Annotations.conventionBadge` is `true`, not optional — on every pane; a thumbnail is
-      // not a pane (2026-12-12).
-      badge: input.thumbnail === true ? undefined : badgeFor(scene.radiological),
+      // §8: on every pane, unless the host marks sides itself; a thumbnail is not a pane (2026-12-12).
+      badge:
+        input.thumbnail === true || !a.conventionBadge ? undefined : badgeFor(scene.radiological),
       crosshair,
       crosshair3d,
       gizmo,

@@ -199,25 +199,46 @@ pub fn load_frame(
 
 /// `volume_frame` (§6.4) — §6.5.1 `VolumeFrameT`, everything that is per-4D-index.
 pub fn frame(handle: u32, vol_index: usize, caps: GpuCaps, want_linear: bool) -> Result<JsValue> {
-    handles::with_volume(handle, |v| {
-        if vol_index >= v.nvols {
-            return Err(tvx_core::Error::Parse(format!(
-                "volume index {vol_index} of {} volumes",
-                v.nvols
-            )));
+    handles::with_volume(handle, |v| frame_of(v, vol_index, caps, want_linear))
+}
+
+fn frame_of(v: &Volume, vol_index: usize, caps: GpuCaps, want_linear: bool) -> Result<JsValue> {
+    if vol_index >= v.nvols {
+        return Err(tvx_core::Error::Parse(format!(
+            "volume index {vol_index} of {} volumes",
+            v.nvols
+        )));
+    }
+    let gpu = v.gpu_payload(vol_index, &caps, want_linear)?;
+    let out = jsv::obj();
+    jsv::set_usize(&out, "volumeIndex", vol_index);
+    jsv::set(&out, "gpuBytes", &jsv::u8s(&gpu.bytes).buffer().into());
+    jsv::set(&out, "gpu", &gpu_info(&gpu).into());
+    jsv::set(&out, "stats", &jsv::stats(&v.stats(vol_index)).into());
+    if v.is_label {
+        let ix = v.label_index(vol_index)?;
+        jsv::set(&out, "labelIds", &jsv::u32s(&ix.ids).into());
+        jsv::set(&out, "denseIndexOf", &jsv::u32s(&ix.dense_of).into());
+    }
+    Ok(out.into())
+}
+
+/// `volume_set_values` (§6.4) — new samples behind the same handle, then [`frame`] of volume 0. All or
+/// nothing: a label volume refuses values that are not ids, and then still holds the old ones.
+pub fn set_values(
+    handle: u32,
+    values: Vec<u8>,
+    caps: GpuCaps,
+    want_linear: bool,
+) -> Result<JsValue> {
+    handles::with_volume_mut(handle, |v| {
+        let old = v.replace_samples(&values)?;
+        drop(values);
+        let out = frame_of(v, 0, caps, want_linear);
+        if out.is_err() {
+            v.data = old;
         }
-        let gpu = v.gpu_payload(vol_index, &caps, want_linear)?;
-        let out = jsv::obj();
-        jsv::set_usize(&out, "volumeIndex", vol_index);
-        jsv::set(&out, "gpuBytes", &jsv::u8s(&gpu.bytes).buffer().into());
-        jsv::set(&out, "gpu", &gpu_info(&gpu).into());
-        jsv::set(&out, "stats", &jsv::stats(&v.stats(vol_index)).into());
-        if v.is_label {
-            let ix = v.label_index(vol_index)?;
-            jsv::set(&out, "labelIds", &jsv::u32s(&ix.ids).into());
-            jsv::set(&out, "denseIndexOf", &jsv::u32s(&ix.dense_of).into());
-        }
-        Ok(out.into())
+        out
     })
 }
 

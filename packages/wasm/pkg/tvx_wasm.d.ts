@@ -321,6 +321,13 @@ export function volume_marching_cubes_label(handle: number, vol_index: number, l
 export function volume_sample(handle: number, points: Float32Array, tangents: Float32Array | null | undefined, volume_index: number, op: string, basis: string): any;
 
 /**
+ * New samples for a one-volume dataset, on the same grid and in the same dtype (§6.5.2, 2026-12-21).
+ * `values` is their bytes, little-endian, i fastest. Returns the `VolumeFrameT` of the result; `isLabel`
+ * stays what the load found. Refused values leave the volume as it was.
+ */
+export function volume_set_values(handle: number, values: Uint8Array, float_linear: boolean, norm16: boolean, max_3d: number, want_linear: boolean): any;
+
+/**
  * §6.4: opt-in tensor glyphs; computation remains in the volume's worker.
  */
 export function volume_tensor(handle: number, order: string, basis: string, stride: number, max_3d: number): any;
@@ -410,6 +417,7 @@ export interface InitOutput {
     readonly volume_marching_cubes: (a: number, b: number, c: number, d: number, e: any, f: number) => [number, number, number];
     readonly volume_marching_cubes_label: (a: number, b: number, c: number, d: number, e: any) => [number, number, number];
     readonly volume_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
+    readonly volume_set_values: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly volume_tensor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly wasm_heap_bytes: () => number;
     readonly free_mask: (a: number, b: number) => void;

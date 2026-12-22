@@ -167,6 +167,11 @@ export interface VolumeDataset {
    */
   data: TypedArray;
   /**
+   * 2026-12-21: how many times `Engine.setVolumeValues` has replaced `data` and what is derived from it.
+   * Absent: `data` is the file's. Never saved.
+   */
+  valuesRevision?: number;
+  /**
    * §9.2 (2026-12-18): the series is larger than one buffer can hold, so it is read one volume at a
    * time and `data` holds volume 0 only. Absent: `data` holds every volume.
    */
@@ -1214,8 +1219,14 @@ export interface Camera3D {
 export interface View3D {
   id: ViewId;
   camera: Camera3D;
+  /** Read by nothing: `VolumeLayer.showIn3D` draws the planes and {@link View3D.slicePlanes} picks them. */
   showSlicePlanes: boolean;
   layerVisibility?: Record<LayerId, boolean>;
+  /**
+   * 2026-12-21, §4.5: the slice panes whose planes `showIn3D` layers draw here, by `SliceView.id`.
+   * Absent = every one in `Scene.slices`, as before; `[]` = none.
+   */
+  slicePlanes?: ViewId[];
 }
 
 export type View = SliceView | View3D;
@@ -1250,8 +1261,12 @@ export interface Layout {
 export interface Annotations {
   orientationLabels: boolean;
   cornerInfo: boolean;
-  /** The badge is not optional. */
-  conventionBadge: true;
+  /**
+   * The RAD/NEU badge (§8), on by default. A host that marks left and right itself may turn it off
+   * (2026-12-21). The host's choice, never a scene's: a file always says `true`, and loading one leaves
+   * the live value. A screenshot always carries the badge.
+   */
+  conventionBadge: boolean;
   scaleBar: boolean;
   colorbars: boolean;
   crosshair: boolean;

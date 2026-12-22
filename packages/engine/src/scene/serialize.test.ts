@@ -84,8 +84,22 @@ describe('toViewSpec / applyViewSpec', () => {
     target.setAnnotations({ crosshair: true, orientationLabels: true, scaleBar: false });
     applyViewSpec(target, spec);
     expect(target.scene.annotations).toEqual(spec.annotations);
-    // §8: `conventionBadge` is true, not optional, in anything this engine wrote.
     expect(target.scene.annotations.conventionBadge).toBe(true);
+  });
+
+  it('the RAD/NEU badge is the host’s: no file turns it off, or on (§4.5)', () => {
+    const page = new SceneStore();
+    page.setAnnotations({ conventionBadge: false });
+    page.setAnnotations({ crosshair: false });
+    expect(page.scene.annotations.conventionBadge).toBe(false);
+    const spec = toViewSpec(page.scene);
+    expect(spec.annotations.conventionBadge).toBe(true);
+    applyViewSpec(page, spec);
+    expect(page.scene.annotations.conventionBadge).toBe(false);
+
+    const app = new SceneStore();
+    applyViewSpec(app, { ...spec, annotations: { ...spec.annotations, conventionBadge: false } });
+    expect(app.scene.annotations.conventionBadge).toBe(true);
   });
 
   it('writes the current version and no datasets for an empty scene', () => {
@@ -542,6 +556,19 @@ describe('remapViews — `layerVisibility` is keyed by LayerId too', () => {
     const spec = toViewSpec(new SceneStore().scene);
     const { slices } = remapViews(spec, new Map());
     expect('layerVisibility' in (slices[0] ?? {})).toBe(false);
+  });
+
+  it('keeps `slicePlanes`, and drops one that is not a list of names (§4.5)', () => {
+    const spec = toViewSpec(new SceneStore().scene);
+    const read = (slicePlanes: unknown) =>
+      remapViews(
+        { ...spec, view3d: { ...spec.view3d, slicePlanes } as typeof spec.view3d },
+        new Map()
+      ).view3d;
+    expect(read(['axial']).slicePlanes).toEqual(['axial']);
+    expect(read([]).slicePlanes).toEqual([]);
+    for (const bad of ['axial', [1], null, { axial: true }])
+      expect('slicePlanes' in read(bad), JSON.stringify(bad)).toBe(false);
   });
 });
 

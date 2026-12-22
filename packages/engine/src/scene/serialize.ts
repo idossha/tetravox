@@ -511,6 +511,10 @@ export function remapViews(
   const visibility3d = remap(spec.view3d.layerVisibility);
   if (visibility3d === undefined) delete view3d.layerVisibility;
   else view3d.layerVisibility = visibility3d;
+  // §4.6: a file is untrusted; anything but a list of names draws every plane.
+  const planes: unknown = view3d.slicePlanes;
+  if (!(Array.isArray(planes) && planes.every((p) => typeof p === 'string')))
+    delete view3d.slicePlanes;
   const compare = spec.compare?.panes.map(remapSlice);
   return compare === undefined ? { slices, view3d } : { slices, view3d, compare };
 }
@@ -623,7 +627,8 @@ export function toViewSpec(scene: Scene, opts: SerializeOptions = {}): ViewSpec 
     radiological: scene.radiological,
     background: scene.background,
     lighting: scene.lighting,
-    annotations: scene.annotations,
+    // The badge is the host's choice (§4.5); another host opening this file must show its own.
+    annotations: { ...scene.annotations, conventionBadge: true },
     transparency: scene.transparency,
     // Directed task 11: measurements are scene state (§4.5), so they persist. They are plain JSON —
     // world triples, a kind, a name — so unlike `visibleLabels` they need no `SerializableLayer`
@@ -650,8 +655,8 @@ function copyMark(m: Mark): Mark {
  *
  * Annotations are assigned **as the spec holds them**, not merged through
  * `SceneStore.setAnnotations` — a saved scene is a complete description, and merging would let the
- * live scene's flags leak into a loaded one. `conventionBadge` is still `true` in any spec this
- * engine wrote, because `setAnnotations` forces it (§8).
+ * live scene's flags leak into a loaded one. `conventionBadge` alone keeps the live value: a file
+ * must not be able to take the RAD/NEU badge away (§4.5).
  *
  * `layers` and `activeLayerId` are **not** here: restoring a layer means creating its runtime, which
  * is `Engine.addLayer`'s job and not a store mutation. `engine.ts`'s `load` does that first, then
@@ -676,7 +681,10 @@ export function applyViewSpec(
   store.setRadiological(spec.radiological);
   store.setBackground(spec.background);
   store.setLighting(spec.lighting);
-  store.replaceAnnotations(spec.annotations);
+  store.replaceAnnotations({
+    ...spec.annotations,
+    conventionBadge: store.scene.annotations.conventionBadge,
+  });
   store.setTransparency(spec.transparency);
   // A spec written before task 11 carries no `measurements`, and absent means none — never "leave
   // whatever the live scene had", which is the same rule `replaceAnnotations` follows.
