@@ -13,6 +13,7 @@ source, licence — is listed on the website's
 samples are added (`scripts/sample-data/stage.py` verifies and stages them, `publish.sh` uploads).
 
 Nothing here is original work. Each sample carries the licence of its source: SimNIBS example
-dataset (GPL-3.0), TotalSegmentator (Apache-2.0), niivue-images (BSD-2-Clause), AMOS22 (CC-BY-4.0).
-Data under a non-commercial licence (CTSpine1K, CC-BY-NC-SA) is **not** re-hosted here; the
-catalogue links to its source.
+dataset (CC-BY-NC-4.0, © SimNIBS developers 2024), TotalSegmentator (Apache-2.0), niivue-images
+(BSD-2-Clause), AMOS22 (CC-BY-4.0). **The SimNIBS samples, the head `ernie`, are for non-commercial use
+only.** Tetravox's GPL-3.0 covers its code, not these files. CTSpine1K (CC-BY-NC-SA) is not re-hosted
+here; the catalogue links to its source.
