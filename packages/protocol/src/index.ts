@@ -26,6 +26,7 @@ export type OpName =
   | 'loadVolume'
   | 'loadMesh'
   | 'volumeFrame'
+  | 'volumeSetValues'
   | 'volumeTensor'
   | 'surface'
   | 'boundary'
@@ -189,7 +190,10 @@ export interface VolumeFrameT {
   gpuBytes: ArrayBuffer;
   gpu: VolumeMeta['gpu'];
   stats: StatsT;
-  /** Present iff `VolumeMeta.framed`: this volume's raw samples, for probes (§9.2). */
+  /**
+   * This volume's raw samples, for probes: when `VolumeMeta.framed` (§9.2), and after
+   * `volumeSetValues`, where it is the donated buffer handed back.
+   */
   data?: ArrayBuffer;
   /** Present iff `isLabel`. */
   labelIds?: Uint32Array;
@@ -530,6 +534,16 @@ export interface OpArgs {
     caps: GpuCapsT;
     wantLinear: boolean;
   };
+  /**
+   * 2026-12-21: new samples for a one-volume dataset, same grid and dtype. `values` is their bytes, i
+   * fastest, and is **donated** (§5 rule 2); it comes back as the result's `data`.
+   */
+  volumeSetValues: {
+    handle: number;
+    values: ArrayBuffer;
+    caps: GpuCapsT;
+    wantLinear: boolean;
+  };
   surface: { handle: number; variant: SurfaceVariant; maskId?: number };
   boundary: { handle: number; maskId?: number; variant: SurfaceVariant };
   buildTopology: { handle: number };
@@ -739,6 +753,7 @@ export interface OpResult {
    */
   loadMesh: { meta: MeshMeta; geo?: GeoPayloadT };
   volumeFrame: VolumeFrameT;
+  volumeSetValues: VolumeFrameT;
   surface: SurfacePayload;
   boundary: SurfacePayload;
   buildTopology: { faces: number; boundaryFaces: number };
@@ -831,6 +846,7 @@ export const OP_NAMES = [
   'loadVolume',
   'loadMesh',
   'volumeFrame',
+  'volumeSetValues',
   'volumeTensor',
   'surface',
   'boundary',
@@ -881,6 +897,7 @@ export const OP_TO_EXPORT = {
   loadVolume: 'load_volume',
   loadMesh: 'load_mesh',
   volumeFrame: 'volume_frame',
+  volumeSetValues: 'volume_set_values',
   volumeTensor: 'volume_tensor',
   surface: 'mesh_surface',
   boundary: 'mesh_boundary',

@@ -39,16 +39,18 @@ import type {
  * The `GpuStore` key of one isosurface: its owner and its inputs, so a changed isovalue is a
  * different surface.
  *
+ * `revision` is `VolumeDataset.valuesRevision`: new values under the same level are a new surface too.
+ *
  * The layer id is in it so each runtime owns its entries: a superseded level is freed when the next
  * one lands, and the engine frees a removed layer's surfaces by prefix (`isoKeyPrefix`).
  */
-export function isoKey(layer: IsosurfaceLayer): string {
+export function isoKey(layer: IsosurfaceLayer, revision = 0): string {
   const f = layer.source.field;
   const field = f === undefined ? '' : `${f.source}:${f.name}:${String(f.component)}`;
   // `label` is part of the key, and `iso` is not read when it is present: two regions of one label
   // volume differ only by it, and sharing a cache entry would paint the second in the first's shape.
   const label = layer.source.label === undefined ? '' : `L${layer.source.label}`;
-  return `${isoKeyPrefix(layer.datasetId, layer.id)}|${layer.source.volumeIndex ?? 0}|${field}|${label}|${layer.iso}|${layer.smooth ? 1 : 0}`;
+  return `${isoKeyPrefix(layer.datasetId, layer.id)}|${layer.source.volumeIndex ?? 0}|${field}|${label}|${layer.iso}|${layer.smooth ? 1 : 0}|v${revision}`;
 }
 
 /**
@@ -109,6 +111,10 @@ export class IsoLayerRuntime implements LayerRuntime {
     return this.#layer;
   }
 
+  #key(): string {
+    return isoKey(this.#layer, this.#ds.kind === 'volume' ? this.#ds.valuesRevision : 0);
+  }
+
   /**
    * True while the surface on screen is not the one asked for and its op is in flight.
    *
@@ -117,7 +123,7 @@ export class IsoLayerRuntime implements LayerRuntime {
    * instant and a switch that does nothing visible for a second reads as broken.
    */
   get loading(): boolean {
-    return this.#inFlight !== null && this.#shown !== isoKey(this.#layer);
+    return this.#inFlight !== null && this.#shown !== this.#key();
   }
 
   /** The block-average factor of the surface on screen (2026-12-12); 1 is full resolution. */
@@ -127,7 +133,7 @@ export class IsoLayerRuntime implements LayerRuntime {
 
   /** The worker's reason, when the level asked for was refused; `null` otherwise. */
   get refusal(): string | null {
-    return this.#failed !== null && this.#failed === isoKey(this.#layer) ? this.#failedWhy : null;
+    return this.#failed !== null && this.#failed === this.#key() ? this.#failedWhy : null;
   }
 
   applyPatch(next: IsosurfaceLayer): void {
@@ -167,7 +173,7 @@ export class IsoLayerRuntime implements LayerRuntime {
 
   #item(view: View): IsoDrawItem | null {
     if (!visibleIn(this.#layer, view)) return null;
-    const key = isoKey(this.#layer);
+    const key = this.#key();
     if (this.#shown !== key && this.#failed !== key) {
       if (this.#ctx.gpu.surface(key) !== undefined) this.#show(key, this.#shownReduction);
       else this.#request(key);
@@ -228,7 +234,7 @@ export class IsoLayerRuntime implements LayerRuntime {
         if (this.#inFlight === key) this.#inFlight = null;
         // Latest-wins lets the level that was already running finish; it is shown as a step of the
         // drag unless the wanted level is on screen already (the drag came back to it).
-        if (!this.#disposed && this.#shown !== isoKey(this.#layer)) {
+        if (!this.#disposed && this.#shown !== this.#key()) {
           this.#ctx.gpu.uploadSurface(key, payload);
           this.#show(key, payload.reduction ?? 1);
         }
@@ -246,7 +252,7 @@ export class IsoLayerRuntime implements LayerRuntime {
           this.#failedWhy = (message ?? String(error))
             .replace(`${op}: `, '')
             .replace(`${code}: `, '');
-          if (!this.#disposed && !this.#owned && key === isoKey(this.#layer)) {
+          if (!this.#disposed && !this.#owned && key === this.#key()) {
             this.#ctx.reportError?.(this.datasetId, `${this.#layer.name}: ${this.#failedWhy}`);
           }
         }

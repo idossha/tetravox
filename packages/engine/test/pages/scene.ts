@@ -11,6 +11,7 @@
  */
 
 import { create } from '../../src/api';
+import { volumeSource } from '../../src/datasets/array';
 import { defaultIso3d } from '../../src/layers/iso3d';
 import type { TetravoxEngine } from '../../src/engine';
 
@@ -56,11 +57,11 @@ declare global {
     /**
      * Engine functions a §11 spec needs to call **as the app would**, rather than reimplementing.
      *
-     * `defaultIso3d` is the only one so far: the real-data test's claim is that opening the
+     * `volumeSource` builds a volume in the page. `defaultIso3d`: the real-data test's claim is that opening the
      * **3D surface** switch on a T1 gives you the head, and a level typed into the spec would be
      * asserting the spec's arithmetic instead of the engine's default.
      */
-    __tvxEngineModule?: { defaultIso3d: typeof defaultIso3d };
+    __tvxEngineModule?: { defaultIso3d: typeof defaultIso3d; volumeSource: typeof volumeSource };
   }
 }
 
@@ -86,7 +87,7 @@ Worker.prototype.postMessage = function patched(this: Worker, message: unknown, 
 window.__tvxEngine = engine;
 window.__tvxErrors = errors;
 window.__tvxOps = ops;
-window.__tvxEngineModule = { defaultIso3d };
+window.__tvxEngineModule = { defaultIso3d, volumeSource };
 window.__tvxRender = () => {
   engine.renderNow();
 };

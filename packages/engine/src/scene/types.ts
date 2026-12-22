@@ -167,6 +167,11 @@ export interface VolumeDataset {
    */
   data: TypedArray;
   /**
+   * 2026-12-21: how many times `Engine.setVolumeValues` has replaced `data` and what is derived from it.
+   * Absent: `data` is the file's. Never saved.
+   */
+  valuesRevision?: number;
+  /**
    * §9.2 (2026-12-18): the series is larger than one buffer can hold, so it is read one volume at a
    * time and `data` holds volume 0 only. Absent: `data` holds every volume.
    */

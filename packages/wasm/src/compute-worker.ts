@@ -531,6 +531,19 @@ async function runOp<K extends OpName>(
       }
       return call(a.handle, a.volumeIndex, floatLinear, norm16, max3d, a.wantLinear) as OpResult[K];
     }
+    case 'volumeSetValues': {
+      const a = args as OpArgs['volumeSetValues'];
+      const [floatLinear, norm16, max3d] = capsOf(a.caps);
+      const frame = call(
+        a.handle,
+        new Uint8Array(a.values),
+        floatLinear,
+        norm16,
+        max3d,
+        a.wantLinear
+      ) as VolumeFrameT;
+      return { ...frame, data: a.values } as OpResult[K];
+    }
     case 'surface': {
       const a = args as OpArgs['surface'];
       return call(a.handle, a.maskId, a.variant, onProgress) as OpResult[K];

@@ -13,6 +13,8 @@ export {
   TRACT_FULL_MAX_POINTS,
   TRACT_READ_CHUNK,
 } from './scene/defaults';
+/** A volume from an array the caller computed, for `Engine.addDataset` (2026-12-21). */
+export { volumeSource } from './datasets/array';
 export type { Capabilities } from './gl/caps';
 export { probeCapabilities } from './gl/caps';
 

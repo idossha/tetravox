@@ -277,6 +277,7 @@ export interface VolumeDataset {
   dtype: 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'f32' | 'f64' | 'rgb24' | 'rgba32';
   data: TypedArray;                   // RAW on-disk samples, nx*ny*nz*nvols, i fastest. Kept on the UI thread
                                       // for probes AND BOUNDED LOCAL READS; never re-sent to a worker.
+  valuesRevision?: number;            // 2026-12-21: replacements by `setVolumeValues` (§4.7). Absent: as loaded
   framed?: boolean;                   // §9.2 (2026-12-18): read one volume at a time; `data` is volume 0's
                                       // only, and every reader goes through `datasets/frames.ts`. Absent: all
   sclSlope: number; sclInter: number;  // identity (1, 0) when the header says no scaling
@@ -1353,6 +1354,8 @@ export interface Engine {
   attachLabelNames(datasetId: DatasetId, src: DatasetSource): Promise<VolumeDataset>;   // 2026-11-06: §6.5.2's
                                                 //   `parseLut` on that worker; replaces `labelTable` in place and
                                                 //   remembers the path as `DatasetRef.sidecars.lut`
+  setVolumeValues(datasetId: DatasetId, values: TypedArray): Promise<VolumeDataset>;   // 2026-12-21: §6.5.2's
+                                                //   `volumeSetValues`; new samples on the same grid, in place; not saved
 
   setMeasureMode(on: boolean): void;            // while on, a left-click PLACES A POINT in any pane
   measureMode(): boolean;
@@ -1493,6 +1496,22 @@ the engine **cannot** find a registration itself — §5 keeps the filesystem in
 `toMNI/` folder is *beside* the volume — so the host discovers it, loads the warps through the ordinary
 `addDataset`, and hands the result back.
 
+**Computed volumes** (2026-12-21). `volumeSource(name, dims, affine, data)`, exported beside the facade, makes a
+`DatasetSource` of an array: the bytes of a NIfTI-1 file, so it opens as any file does, §6.1's label test included.
+A map opened as zeros would therefore be a label volume; open it with values of the kind it will show.
+`setVolumeValues` then replaces the samples of a one-volume dataset:
+
+* `values` has the type and length of `VolumeDataset.data`, raw and i fastest. It is copied before the call returns.
+* **Kept:** the dataset object and id, grid, scaling, `isLabel`, and every layer setting, the intensity window
+  included. **Replaced:** `data`, `stats`, `gpu`, `labelIds`, `denseIndexOf`, the texture. **Rebuilt from them:**
+  probes (a `probe` event at the cursor), `labelCentroids`, iso and `iso3d` surfaces (the old one stays until the
+  new one lands), and mesh isolations by its labels. A `datasets` event follows.
+* **Latest wins** (§5 rule 6). Values still waiting are dropped when newer ones come, and a dropped call settles
+  with the newer one, so every promise means "values at least this new are shown".
+* It rejects and changes nothing for a wrong length or type, a 4D or `framed` series, and values that are not ids
+  given to a label volume. A pending call rejects when the dataset is removed.
+* Not saved: a `ViewSpec` names the file. A tract field sampled from the volume (§6.3.1) is a copy and stays.
+
 ---
 
 ## 5. Process / thread architecture
@@ -1544,7 +1563,8 @@ Rules:
    **That copy is structured-cloned, never transferred.** `VolumeDataset.data` is retained on the UI thread
    for probes; putting it in a transfer list detaches it and every subsequent probe throws or reads garbage.
    **General rule: `Req.args` buffers are never added to a transfer list unless the §6.5.2 op table marks the
-   argument as donated.** Only rule 2's three sampling ops do.
+   argument as donated.** Rule 2's sampling ops do, and `volumeSetValues`, whose copy of the caller's array goes
+   to the worker and comes back as `VolumeDataset.data`.
 3. **Bytes never cross IPC and never touch the UI thread.** Electron IPC *copies* ArrayBuffers; only
    `MessagePort` transfers across processes. IPC carries dialogs, menus, paths and CLI args. The worker
    fetches `tetravox://file/…` itself.
@@ -1822,6 +1842,8 @@ impl Volume {
     pub fn label_index(&self, vol: usize) -> Result<LabelIndex>;
     pub fn gpu_payload(&self, vol: usize, caps: &GpuCaps, want_linear: bool) -> Result<GpuPayload>;
     pub fn sample_nearest(&self, vol: usize, world: [f32; 3]) -> Option<f32>;   // physical units
+    pub fn replace_samples(&mut self, bytes: &[u8]) -> Result<VolumeData>;      // 2026-12-21: LE, same dtype and
+                                                                    // count; keeps `is_label`; returns the old ones
 }
 ```
 
@@ -2516,6 +2538,9 @@ returns with no chunk after 64 MiB, so other ops run within a chunk's time.
 // §9.2 (2026-12-18): replaces the volume behind `handle` with a one-volume file of the same grid and
 // dtype; returns `{ data }`, its raw samples. Not an op: the worker calls it for a `framed` series.
 #[wasm_bindgen] pub fn volume_load_frame(handle: u32, bytes: Vec<u8>) -> Result<JsValue, JsValue>;
+// 2026-12-21: `replace_samples`, then `volume_frame` of volume 0. Refused values leave the old ones in place.
+#[wasm_bindgen] pub fn volume_set_values(handle: u32, values: Vec<u8>, float_linear: bool, norm16: bool,
+                                         max_3d: u32, want_linear: bool) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_surface(handle: u32, mask_id: Option<u32>, variant: &str,
                                     on_progress: &js_sys::Function) -> Result<JsValue, JsValue>;
 #[wasm_bindgen] pub fn mesh_boundary(handle: u32, mask_id: Option<u32>, variant: &str,
@@ -2683,7 +2708,8 @@ export type OpName =
   | 'tractAttach' | 'tractStructure' | 'tractFieldValues' | 'tractSetField' | 'tractRemoveField'    // appended 2026-11-06
   | 'tractScanOpen' | 'tractScanNext' | 'tractScanClose'    // appended 2026-11-05: §6.3.1's scan
   | 'parseLut'                                              // appended 2026-11-06: §7.6's "Load names…"
-  | 'seatPoints';                                           // appended 2026-12-16: §7.2's standing solids
+  | 'seatPoints'                                            // appended 2026-12-16: §7.2's standing solids
+  | 'volumeSetValues';                                      // appended 2026-12-21: §4.7's `setVolumeValues`
 
 export interface Req<K extends OpName = OpName> {
   id: number;
@@ -2743,7 +2769,7 @@ export interface VolumeMeta { handle; name; fingerprint; dims; nvols; affine: Ma
   gpu: { format; scale; offset; filterable; chunked }; labelTable?: LabelEntryT[]; framed?: boolean }
 export interface VolumeFrameT { volumeIndex: number; gpuBytes: ArrayBuffer; gpu: VolumeMeta['gpu'];
   stats: StatsT; labelIds?: Uint32Array; denseIndexOf?: Uint32Array;   // present iff isLabel
-  data?: ArrayBuffer }                                                 // present iff VolumeMeta.framed
+  data?: ArrayBuffer }                                 // when VolumeMeta.framed, and from `volumeSetValues`
 export interface MeshMeta { handle; name; fingerprint; nNodes; nTris; nTets; hasTris;
   appliedTransform: Mat4x4; dataSpace?; transformedSpace?; bounds; tags; fields: MeshFieldMeta[];
   skipped; orient; opt?; labelTables?: Record<string, LabelEntryT[]> }   // labelTables keyed by node-field name
@@ -2813,6 +2839,7 @@ Every op runs on its dataset's worker. `handle` is that worker's single dataset 
 | `loadMesh` | `{ source: LoadSource; format: 'auto'\|'msh'\|'gii'\|'fs'\|'stl'\|'ply'\|'obj'\|'geo'\|'vtk'\|'vtu'\|'vtp'\|'off'\|'medit' }` | `{ meta: MeshMeta; geo?: GeoPayloadT }` | no bulk arrays; Morton reorder + `TetBlocks` built here (the `PointLocator` by the first `locate`). `geo` present **only** for `'geo'` |
 | `volumeTensor` | `{ handle; order: "fsl" \| "nifti" \| "mrtrix"; basis: "fsl" \| "voxel" \| "world"; stride; max3d }` | `{ dims: [number,number,number]; gpuBytes: ArrayBuffer; nonzero?; drawn? }` | `volume_tensor`; opt-in tensor glyph texture, computed in the dataset worker |
 | `volumeFrame` | `{ handle; volumeIndex; caps; wantLinear }` | `VolumeFrameT` | the **only** way to display a 4D index ≠ 0 |
+| `volumeSetValues` | `{ handle; values: ArrayBuffer /* donated */; caps; wantLinear }` | `VolumeFrameT` | (2026-12-21) new samples for a one-volume dataset, same dtype and count; `data` is `values` handed back |
 | `surface` | `{ handle; variant; maskId? }` | `SurfacePayload` | `tag_surfaces` when `hasTris`, else `extract_boundary` |
 | `boundary` | `{ handle; maskId?; variant }` | `SurfacePayload` | always `extract_boundary`; used after isolation/clip |
 | `buildTopology` | `{ handle }` | `{ faces; boundaryFaces }` | explicit, awaitable, progress-reporting |

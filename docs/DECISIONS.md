@@ -6566,3 +6566,27 @@ A cut head shows its inside on one plane. The 3D view drew the axial, coronal an
 The desktop app has no control for it yet: its **Slice planes** switch still means all three. The field is in place for one.
 
 Rejected: *clipping the volume by the surfaces' planes* (a slice plane that is cut away is still computed, and the volume layer has no clip); *unlinking a pane to move its plane out of the way* (2026-12-12: the 3D planes follow the shared cursor only).
+
+## 2026-12-21 — A loaded volume takes new values in place (§4.7, §6.5.2)
+
+A map that is computed while the user watches could only be shown by opening a new dataset for every step: new ids, layers added again, settings copied over, and a worker started and stopped each time. `Engine.setVolumeValues(id, values)` replaces the samples behind the dataset, and everything that is not a value stays.
+
+**General, not made for one page.** The first caller is a web page that adds up precomputed fields as a slider moves. The same call serves a leadfield or a statistic recomputed on a grid, a streamed or filtered map, a label map being edited, and an extension module that computes a volume. It knows nothing of where the numbers come from.
+
+**The worker keeps the samples too**, because marching cubes, label centroids and streamline sampling run there. A swap on the UI thread alone would have updated the slices and left the 3D surface showing the old map. So it is an op, `volumeSetValues`, and a new export. `volume_load_frame` was close, but it parses a file, scans it for labels and copies the samples back, and has already replaced the volume when a later step refuses it.
+
+**`isLabel` and the intensity window are kept.** A slider that passes through zero must not turn a map into an atlas, or rescale its colours under the user. A caller who wants a new window sets it from `ds.stats`.
+
+**A superseded call resolves with the newer one** instead of rejecting `cancelled` as the raw op does. The caller is a slider; being overtaken is normal, not an error to catch on every step.
+
+**The caller's array is copied, not taken**, so a page can compute into one buffer. The copy goes to the worker and comes back as `VolumeDataset.data`, so it is the only one the UI thread makes.
+
+**The texture is made again, not written into.** Formats with a scaled code (R16) can change scale with the values, and one path serves every format. Measured on an M2 Max with float32 maps: 2 mm (91 × 109 × 91) 8 ms from call to landed, 1 mm (182 × 218 × 182) 60 ms, of which the UI thread is held at most 4 ms and 6 ms in Chromium, 3 ms and 15 ms in WebKit. Keeping the texture has little left to save. Five hundred updates of the 2 mm map left the page's heap and the worker's where they were (21 MB and 16 MB); a new dataset per step, with the old one removed, took 32 ms a step instead of 9.
+
+**`volumeSource` builds the first one.** The `bytes` source already opens a volume from memory; what was missing was its 352-byte header, which four test files each wrote by hand. It adds no second way in, and a map opened as zeros is a label volume, as such a file would be.
+
+Not built: *colouring a surface by a volume's values*. The engine has no cheap general path for it, and it is a choice of its own (sampling the texture in the mesh shader, or values per vertex from the worker).
+
+Rejected: *4D and `framed` series* (no caller; which frame, and what happens to the others, has no obvious answer yet); *a new grid or type* (that is a new dataset); *saving the values with a scene* (a scene names files, §4.6).
+
+Evidence: `packages/engine/test/e2e/volume-values.spec.ts` covers the probe and pixels on a sheared grid, refusals, 30 rapid calls with live GL objects counted, a 3D surface that follows, and an isolation that follows. The texture swap, the texture's release, the 3D surface and the isolation were each removed in turn, and a test failed each time.

@@ -438,6 +438,12 @@ export class MeshLayerRuntime implements LayerRuntime {
     this.#ctx.requestRender();
   }
 
+  /** `Engine.setVolumeValues` changed a volume: an isolation by its labels is taken again. */
+  volumeValuesChanged(id: DatasetId): void {
+    const spec = this.#layer.isolate;
+    if (spec?.labelVolume?.datasetId === id) this.#requestIsolate(spec);
+  }
+
   /** The isolation in force, or `null` when the whole mesh is visible (§8's region panel reads it). */
   get isolation(): IsolateState | null {
     return this.#isolateState;

@@ -228,6 +228,24 @@ impl Volume {
     pub fn sample_nearest(&self, vol: usize, world: [f32; 3]) -> Option<f32> {
         payload::sample_nearest(self, vol, world)
     }
+    /// Put `bytes` (little-endian samples of this datatype, i fastest, every volume) where the samples
+    /// are and return the old ones. Grid, scaling and `is_label` stay: they say what the volume is, not
+    /// what it holds. A wrong length is [`tvx_core::Error::Parse`] and changes nothing.
+    pub fn replace_samples(&mut self, bytes: &[u8]) -> Result<VolumeData> {
+        let n = self.dims.iter().product::<usize>() * self.nvols;
+        let want = n * self.datatype.size();
+        if bytes.len() != want {
+            return Err(tvx_core::Error::Parse(format!(
+                "{} bytes given for a {:?} × {} {} volume, which takes {want}",
+                bytes.len(),
+                self.dims,
+                self.nvols,
+                self.datatype.name()
+            )));
+        }
+        let new = common::decode_samples(bytes, n, self.datatype, true, &mut NoProgress)?;
+        Ok(std::mem::replace(&mut self.data, new))
+    }
 }
 
 #[cfg(test)]

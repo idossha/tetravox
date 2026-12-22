@@ -66,9 +66,10 @@ export function collectTransfers(op: OpName, result: unknown): ArrayBuffer[] {
   return [...found];
 }
 
-/** §5 rule 2's donated arguments: the relay chunks of sampling, which the UI thread does not keep. */
+/** §5 rule 2's donated arguments, which the UI thread does not keep. */
 export function donatedBuffers(op: OpName, args: unknown): ArrayBuffer[] {
   const a = args as { points?: Float32Array; tangents?: Float32Array; values?: Float32Array };
+  if (op === 'volumeSetValues') return [(args as { values: ArrayBuffer }).values];
   const arrays =
     op === 'volumeSample' || op === 'meshSample'
       ? [a.points, a.tangents]

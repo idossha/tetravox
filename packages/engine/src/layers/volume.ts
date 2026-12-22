@@ -131,6 +131,13 @@ export class VolumeLayerRuntime implements LayerRuntime {
     this.#refreshLabelStyle();
   }
 
+  /** `Engine.setVolumeValues` put new samples in the dataset: take its new `Stats` and label index. */
+  valuesChanged(): void {
+    this.#frameStats.set(0, this.#ds.stats);
+    this.#frameLabelIds.set(0, this.#ds.labelIds);
+    this.invalidateLabelStyle();
+  }
+
   /**
    * §8's "volume values resolve on the UI thread from the retained typed array (zero latency)".
    *
