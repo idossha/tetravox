@@ -861,7 +861,8 @@ export interface Camera3D {
   near: number; far: number;                     // near = max(1 mm, fitRadius/1000), far = fitRadius * 8
 }
 export interface View3D { id: ViewId; camera: Camera3D; showSlicePlanes: boolean;
-                          layerVisibility?: Record<LayerId, boolean> }
+                          layerVisibility?: Record<LayerId, boolean>;
+                          slicePlanes?: ViewId[] }        // 2026-12-21: which `Scene.slices` planes; absent = all
 export type View = SliceView | View3D;
 
 export type LayoutKind = '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only'
@@ -997,6 +998,13 @@ only is deliberate: a plane per unlinked pane would put a plane in the 3D view t
 showing a moment later, and the simplest picture to explain is "3D shows the linked slices". An **older build**
 reads the field through `remapViews`' spread and ignores it — every pane opens linked — and re-saving from it keeps
 the key, so the newer build reopens the pane unlinked where it was. A malformed point in a file opens linked.
+
+**The 3D view chooses its slice planes** (2026-12-21). `View3D.slicePlanes` lists the slice panes whose planes the
+`showIn3D` layers draw there. Absent draws every one, the picture before the field; `[]` draws none. It is a filter
+and nothing else: a plane still follows the shared cursor, a pane is unchanged by leaving the list, a layer still
+opts in with `showIn3D`, and a plane that is not drawn is not picked. With a surface clipped at the same place it
+shows a head cut by one plane. An id naming no slice pane is ignored, a malformed list in a file draws every plane,
+and an older build ignores the field and draws them all. `showSlicePlanes` is read by nothing and stays for old files.
 
 **A pane can show a volume in its own look** (2026-12-12). `SliceView.layerDisplay[layerId]` names the window
 (`scale`), `colormap` and thick `slab` that volume layer is drawn with **in that pane only** — the same CT as Bone

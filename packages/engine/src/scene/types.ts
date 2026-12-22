@@ -1214,8 +1214,14 @@ export interface Camera3D {
 export interface View3D {
   id: ViewId;
   camera: Camera3D;
+  /** Read by nothing: `VolumeLayer.showIn3D` draws the planes and {@link View3D.slicePlanes} picks them. */
   showSlicePlanes: boolean;
   layerVisibility?: Record<LayerId, boolean>;
+  /**
+   * 2026-12-21, §4.5: the slice panes whose planes `showIn3D` layers draw here, by `SliceView.id`.
+   * Absent = every one in `Scene.slices`, as before; `[]` = none.
+   */
+  slicePlanes?: ViewId[];
 }
 
 export type View = SliceView | View3D;

@@ -6554,3 +6554,15 @@ The TI-Toolbox website gets a page that computes a field in the browser and show
 Rejected: *an iframe of the documentation site's live scenes* (they show fixed files and take no values); *an npm package* (that is the compatibility promise); *a second viewer on the website* (NiiVue, or a canvas of its own: two renderers to keep in agreement with each other).
 
 Evidence: `packages/engine/test/e2e/bundle.spec.ts` builds it, serves the folder alone under a nested path, loads it into a plain page and reads a voxel back.
+
+## 2026-12-21 — The 3D view can draw some of the slice planes, not only all of them (§4.5)
+
+A cut head shows its inside on one plane. The 3D view drew the axial, coronal and sagittal planes together or not at all, so a head cut at an axial plane had the other two standing above the cut. `View3D.slicePlanes` names the planes to draw.
+
+**On the 3D view, by pane id.** The planes are the slice panes' planes, so their ids are the names that exist, and an oblique pane is chosen like any other. Two layers on one plane must share it (§7.3), so a list per layer would add nothing but a way to separate a scan from the field over it. Absent means all, which keeps every saved scene as it was.
+
+`View3D.showSlicePlanes` looked like the place for this and is not: no code has ever read it, the engine starts it `false` and the app's stand-in engine `true`, so giving it a meaning now would change scenes already saved. It stays, documented as unread.
+
+The desktop app has no control for it yet: its **Slice planes** switch still means all three. The field is in place for one.
+
+Rejected: *clipping the volume by the surfaces' planes* (a slice plane that is cut away is still computed, and the volume layer has no clip); *unlinking a pane to move its plane out of the way* (2026-12-12: the 3D planes follow the shared cursor only).

@@ -511,6 +511,10 @@ export function remapViews(
   const visibility3d = remap(spec.view3d.layerVisibility);
   if (visibility3d === undefined) delete view3d.layerVisibility;
   else view3d.layerVisibility = visibility3d;
+  // §4.6: a file is untrusted; anything but a list of names draws every plane.
+  const planes: unknown = view3d.slicePlanes;
+  if (!(Array.isArray(planes) && planes.every((p) => typeof p === 'string')))
+    delete view3d.slicePlanes;
   const compare = spec.compare?.panes.map(remapSlice);
   return compare === undefined ? { slices, view3d } : { slices, view3d, compare };
 }

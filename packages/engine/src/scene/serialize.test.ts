@@ -543,6 +543,19 @@ describe('remapViews — `layerVisibility` is keyed by LayerId too', () => {
     const { slices } = remapViews(spec, new Map());
     expect('layerVisibility' in (slices[0] ?? {})).toBe(false);
   });
+
+  it('keeps `slicePlanes`, and drops one that is not a list of names (§4.5)', () => {
+    const spec = toViewSpec(new SceneStore().scene);
+    const read = (slicePlanes: unknown) =>
+      remapViews(
+        { ...spec, view3d: { ...spec.view3d, slicePlanes } as typeof spec.view3d },
+        new Map()
+      ).view3d;
+    expect(read(['axial']).slicePlanes).toEqual(['axial']);
+    expect(read([]).slicePlanes).toEqual([]);
+    for (const bad of ['axial', [1], null, { axial: true }])
+      expect('slicePlanes' in read(bad), JSON.stringify(bad)).toBe(false);
+  });
 });
 
 /**

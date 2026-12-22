@@ -539,7 +539,12 @@ export class TetravoxEngine implements Engine, PointerHost {
         this.#emit('error', { code: 'TENSOR', datasetId, message }),
       // Appended for E-SLICE (Phase 2): §7.2 pass 1 draws every `showIn3D` plane in a 3D pane, and
       // `volumeFrame` (§6.5.2) needs the same `GpuCapsT` `loadVolume` was issued with.
-      slicePlanes: () => this.#scene.slices,
+      slicePlanes: () => {
+        const drawn = this.#scene.view3d.slicePlanes;
+        return drawn === undefined
+          ? this.#scene.slices
+          : this.#scene.slices.filter((s) => drawn.includes(s.id));
+      },
       gpuCaps: () => this.#gpuCaps(),
       cuts: this.#cuts,
       // §4.4's `IsolateSpec.labelVolume` names another dataset; §5 rule 2 makes it the one
