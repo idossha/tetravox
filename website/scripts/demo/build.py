@@ -668,8 +668,9 @@ NOTICE = """The data behind the live scenes on the Tetravox home page.
 Written by website/scripts/demo/build.py; regenerate rather than edit. stats.json holds the
 measurements the build printed (decimation and field errors, coverage, sizes).
 
-ernie, the SimNIBS example head (SimNIBS project, GPL-3.0; already redistributed under GPL-3.0 by
-the Tetravox sample-data releases). These files are derived from it and are GPL-3.0:
+ernie, the SimNIBS example head (© SimNIBS developers 2024, CC BY-NC 4.0, release v4.1 of
+https://github.com/simnibs/example-dataset). These files are derived from it and are CC BY-NC 4.0,
+for non-commercial use only:
 
   cortex.gii        both central (mid-cortical) surfaces, quadric-decimated to 60,000 triangles a
                     hemisphere; node field TI_max (V/m) of the L_Insula temporal-interference

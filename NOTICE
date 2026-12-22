@@ -1,0 +1,20 @@
+Tetravox: third-party data
+==========================
+
+Tetravox's code is licensed under the GNU General Public License v3.0 (see LICENSE). Data that comes with
+it, or that it downloads as samples, is not code: each file keeps its own licence.
+
+SimNIBS example head "ernie": non-commercial use only
+-----------------------------------------------------
+Files:      website/public/demo/ (see its NOTICE), except tracts.trx, and the "ernie" entries of
+            packages/app/src/shared/sample-catalog.json, which users download on request
+Copyright:  SimNIBS developers (2024)
+Licence:    CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/, as stated in the release
+            notes of v4.1 and in the readme.txt of its zip. The upstream repository also holds a
+            GPL-3.0 LICENSE; the terms that come with the data are followed here.
+Source:     https://github.com/simnibs/example-dataset (release v4.1)
+Citation:   Thielscher A., Antunes A., Saturnino G. B. Field modeling for transcranial magnetic
+            stimulation: a useful tool to understand the physiological effects of TMS? IEEE EMBC 2015.
+            https://doi.org/10.1109/EMBC.2015.7318340
+
+The other samples state their licence in sample-catalog.json.
