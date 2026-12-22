@@ -319,3 +319,54 @@ test('slicePlanes: the 3D pane draws the chosen planes, picks no other, and a sc
   expect(r.hit['coronal+sagittal']).toBeNull();
   expect(r.kept).toEqual(['coronal']);
 });
+
+test('conventionBadge: off draws nothing in its corner, and a screenshot has it anyway', async ({
+  page,
+}) => {
+  await open3d(page);
+  const r = await page.evaluate(async (url) => {
+    const engine = window.__tvxEngine!;
+    await engine.addDataset({ kind: 'path', path: url });
+    engine.setLayout({ kind: '1x1', cells: ['axial'] });
+    engine.setAnnotations({ crosshair: false, orientationLabels: false, cornerInfo: false });
+    const bg = engine.scene.background.map((c) => Math.round(c * 255)).slice(0, 3);
+    const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+    // No layer: whatever is not background is the badge.
+    const drawn = (px: Uint8Array | Uint8ClampedArray): number => {
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (bg.some((c, k) => px[i + k] !== c)) n += 1;
+      return n;
+    };
+    const screen = (): number => {
+      engine.renderNow();
+      const { width: w, height: h } = gl.canvas;
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return drawn(px);
+    };
+    const on = screen();
+    engine.setAnnotations({ conventionBadge: false });
+    const off = screen();
+    const blob = await engine.screenshot({
+      target: 'grid',
+      width: 768,
+      background: 'scene',
+      autoTrim: false,
+      include: {
+        colorbar: false,
+        orientationLabels: false,
+        crosshair: false,
+        cornerInfo: false,
+        scaleBar: false,
+        orientationCube: false,
+      },
+    });
+    const bmp = await createImageBitmap(blob);
+    const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')!;
+    ctx.drawImage(bmp, 0, 0);
+    return { on, off, shot: drawn(ctx.getImageData(0, 0, bmp.width, bmp.height).data) };
+  }, fixture(VOL));
+  expect(r.on).toBeGreaterThan(20);
+  expect(r.off).toBe(0);
+  expect(r.shot).toBeGreaterThan(20);
+});

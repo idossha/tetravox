@@ -873,7 +873,8 @@ export type LayoutKind = '1x1' | '1x3' | '1x3-horizontal' | '2x2' | '3d-only'
 export interface Layout { kind: LayoutKind; cells: ViewId[] }
 
 export interface Annotations {
-  orientationLabels: boolean; cornerInfo: boolean; conventionBadge: true;   // badge is not optional
+  orientationLabels: boolean; cornerInfo: boolean; 
+  conventionBadge: boolean;      // 2026-12-21: on by default; the host's choice, never a scene's (§8)
   scaleBar: boolean; colorbars: boolean; crosshair: boolean;
   orientationCube: boolean;      // the 3D pane's clickable A/P/L/R/S/I cube
   marks?: boolean;               // 2026-12-12: false hides every mark and measurement; absent = shown
@@ -3980,7 +3981,9 @@ and stays the right-most control on the rail however many toggles are added to i
 * Orientation letters `L/R/A/P/S/I` on all four edges of every 2D view, **derived from the affine and the
   radiological flag**, never hardcoded per pane.
 * Corner annotation: view name, slice index of the active volume layer, world RAS of the plane.
-* A persistent `RAD` / `NEU` badge (`Annotations.conventionBadge` is not optional).
+* A persistent `RAD` / `NEU` badge. The app offers no way to turn it off. A web page that draws its own left and
+  right marks may (`Annotations.conventionBadge: false`, 2026-12-21); a scene file always says `true`, loading one
+  leaves the live value, and a screenshot carries the badge whatever the screen shows.
 * A **scale bar**, bottom-right, snapped to `1 / 2 / 5 / 10 / 20 / 50 / 100 mm` and labelled in millimetres.
   Same argument as the letters: `ZOOM 1.42X` is a ratio to a fit the reader of a saved PNG never saw, so
   without the bar a lesion measured off a screenshot is measured in pixels.
@@ -4782,7 +4785,7 @@ extends is bounded.
   gated on `moduleSessions.has(id)` rather than `activeModule === id`: since §13.10 an extension in its own
   window is live and answers `false` to `ui.isActive()`. The gate is about who is on screen rather than about
   the picture — a capture reads whatever the user has open, including datasets this extension never loaded.
-  Every §4.7 annotation is off except the convention badge, which §8 says is not optional.
+  Every §4.7 annotation is off except the convention badge.
 
 **`scene.tracts` — what a tract extension is built from** (appended 2026-11-06, additive at `hostApi: 1`).
 `structure`, `points` and `field` read a tractogram in chunks of at most `TRACT_READ_CHUNK`; `sample` is §6.3.1's;

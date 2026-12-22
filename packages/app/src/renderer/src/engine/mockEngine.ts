@@ -619,7 +619,7 @@ export class NoGlEngine implements Engine {
   }
 
   setAnnotations(patch: Partial<Annotations>): void {
-    this.state.annotations = { ...this.state.annotations, ...patch, conventionBadge: true };
+    this.state.annotations = { ...this.state.annotations, ...patch };
     this.requestRender();
   }
 

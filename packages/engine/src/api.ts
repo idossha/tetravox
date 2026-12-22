@@ -818,7 +818,7 @@ export interface Engine {
   resetView(viewId: ViewId): void;
   /** §7.5 `1..6`: the A/P/L/R/S/I camera presets on the 3D view. */
   cameraPreset(viewId: ViewId, preset: CameraPreset): void;
-  /** §7.5 `c` and the rest of the §4.5 `Annotations` block; `conventionBadge` stays true (§8). */
+  /** §7.5 `c` and the rest of the §4.5 `Annotations` block. */
   setAnnotations(patch: Partial<Annotations>): void;
   /**
    * The colours §7.2's pass-3 chrome is drawn in — orientation letters, corner info, the RAD/NEU

@@ -281,7 +281,7 @@ export class SceneStore {
   /**
    * Replace the whole annotation block, as a loaded `ViewSpec` does.
    *
-   * Distinct from {@link SceneStore.setAnnotations}, which **merges** and forces `conventionBadge`:
+   * Distinct from {@link SceneStore.setAnnotations}, which **merges**:
    * a saved scene is a complete description, and merging would let the live scene's flags leak into
    * a loaded one.
    */
@@ -289,9 +289,8 @@ export class SceneStore {
     this.#scene.annotations = annotations;
   }
 
-  /** §8: `Annotations.conventionBadge` is `true`, not optional — the badge is never turned off. */
   setAnnotations(patch: Partial<Annotations>): void {
-    this.#scene.annotations = { ...this.#scene.annotations, ...patch, conventionBadge: true };
+    this.#scene.annotations = { ...this.#scene.annotations, ...patch };
   }
 
   // -------------------------------------------------------------------------------------------

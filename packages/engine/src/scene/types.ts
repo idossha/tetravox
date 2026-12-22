@@ -1261,8 +1261,12 @@ export interface Layout {
 export interface Annotations {
   orientationLabels: boolean;
   cornerInfo: boolean;
-  /** The badge is not optional. */
-  conventionBadge: true;
+  /**
+   * The RAD/NEU badge (§8), on by default. A host that marks left and right itself may turn it off
+   * (2026-12-21). The host's choice, never a scene's: a file always says `true`, and loading one leaves
+   * the live value. A screenshot always carries the badge.
+   */
+  conventionBadge: boolean;
   scaleBar: boolean;
   colorbars: boolean;
   crosshair: boolean;

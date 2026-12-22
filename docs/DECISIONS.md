@@ -6590,3 +6590,11 @@ Not built: *colouring a surface by a volume's values*. The engine has no cheap g
 Rejected: *4D and `framed` series* (no caller; which frame, and what happens to the others, has no obvious answer yet); *a new grid or type* (that is a new dataset); *saving the values with a scene* (a scene names files, §4.6).
 
 Evidence: `packages/engine/test/e2e/volume-values.spec.ts` covers the probe and pixels on a sheared grid, refusals, 30 rapid calls with live GL objects counted, a 3D surface that follows, and an isolation that follows. The texture swap, the texture's release, the 3D surface and the isolation were each removed in turn, and a test failed each time.
+
+## 2026-12-21 — A host may turn the RAD/NEU badge off; a scene may not (§4.5, §8)
+
+The badge could not be hidden, so that no image of a brain is shown without saying which side is which. A teaching page that draws its own L and R says it already, and the badge there is an abbreviation its reader does not know. `Annotations.conventionBadge` is now a boolean, on by default.
+
+What the rule protects is kept. The desktop app has no control for it. A saved scene always says `true`, also for an older build, and loading one leaves the live value, so opening a file can never remove the badge. A screenshot always carries it, because an image that leaves the page leaves its marks behind.
+
+Rejected: *an option of `create`* (every other annotation is in `setAnnotations`; a second place to look for one of them).

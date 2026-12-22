@@ -1,9 +1,8 @@
 /**
  * The RAD / NEU convention badge (§8).
  *
- * `Annotations.conventionBadge` is `true`, **not optional** — the badge is always drawn, and §11
- * requires it in every golden, so a regression that drops it fails CI. `setAnnotations` enforces the
- * flag; this module draws whichever of the two words the radiological flag selects.
+ * Drawn unless the host turned `Annotations.conventionBadge` off, and §11 requires it in every golden,
+ * so a regression that drops it fails CI. This module draws whichever of the two words the radiological flag selects.
  */
 
 import type { OverlayBuilder, OverlayMetrics } from './builder';
